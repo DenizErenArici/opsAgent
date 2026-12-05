@@ -180,7 +180,8 @@ def _tickets(rng: random.Random, fake: Faker, customers: list[dict],
                            created + (NOW - created) / 2)
             messages.append({"ticket_id": tid, "kind": MessageKind.REPLY,
                              "author": rng.choice(SUPPORT_AGENTS),
-                             "body": rng.choice(REPLY_TEMPLATES), "created_at": reply_at})
+                             "body": rng.choice(REPLY_TEMPLATES[status]),
+                             "created_at": reply_at})
 
     for mid, m in enumerate(messages, start=1):
         m["id"] = mid

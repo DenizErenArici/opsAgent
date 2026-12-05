@@ -93,13 +93,22 @@ PII_SENTENCES: dict[str, str] = {
     "email": "Dönüşü {value} adresine de yaparsanız sevinirim.",
 }
 
-# Temsilci cevapları (OPEN olmayan taleplere eklenir).
-REPLY_TEMPLATES: list[str] = [
-    "Merhaba, talebinizi aldık ve inceliyoruz. En kısa sürede dönüş yapacağız.",
-    "Merhaba, konuyu teknik ekibimize ilettik. Gelişme olunca sizi bilgilendireceğiz.",
-    "Merhaba, sorunu tekrar oluşturmak için ekran görüntüsü paylaşabilir misiniz?",
-    "Merhaba, sorun giderildi. Tekrar yaşarsanız bu talebe yazabilirsiniz.",
-]
+# Temsilci cevapları, talebin durumuna uygun olarak (OPEN taleplerde cevap yok).
+# Metin durumla çelişirse (çözülmüş talepte "ekran görüntüsü atar mısınız") ajan yanılır.
+REPLY_TEMPLATES: dict[str, list[str]] = {
+    "IN_PROGRESS": [
+        "Merhaba, talebinizi aldık ve inceliyoruz. En kısa sürede dönüş yapacağız.",
+        "Merhaba, konuyu teknik ekibimize ilettik. Gelişme olunca sizi bilgilendireceğiz.",
+    ],
+    "WAITING": [
+        "Merhaba, sorunu tekrar oluşturmak için ekran görüntüsü paylaşabilir misiniz?",
+        "Merhaba, inceleyebilmemiz için ilgili fatura numarasını ve tarihini iletebilir misiniz?",
+    ],
+    "RESOLVED": [
+        "Merhaba, sorun giderildi. Tekrar yaşarsanız bu talebe yazabilirsiniz.",
+        "Merhaba, gerekli düzeltmeyi yaptık. İyi çalışmalar dileriz.",
+    ],
+}
 
 SUPPORT_AGENTS: list[str] = ["Destek - Elif", "Destek - Murat", "Destek - Zeynep", "Destek - Kaan"]
 

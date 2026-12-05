@@ -315,3 +315,18 @@ def test_ticket_error_code_fits_category():
     for t in data.tickets:
         if t["category"] == TicketCategory.PAYMENT:
             assert set(ERROR_CODE.findall(t["body"])) <= payment_codes, t["id"]
+
+
+def test_reply_text_fits_ticket_status():
+    # Çözülmüş talepte "ekran görüntüsü paylaşır mısınız" gibi bir cevap ajanı yanıltır.
+    from seed.ticket_texts import REPLY_TEMPLATES
+
+    last_reply = {}
+    for m in data.messages:
+        if m["kind"] == MessageKind.REPLY:
+            last_reply[m["ticket_id"]] = m["body"]
+    for t in data.tickets:
+        if t["status"] == TicketStatus.OPEN:
+            assert t["id"] not in last_reply
+        else:
+            assert last_reply[t["id"]] in REPLY_TEMPLATES[t["status"]], t["id"]
