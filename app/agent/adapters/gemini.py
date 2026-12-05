@@ -1,0 +1,73 @@
+"""Gemini adaptörü: bizim mesaj formatımız <-> Gemini formatı.
+
+Gemini'ye özel her şey bu dosyada. Döngü (loop.py) Gemini'yi bilmez.
+"""
+import os
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+
+from app.core.config import TODAY
+
+from .base import ModelReply, ToolCall
+
+# Modelin saati yok: bugünün tarihini söylemezsek "süresi doldu mu?" sorusunu cevaplayamaz.
+DEFAULT_SYSTEM = (
+    "Sen Defterix'in (küçük işletmeler için bulut ön muhasebe) destek operasyon asistanısın. "
+    f"Bugünün tarihi: {TODAY.isoformat()}. "
+    "Bilgiyi tahmin etme; araçları kullanarak doğrula. Kısa ve Türkçe cevap ver."
+)
+
+
+class GeminiModel:
+    def __init__(self, model: str | None = None, system: str = DEFAULT_SYSTEM):
+        load_dotenv()  # .env dosyasındaki değişkenleri ortama yükler
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY yok. .env dosyasına yaz.")
+        self.client = genai.Client(api_key=api_key)
+        self.model = model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+        self.system = system
+
+    def generate(self, messages: list[dict], tools: list[dict]) -> ModelReply:
+        config = types.GenerateContentConfig(
+            system_instruction=self.system,
+            tools=[types.Tool(function_declarations=[
+                types.FunctionDeclaration(
+                    name=t["name"],
+                    description=t["description"],
+                    parameters_json_schema=t["parameters"],
+                )
+                for t in tools
+            ])],
+            # SDK araçları kendisi çalıştırmasın; döngü bizim.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        )
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=[self._to_content(m) for m in messages],
+            config=config,
+        )
+
+        calls = [ToolCall(fc.name, dict(fc.args or {})) for fc in (response.function_calls or [])]
+        raw = response.candidates[0].content if response.candidates else None
+        return ModelReply(text=None if calls else response.text, tool_calls=calls, raw=raw)
+
+    @staticmethod
+    def _to_content(m: dict) -> types.Content:
+        """Bizim tek bir mesajımızı Gemini'nin Content nesnesine çevirir."""
+        if m["role"] == "user":
+            return types.Content(role="user", parts=[types.Part.from_text(text=m["content"])])
+        if m["role"] == "assistant":
+            if m.get("raw") is not None:
+                return m["raw"]  # Gemini'nin kendi cevabını aynen geri ver
+            return types.Content(role="model", parts=[
+                types.Part.from_function_call(name=c["name"], args=c["args"])
+                for c in m["tool_calls"]
+            ])
+        if m["role"] == "tool":
+            return types.Content(role="user", parts=[
+                types.Part.from_function_response(name=m["name"], response=m["content"])
+            ])
+        raise ValueError(f"bilinmeyen rol: {m['role']}")

@@ -1,0 +1,14 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17   # Postgres 17 + pgvector eklentisi hazır
+    environment:
+      POSTGRES_USER: ops
+      POSTGRES_PASSWORD: ops        # sadece yerel geliştirme için
+      POSTGRES_DB: opsagent
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # veri konteyner silinse de kalır
+
+volumes:
+  pgdata:

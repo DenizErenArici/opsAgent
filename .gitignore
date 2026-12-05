@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Gizli ayarlar (.env.example paylaşılır)
+.env
+
+# Kişisel çalışma notları ve araç klasörleri
+*.md
+!README.md
+docs/
+.claude/
+.superpowers/
+
+# Editör
+.vscode/
+.idea/
