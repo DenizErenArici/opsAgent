@@ -1,0 +1,48 @@
+"""Yardım merkezi makaleleri. Yayındakiler RAG'in kaynağıdır (case §3.3)."""
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConflictError, NotFoundError
+from app.models.enums import ArticleKind, ArticleStatus
+from app.models.tables import Article
+from app.repositories import articles as repo
+from app.schemas.article import ArticleIn
+
+
+def list_articles(s: Session, *, status: ArticleStatus | None = None,
+                  kind: ArticleKind | None = None) -> list[Article]:
+    return repo.list_articles(s, status=status, kind=kind)
+
+
+def get_article(s: Session, article_id: int) -> Article:
+    article = repo.get(s, article_id)
+    if article is None:
+        raise NotFoundError(f"Makale {article_id} bulunamadı")
+    return article
+
+
+def _ensure_slug_free(s: Session, slug: str, own_id: int | None = None) -> None:
+    # Önce sorguyla kontrol: anlaşılır 409 mesajı için. Veritabanındaki unique kısıtı
+    # yine son güvence (aynı anda iki istek gelirse).
+    other = repo.get_by_slug(s, slug)
+    if other is not None and other.id != own_id:
+        raise ConflictError(f"'{slug}' slug'ı başka bir makalede kullanılıyor")
+
+
+def create_article(s: Session, data: ArticleIn) -> Article:
+    _ensure_slug_free(s, data.slug)
+    article = Article(**data.model_dump())
+    s.add(article)
+    s.flush()
+    s.refresh(article)  # updated_at veritabanında atanır
+    return article
+
+
+def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
+    article = get_article(s, article_id)
+    _ensure_slug_free(s, data.slug, own_id=article_id)
+    for field, value in data.model_dump().items():
+        setattr(article, field, value)
+    s.flush()
+    s.refresh(article)
+    # TODO(RAG, gün 8-10): makale değişince parçaları (doc_chunks) yeniden indekslenecek.
+    return article

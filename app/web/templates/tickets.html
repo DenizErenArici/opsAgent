@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Talepler{% endblock %}
+{% block content %}
+  <h1>Destek talepleri</h1>
+
+  {# hx-get: form değişince sadece tabloyu yeniler. JS kapalıysa normal GET formu olarak çalışır. #}
+  <form class="filters" method="get" action="/tickets"
+        hx-get="/tickets" hx-target="#ticket-table" hx-push-url="true"
+        hx-trigger="change, submit, keyup changed delay:400ms from:input[name=q]"
+        hx-indicator="#loading">
+    <label>Durum
+      <select name="status">
+        <option value="">Tümü</option>
+        {% for v in statuses %}<option value="{{ v }}" {{ 'selected' if f.status == v }}>{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Kategori
+      <select name="category">
+        <option value="">Tümü</option>
+        {% for v in categories %}<option value="{{ v }}" {{ 'selected' if f.category == v }}>{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Öncelik
+      <select name="priority">
+        <option value="">Tümü</option>
+        {% for v in priorities %}<option value="{{ v }}" {{ 'selected' if f.priority == v }}>{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Ara
+      <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Konu veya metin">
+    </label>
+    <button type="submit">Filtrele</button>
+    <span id="loading" class="htmx-indicator">Yükleniyor…</span>
+  </form>
+
+  <div id="ticket-table">
+    {% include "_ticket_table.html" %}
+  </div>
+{% endblock %}

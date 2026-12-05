@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block content %}
+  <p><a href="/articles">← Makaleler</a></p>
+  <div class="row" style="justify-content:space-between">
+    <h1>{{ a.title }}</h1>
+    <a class="button secondary" href="/articles/{{ a.id }}/edit">Düzenle</a>
+  </div>
+  <p>
+    <span class="badge {{ a.status }}">{{ "Taslak" if a.status == "DRAFT" else a.status | label }}</span>
+    <span class="badge">{{ a.kind | label }}</span>
+    <code>{{ a.slug }}</code>
+    <span class="muted">· son güncelleme {{ a.updated_at | dt }}</span>
+  </p>
+  {# Makale metni de modele gidecek veri: düz metin, HTML olarak yorumlanmaz. #}
+  <section class="panel"><div class="body-text">{{ a.body }}</div></section>
+{% endblock %}

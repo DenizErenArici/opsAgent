@@ -1,0 +1,32 @@
+{# Mesaj geçmişi + iç not formu. Not eklenince sadece bu bölüm yenilenir. #}
+<h2>Yazışma</h2>
+<ul class="messages">
+  {% for m in t.messages %}
+    <li class="message {{ m.kind }}">
+      <header>
+        <span class="badge">{{ m.kind | label }}</span>
+        <strong>{{ m.author }}</strong>
+        <span>{{ m.created_at | dt }}</span>
+      </header>
+      <div class="body-text">{{ m.body }}</div>
+    </li>
+  {% else %}
+    <li class="empty">Henüz mesaj yok.</li>
+  {% endfor %}
+</ul>
+
+<h2 style="margin-top:16px">İç not ekle</h2>
+{% if note_error %}<p class="error-text">{{ note_error }}</p>{% endif %}
+<form method="post" action="/tickets/{{ t.id }}/notes" class="stack"
+      hx-post="/tickets/{{ t.id }}/notes" hx-target="#messages" hx-indicator="#note-loading">
+  <label>Ad
+    <input name="author" value="{{ note_author or '' }}" maxlength="100" required>
+  </label>
+  <label>Not (sadece ekip görür)
+    <textarea name="body" maxlength="10000" required></textarea>
+  </label>
+  <div class="row">
+    <button type="submit">Notu ekle</button>
+    <span id="note-loading" class="htmx-indicator">Ekleniyor…</span>
+  </div>
+</form>

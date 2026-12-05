@@ -1,0 +1,33 @@
+{# Durum/öncelik kutusu. Form gönderilince sadece bu kutu yenilenir. #}
+<h2>Durum</h2>
+<p>
+  <span class="badge {{ t.status }}">{{ t.status | label }}</span>
+  <span class="badge {{ t.priority }}">{{ t.priority | label }} öncelik</span>
+</p>
+
+{% if status_error %}<p class="error-text">{{ status_error }}</p>{% endif %}
+{% if status_ok %}<p class="flash ok" style="margin:8px 0">{{ status_ok }}</p>{% endif %}
+
+<form method="post" action="/tickets/{{ t.id }}/update" class="stack"
+      hx-post="/tickets/{{ t.id }}/update" hx-target="#ticket-status" hx-indicator="#status-loading">
+  {% if allowed_statuses %}
+    <label>Yeni durum
+      <select name="status">
+        <option value="">Değiştirme</option>
+        {# Sadece izinli geçişler listelenir; servis yine de kontrol eder (asıl kural orada). #}
+        {% for v in allowed_statuses %}<option value="{{ v }}">{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+  {% else %}
+    <p class="muted">Çözülmüş talebin durumu değiştirilemez.</p>
+  {% endif %}
+  <label>Öncelik
+    <select name="priority">
+      {% for v in priorities %}<option value="{{ v }}" {{ 'selected' if t.priority == v }}>{{ v | label }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="row">
+    <button type="submit">Kaydet</button>
+    <span id="status-loading" class="htmx-indicator">Kaydediliyor…</span>
+  </div>
+</form>

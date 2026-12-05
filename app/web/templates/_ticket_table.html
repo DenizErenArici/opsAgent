@@ -1,0 +1,39 @@
+{# Talep tablosu parçası: hem tam sayfada hem HTMX cevabında kullanılır. #}
+{% if warning %}<p class="error-text">{{ warning }}</p>{% endif %}
+
+{% if tickets %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Konu</th><th>Müşteri</th><th>Kategori</th><th>Öncelik</th><th>Durum</th><th>Açılış</th></tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+          <tr>
+            <td><a href="/tickets/{{ t.id }}">{{ t.id }}</a></td>
+            <td><a href="/tickets/{{ t.id }}">{{ t.subject }}</a></td>
+            <td>{{ t.customer.company_name }}</td>
+            <td>{{ t.category | label }}</td>
+            <td><span class="badge {{ t.priority }}">{{ t.priority | label }}</span></td>
+            <td><span class="badge {{ t.status }}">{{ t.status | label }}</span></td>
+            <td class="muted">{{ t.created_at | dt }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="empty">Bu filtreye uyan talep yok.</p>
+{% endif %}
+
+<nav class="pager">
+  {% if page > 1 %}
+    <a class="button secondary" href="/tickets?{{ query(page - 1) }}"
+       hx-get="/tickets?{{ query(page - 1) }}" hx-target="#ticket-table" hx-push-url="true">← Önceki</a>
+  {% else %}<span></span>{% endif %}
+  <span class="muted">Sayfa {{ page }}</span>
+  {% if has_next %}
+    <a class="button secondary" href="/tickets?{{ query(page + 1) }}"
+       hx-get="/tickets?{{ query(page + 1) }}" hx-target="#ticket-table" hx-push-url="true">Sonraki →</a>
+  {% else %}<span></span>{% endif %}
+</nav>

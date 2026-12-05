@@ -132,6 +132,7 @@ class Ticket(Base):
         enum_col(TicketStatus), default=TicketStatus.OPEN)
     created_at: Mapped[datetime] = created_at_col()
 
+    customer: Mapped[Customer] = relationship()  # sadece Python tarafı; şema değişmez
     messages: Mapped[list["TicketMessage"]] = relationship(
         back_populates="ticket", order_by="TicketMessage.created_at")
 

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Planlar{% endblock %}
+{% block content %}
+  <h1>Planlar</h1>
+  <div class="cards">
+    {% for p in plans %}
+      <article class="card">
+        <h2>{{ p.name }}</h2>
+        <p class="price">{{ p.monthly_price | tl }} <small>/ ay</small></p>
+        <dl>
+          <dt>Fatura limiti</dt><dd>{{ p.invoice_limit | limit }}{% if p.invoice_limit %} / ay{% endif %}</dd>
+          <dt>Kullanıcı</dt><dd>{{ p.user_limit | limit }}</dd>
+          <dt>Ek avantaj</dt><dd>{{ p.perks }}</dd>
+        </dl>
+      </article>
+    {% else %}
+      <p class="empty">Tanımlı plan yok. <code>python -m seed</code> çalıştırın.</p>
+    {% endfor %}
+  </div>
+{% endblock %}

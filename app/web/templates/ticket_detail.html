@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}#{{ t.id }} {{ t.subject }}{% endblock %}
+{% block content %}
+  <p><a href="/tickets">← Talepler</a></p>
+  <h1>#{{ t.id }} · {{ t.subject }}</h1>
+
+  <div class="detail">
+    <div class="stack">
+      <section class="panel">
+        <h2>Talep metni</h2>
+        {# Güvenilmeyen veri: Jinja otomatik kaçışlar, |safe asla kullanılmaz. #}
+        <p class="body-text">{{ t.body }}</p>
+        <p class="muted">{{ t.category | label }} · açılış {{ t.created_at | dt }}</p>
+      </section>
+
+      <section class="panel" id="messages">
+        {% include "_messages.html" %}
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="panel" id="ticket-status">
+        {% include "_ticket_status.html" %}
+      </section>
+
+      <section class="panel">
+        <h2>Müşteri</h2>
+        <dl>
+          <dt>Firma</dt><dd>{{ t.customer.company_name }}</dd>
+          <dt>Yetkili</dt><dd>{{ t.customer.contact_name }}</dd>
+          <dt>E-posta</dt><dd>{{ t.customer.email }}</dd>
+          <dt>Telefon</dt><dd>{{ t.customer.phone or "-" }}</dd>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <h2>Plan: {{ plan.name }}</h2>
+        <dl>
+          <dt>Ücret</dt><dd>{{ plan.monthly_price | tl }} / ay</dd>
+          <dt>Fatura</dt><dd>{{ plan.invoice_limit | limit }}{% if plan.invoice_limit %} / ay{% endif %}</dd>
+          <dt>Kullanıcı</dt><dd>{{ plan.user_limit | limit }}</dd>
+          <dt>Avantaj</dt><dd>{{ plan.perks }}</dd>
+        </dl>
+      </section>
+    </aside>
+  </div>
+{% endblock %}

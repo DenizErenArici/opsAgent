@@ -1,0 +1,52 @@
+"""Jinja ayarları ve görüntüleme filtreleri (para, tarih, limit)."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.templating import Jinja2Templates
+
+# Türkiye 2016'dan beri sabit UTC+3 (yaz saati yok). zoneinfo kullanmıyoruz:
+# Windows'ta saat dilimi veritabanı için ayrı tzdata paketi gerekir.
+TR = timezone(timedelta(hours=3), "TRT")
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+
+
+def tl(value: Decimal | int | None) -> str:
+    """1199 -> '1.199 TL'"""
+    if value is None:
+        return "-"
+    return f"{int(value):,} TL".replace(",", ".")
+
+
+def dt(value: datetime | None) -> str:
+    """UTC zaman -> '22.10.2026 22:25' (Türkiye saati)"""
+    if value is None:
+        return "-"
+    return value.astimezone(TR).strftime("%d.%m.%Y %H:%M")
+
+
+def limit(value: int | None) -> str:
+    return "Sınırsız" if value is None else str(value)
+
+
+templates.env.filters.update(tl=tl, dt=dt, limit=limit)
+
+# Etiketlerin Türkçesi şablonlarda tek yerden gelsin.
+LABELS = {
+    "OPEN": "Açık", "IN_PROGRESS": "İşlemde", "WAITING": "Beklemede", "RESOLVED": "Çözüldü",
+    "BILLING": "Fatura", "PAYMENT": "Ödeme", "INTEGRATION": "Entegrasyon",
+    "ACCOUNT": "Hesap", "OTHER": "Diğer",
+    "LOW": "Düşük", "MEDIUM": "Orta", "HIGH": "Yüksek",
+    "CUSTOMER": "Müşteri", "REPLY": "Temsilci", "DRAFT": "Taslak cevap",
+    "INTERNAL_NOTE": "İç not",
+    "HELP": "Yardım", "POLICY": "İç politika", "PUBLISHED": "Yayında",
+}
+templates.env.filters["label"] = lambda v: LABELS.get(str(v), str(v))
+
+
+def render_error(request: Request, status: int, message: str):
+    return templates.TemplateResponse(request, "error.html",
+                                      {"status": status, "message": message},
+                                      status_code=status)

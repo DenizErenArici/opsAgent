@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OpsAgent{% endblock %} · Defterix</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/tickets">OpsAgent <span>Defterix</span></a>
+    <nav>
+      {% set nav = [("/tickets", "Talepler"), ("/plans", "Planlar"), ("/articles", "Makaleler")] %}
+      {% for href, text in nav %}
+        <a href="{{ href }}" class="{{ 'active' if request.url.path.startswith(href) }}">{{ text }}</a>
+      {% endfor %}
+      {# Sonraki bölümlerde gelecek sayfalar için yer #}
+      <span class="soon" title="Bölüm 6'da">Ajan</span>
+      <span class="soon" title="Bölüm 8'de">İzleme</span>
+    </nav>
+  </header>
+
+  {# HTMX isteği sunucuya ulaşamazsa ya da 5xx dönerse burada mesaj çıkar. #}
+  <div id="flash" class="flash error" hidden></div>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    document.addEventListener("htmx:responseError", function () {
+      showFlash("Sunucu hatası oluştu. Sayfayı yenileyip tekrar deneyin.");
+    });
+    document.addEventListener("htmx:sendError", function () {
+      showFlash("Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.");
+    });
+    function showFlash(text) {
+      var el = document.getElementById("flash");
+      el.textContent = text;
+      el.hidden = false;
+    }
+  </script>
+</body>
+</html>

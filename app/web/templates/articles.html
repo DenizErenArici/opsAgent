@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Makaleler{% endblock %}
+{% block content %}
+  <div class="row" style="justify-content:space-between">
+    <h1>Yardım merkezi</h1>
+    <a class="button" href="/articles/new">Yeni makale</a>
+  </div>
+  <p class="muted">Sadece <strong>yayındaki</strong> makaleler ajanın bilgi kaynağıdır (RAG). Taslaklar ajana ulaşmaz.</p>
+
+  <form class="filters" method="get" action="/articles"
+        hx-get="/articles" hx-target="#article-table" hx-push-url="true" hx-trigger="change, submit"
+        hx-indicator="#loading">
+    <label>Durum
+      <select name="status">
+        <option value="">Tümü</option>
+        {% for v in statuses %}<option value="{{ v }}" {{ 'selected' if f.status == v }}>{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Tür
+      <select name="kind">
+        <option value="">Tümü</option>
+        {% for v in kinds %}<option value="{{ v }}" {{ 'selected' if f.kind == v }}>{{ v | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrele</button>
+    <span id="loading" class="htmx-indicator">Yükleniyor…</span>
+  </form>
+
+  <div id="article-table">{% include "_article_table.html" %}</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ status }}{% endblock %}
+{% block content %}
+  <section class="empty">
+    <h1>{{ "Sayfa bulunamadı" if status == 404 else "Bir hata oluştu" }}</h1>
+    <p>{{ message }}</p>
+    <p><a href="/tickets">Taleplere dön</a></p>
+  </section>
+{% endblock %}

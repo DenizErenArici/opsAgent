@@ -1,0 +1,31 @@
+"""Uygulama hataları. Servis katmanı bunları fırlatır; API katmanı HTTP cevabına çevirir.
+
+Servis HTTP bilmez (ajan araçları da servisi çağırıyor); sadece "ne oldu" der.
+Hangi HTTP kodu döneceği hatanın kendi üzerinde yazılı, tek bir yakalayıcı çevirir.
+"""
+
+
+class AppError(Exception):
+    code = "APP_ERROR"
+    status = 400
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+class NotFoundError(AppError):
+    code = "NOT_FOUND"
+    status = 404
+
+
+class InvalidTransitionError(AppError):
+    """İzinli olmayan durum geçişi (örn. RESOLVED -> OPEN)."""
+    code = "INVALID_TRANSITION"
+    status = 409
+
+
+class ConflictError(AppError):
+    """Benzersiz olması gereken bir değer zaten var (örn. makale slug'ı)."""
+    code = "CONFLICT"
+    status = 409

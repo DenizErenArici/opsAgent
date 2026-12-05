@@ -1,0 +1,22 @@
+{% if warning %}<p class="error-text">{{ warning }}</p>{% endif %}
+{% if articles %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Başlık</th><th>Slug</th><th>Tür</th><th>Durum</th><th>Güncelleme</th></tr></thead>
+      <tbody>
+        {% for a in articles %}
+          <tr>
+            <td><a href="/articles/{{ a.id }}">{{ a.id }}</a></td>
+            <td><a href="/articles/{{ a.id }}">{{ a.title }}</a></td>
+            <td><code>{{ a.slug }}</code></td>
+            <td>{{ a.kind | label }}</td>
+            <td><span class="badge {{ a.status }}">{{ "Taslak" if a.status == "DRAFT" else a.status | label }}</span></td>
+            <td class="muted">{{ a.updated_at | dt }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="empty">Bu filtreye uyan makale yok.</p>
+{% endif %}

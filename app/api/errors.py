@@ -1,0 +1,52 @@
+"""Global hata yakalayıcılar.
+
+/api altındaki istekler {success: false, data: null, error: {...}} JSON'u alır;
+panel sayfaları (diğer adresler) aynı hatayı okunabilir bir HTML sayfası olarak görür.
+"""
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.errors import AppError
+from app.schemas.common import fail
+
+log = logging.getLogger(__name__)
+
+_HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
+
+
+def _respond(request: Request, status: int, code: str, message: str):
+    if request.url.path.startswith("/api"):
+        return JSONResponse(status_code=status, content=fail(code, message))
+    from app.web.templating import render_error  # web katmanı sadece burada gerekli
+
+    return render_error(request, status, message)
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def app_error(request: Request, exc: AppError):
+        return _respond(request, exc.status, exc.code, exc.message)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        # "query.status: Input should be 'OPEN', ..." gibi okunabilir tek satırlar.
+        parts = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+        return _respond(request, 422, "VALIDATION_ERROR", "; ".join(parts))
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        message = "Aradığınız sayfa bulunamadı." if exc.status_code == 404 else str(exc.detail)
+        if request.url.path.startswith("/api"):
+            message = str(exc.detail)
+        return _respond(request, exc.status_code,
+                        _HTTP_CODES.get(exc.status_code, "HTTP_ERROR"), message)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception):
+        # Ayrıntı loga gider, istemciye gitmez: stack trace iç yapıyı ve veriyi sızdırabilir.
+        log.exception("Beklenmeyen hata", exc_info=exc)
+        return _respond(request, 500, "INTERNAL_ERROR", "Beklenmeyen hata")

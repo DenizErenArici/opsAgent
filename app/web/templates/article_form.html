@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ "Makaleyi düzenle" if article_id else "Yeni makale" }}{% endblock %}
+{% block content %}
+  <p><a href="{{ '/articles/%d' % article_id if article_id else '/articles' }}">← Geri</a></p>
+  <h1>{{ "Makaleyi düzenle" if article_id else "Yeni makale" }}</h1>
+
+  {% for e in errors %}<p class="error-text">{{ e }}</p>{% endfor %}
+
+  <form method="post" class="panel stack"
+        action="{{ '/articles/%d/edit' % article_id if article_id else '/articles/new' }}">
+    <label>Başlık <input name="title" value="{{ form.title }}" maxlength="200" required></label>
+    <label>Slug (küçük harf, rakam ve tire; kaynak gösterirken kullanılır)
+      <input name="slug" value="{{ form.slug }}" maxlength="100" required pattern="[a-z0-9-]{3,100}">
+    </label>
+    <div class="row">
+      <label>Tür
+        <select name="kind">
+          {% for v in kinds %}<option value="{{ v }}" {{ 'selected' if form.kind == v }}>{{ v | label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Durum
+        <select name="status">
+          {% for v in statuses %}<option value="{{ v }}" {{ 'selected' if form.status == v }}>{{ "Taslak" if v == "DRAFT" else v | label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Metin <textarea name="body" rows="16" required>{{ form.body }}</textarea></label>
+    <div><button type="submit">Kaydet</button></div>
+  </form>
+{% endblock %}
