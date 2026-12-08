@@ -58,7 +58,9 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
     try:
         answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id),
                                     max_steps=max_steps)
-        failed = entries[-1]["type"] == "stopped"
+        last = entries[-1]
+        # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.
+        failed = last["type"] in ("stopped", "error") or (last["type"] == "final" and not last["text"])
     except Exception as e:  # noqa: BLE001 — model/ağ hatası run'ı FAILED yapar, uygulamayı çökertmez
         log.exception("run %s: model hatası", run.id)
         answer, failed = None, True
@@ -74,8 +76,9 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
                             ensure_ascii=False))
 
     run.answer = masker.mask(answer) if answer else answer
-    run.status = (RunStatus.FAILED if failed
-                  else RunStatus.WAITING_APPROVAL if _pending_count(s, run.id) else RunStatus.DONE)
+    # Bekleyen öneri varsa run hata vermiş olsa bile insan kararını bekler (öneri sahipsiz kalmaz).
+    run.status = (RunStatus.WAITING_APPROVAL if _pending_count(s, run.id)
+                  else RunStatus.FAILED if failed else RunStatus.DONE)
     run.finished_at = datetime.now(timezone.utc)
     s.flush()
     s.refresh(run)  # steps ilişkisi yeni satırlarla dolsun

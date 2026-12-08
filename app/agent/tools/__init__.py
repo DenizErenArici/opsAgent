@@ -9,12 +9,14 @@ Açıklamalar modele yazıldı: ne zaman kullanılacağı, ne döndüğü ve sı
 """
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from app.agent.masking import TOKEN
+from app.core.config import TR
 from app.core.errors import AppError
 from app.models.enums import MessageKind
 from app.services import actions as actions_service
@@ -58,7 +60,8 @@ class SearchTicketsArgs(BaseModel):
 
 
 def search_tickets(s: Session, a: SearchTicketsArgs) -> dict:
-    created = (datetime.combine(a.created_from, datetime.min.time(), tzinfo=timezone.utc)
+    # Kullanıcının "3 Kasım'dan itibaren"i Türkiye günü; UTC gece yarısı 3 saat geç kalır.
+    created = (datetime.combine(a.created_from, datetime.min.time(), tzinfo=TR)
                if a.created_from else None)
     rows = tickets_service.search_tickets(
         s, status=a.status, category=a.category, priority=a.priority, q=a.q,
@@ -209,6 +212,14 @@ def build_tools(s: Session, run_id=None) -> dict:
     """
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
+            # MaskedModel bilinen etiketleri gerçek değere çevirdi; kalan etiket bu turda çözülemez
+            # (ör. onaydan sonraki tur). Taslağa "[TEL_1]" yazılmasın.
+            # shortcut: onaydan sonraki turda ajan gerçek PII'yi kullanamıyor, sadece reddediliyor;
+            # etiket eşlemesi run'a saklanınca (PII'nin DB'de tutulması kararıyla) geri çözülür.
+            leftover = TOKEN.findall(repr(raw))
+            if leftover:
+                return {"error": f"Çözülemeyen etiket {', '.join(sorted(set(leftover)))}: gerçek "
+                                 "değeri bu turda bilinmiyor; etiketi kullanmadan yaz."}
             try:
                 args = tool.args(**raw)
             except ValidationError as e:

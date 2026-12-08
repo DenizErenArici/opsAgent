@@ -1,15 +1,13 @@
 """Jinja ayarları ve görüntüleme filtreleri (para, tarih, limit)."""
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
-# Türkiye 2016'dan beri sabit UTC+3 (yaz saati yok). zoneinfo kullanmıyoruz:
-# Windows'ta saat dilimi veritabanı için ayrı tzdata paketi gerekir.
-TR = timezone(timedelta(hours=3), "TRT")
+from app.core.config import TR
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 

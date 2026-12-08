@@ -70,3 +70,24 @@ def test_loop_with_real_tools(db):
     ])
     answer, log = run_agent("açık talepler", model, build_tools(db))
     assert answer == "3 açık talep var." and log[0]["result"]["count"] == 3
+
+
+def test_created_from_uses_turkey_day(db):
+    # Bulgu 9: 3 Kasım 01:30 (TR) = 2 Kasım 22:30 UTC; "3 Kasım'dan itibaren" aramasında çıkmalı.
+    from datetime import datetime, timezone
+    from app.models.tables import Ticket
+
+    t = db.get(Ticket, 1)
+    t.created_at = datetime(2026, 11, 2, 22, 30, tzinfo=timezone.utc)
+    t.category = "OTHER"
+    db.flush()
+    out = call(build_tools(db), "search_tickets", created_from="2026-11-03", category="OTHER",
+               limit=20)
+    assert 1 in [x["id"] for x in out["tickets"]]
+
+
+def test_gemini_has_timeout_and_retry():
+    # Bulgu 13: geçici 429/503 hatası görevi düşürmesin; asılı kalan istek zaman aşımına uğrasın.
+    from app.agent.adapters.gemini import HTTP_OPTIONS
+    assert HTTP_OPTIONS.timeout and HTTP_OPTIONS.retry_options.attempts >= 3
+    assert {429, 503} <= set(HTTP_OPTIONS.retry_options.http_status_codes)

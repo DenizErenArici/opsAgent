@@ -61,3 +61,14 @@ def test_stops_at_max_steps():
     assert len(model.calls) == 3
     assert log[-1] == {"step": 3, "type": "stopped", "reason": "max_steps", "latency_ms": 0}
     assert "limit" in answer
+
+
+def test_tool_crash_does_not_leak_details():
+    # Bulgu 6: beklenmeyen araç hatasının ayrıntısı (SQL vb.) modele ve kayda gitmesin.
+    def boom():
+        raise RuntimeError("SELECT gizli_kolon FROM tickets")
+
+    tools = {"boom": {"fn": boom, "description": "x", "parameters": {"type": "object"}}}
+    model = MockModel([ModelReply(tool_calls=[ToolCall("boom", {})]), ModelReply(text="ok")])
+    _, log = run_agent("x", model, tools)
+    assert "SELECT" not in log[0]["result"]["error"]

@@ -109,3 +109,16 @@ def test_tool_gets_real_value_back(db):
     agent_runs.start_run(db, f"Talep 1 için taslak yaz, numara {phone}", model)
     draft = tickets_service.get_ticket(db, 1).messages[-1]
     assert draft.kind == MessageKind.DRAFT and phone in draft.body
+
+
+def test_unresolved_token_is_rejected_not_saved(db):
+    # Bulgu 2: çözülemeyen etiket ([TEL_9] bu run'da yok) gerçek değer yerine kayda gitmemeli.
+    before = len(tickets_service.get_ticket(db, 1).messages)
+    model = MockModel([
+        ModelReply(tool_calls=[ToolCall("draft_reply",
+                                        {"ticket_id": 1, "body": "Sizi [TEL_9] üzerinden arayacağız."})]),
+        ModelReply(text="tamam"),
+    ])
+    run = agent_runs.start_run(db, "Talep 1 için taslak yaz", model)
+    assert "etiket" in run.steps[0].output["error"]
+    assert len(tickets_service.get_ticket(db, 1).messages) == before

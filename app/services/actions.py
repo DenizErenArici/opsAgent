@@ -69,7 +69,10 @@ def list_pending(s: Session) -> list[PendingAction]:
 
 
 def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) -> PendingAction:
-    action = get(s, action_id)
+    # FOR UPDATE: aynı anda gelen ikinci onay, birincisi bitene kadar bekler ve PENDING olmadığını görür.
+    action = s.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
+    if action is None:
+        raise NotFoundError(f"Bekleyen işlem {action_id} bulunamadı")
     if not can_transition(ACTION_TRANSITIONS, action.status, target):
         raise InvalidTransitionError(f"İşlem zaten {action.status}")
     action.status = target

@@ -14,9 +14,10 @@ os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde 
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy.exc import OperationalError  # noqa: E402
+import psycopg  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.core.config import DATABASE_URL  # noqa: E402
 from app.core.db import engine  # noqa: E402
 from seed.generate import generate  # noqa: E402
 from seed.load import load  # noqa: E402
@@ -24,12 +25,20 @@ from seed.load import load  # noqa: E402
 _DATA = generate()
 
 
-@pytest.fixture
-def db():
+@pytest.fixture(scope="session")
+def postgres():
+    """Bağlantı bir kez, kısa zaman aşımıyla denenir. Başarısızsa pytest bu atlamayı önbelleğe alır:
+    sonraki bütün DB testleri anında atlanır (her test ayrı ayrı saniyelerce beklemez)."""
     try:
-        conn = engine.connect()
-    except OperationalError:
+        with psycopg.connect(DATABASE_URL.replace("+psycopg", ""), connect_timeout=3):
+            pass
+    except psycopg.OperationalError:
         pytest.skip("Postgres yok: docker compose up -d")
+
+
+@pytest.fixture
+def db(postgres):
+    conn = engine.connect()
     trans = conn.begin()
     # create_savepoint: session.commit() dış transaction'ı değil, bir savepoint'i kapatır.
     # Böylece uygulamanın commit'i gerçek gibi çalışır ama testin sonunda hepsi geri alınır.

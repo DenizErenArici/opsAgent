@@ -49,3 +49,33 @@ def test_model_error_does_not_crash(db):
 def test_model_name_recorded(db):
     run = agent_runs.start_run(db, "x", MockModel([ModelReply(text="tamam")]))
     assert run.model == "MockModel"
+
+
+# ---------- Denetim düzeltmeleri (9 Aralık) ----------
+
+
+def test_model_error_after_proposal_keeps_steps_and_waits(db):
+    # Bulgu 1: öneriden sonra model hata verirse adımlar kaybolmamalı, öneri sahipsiz kalmamalı.
+    from app.models.enums import TicketStatus
+    from app.services import tickets as tickets_service
+
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+
+    class FailsSecondTurn(MockModel):
+        def generate(self, messages, tools):
+            if any(m["role"] == "tool" for m in messages):
+                raise RuntimeError("429 RESOURCE_EXHAUSTED")
+            return super().generate(messages, tools)
+
+    model = FailsSecondTurn([ModelReply(tool_calls=[ToolCall(
+        "update_ticket_status", {"ticket_id": t.id, "status": "WAITING", "reason": "bilgi bekleniyor"})])])
+    run = agent_runs.start_run(db, "x", model)
+    assert [s.type for s in run.steps] == [StepType.APPROVAL_REQUEST, StepType.ERROR]
+    assert "429" in run.steps[-1].output["error"]
+    assert run.status == RunStatus.WAITING_APPROVAL  # öneri insan kararını bekliyor
+
+
+def test_empty_final_answer_marks_failed(db):
+    # Bulgu 8: güvenlik filtresi vb. yüzünden boş cevap "tamamlandı" sayılmamalı.
+    run = agent_runs.start_run(db, "x", MockModel([ModelReply(text=None)]))
+    assert run.status == RunStatus.FAILED

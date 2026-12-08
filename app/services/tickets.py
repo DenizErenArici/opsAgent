@@ -34,6 +34,8 @@ def search_tickets(
 ) -> list[Ticket]:
     # API zaten 1..200 sınırlıyor; ajan aracı doğrudan çağırdığında da sınır geçerli olsun.
     limit = max(1, min(limit, MAX_LIMIT))
+    if q:
+        q = q.replace("\x00", "") or None  # Postgres metninde NUL olamaz (DataError)
     return repo.search(s, status=status, category=category, priority=priority, q=q,
                        created_from=created_from, customer_id=customer_id,
                        limit=limit, offset=max(0, offset))

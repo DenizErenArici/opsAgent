@@ -3,10 +3,13 @@
 Araç kaydı (tools) şu biçimde bir sözlük:
     {"arac_adi": {"fn": fonksiyon, "description": "...", "parameters": {JSON Schema}}}
 """
+import logging
 import time
 from dataclasses import asdict
 
 from .adapters.base import Model, ToolCall
+
+logger = logging.getLogger("opsagent.agent")
 
 
 def tool_specs(tools: dict) -> list[dict]:
@@ -25,8 +28,10 @@ def execute_tool(call: ToolCall, tools: dict) -> dict:
     try:
         return tool["fn"](**call.args)
     # Bilerek geniş: aracın hatası ne olursa olsun döngü çökmemeli, model hatayı görüp düzeltmeli.
+    # Ayrıntı (SQL, iç yol) loga gider, modele ve kayda gitmez.
     except Exception as e:  # noqa: BLE001
-        return {"error": f"{type(e).__name__}: {e}"}
+        logger.exception("araç hatası: %s", call.name)
+        return {"error": f"{type(e).__name__}: araç çalışırken beklenmeyen bir hata oluştu"}
 
 
 def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
@@ -41,7 +46,13 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
 
     for step in range(1, max_steps + 1):
         started = time.perf_counter()
-        reply = model.generate(messages, specs)
+        try:
+            reply = model.generate(messages, specs)
+        except Exception as e:  # noqa: BLE001 — model/ağ hatası (ör. 429): o ana kadarki kayıt korunur
+            logger.exception("model hatası")
+            log_entry = {"step": step, "type": "error", "error": f"{type(e).__name__}: {e}",
+                         "latency_ms": _ms(started)}
+            return None, [*log, log_entry]
         model_ms = _ms(started)
 
         # Araç çağrısı yoksa model işi bitirmiştir.

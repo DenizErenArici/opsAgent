@@ -140,3 +140,20 @@ def test_no_op_proposal_is_rejected(db):
     out = build_tools(db, _run(db))["update_ticket_status"]["fn"](
         ticket_id=resolved.id, status="RESOLVED", reason="çözüldü yap")
     assert "zaten" in out["error"]
+
+
+def test_approve_locks_the_row(db):
+    # Bulgu 3: eşzamanlı iki onay aynı öneriyi iki kez uygulamasın -> satır kilitlenmeli.
+    from sqlalchemy import event
+
+    t = _open_ticket(db)
+    action = actions.propose(db, _run(db), "update_ticket_status",
+                             {"ticket_id": t.id, "status": "WAITING"}, "bilgi bekleniyor")
+    statements = []
+    listener = lambda conn, cur, stmt, *a: statements.append(stmt)  # noqa: E731
+    event.listen(db.bind, "before_cursor_execute", listener)
+    try:
+        actions.approve(db, action.id, decided_by="Deniz")
+    finally:
+        event.remove(db.bind, "before_cursor_execute", listener)
+    assert any("FROM pending_actions" in s and "FOR UPDATE" in s for s in statements)

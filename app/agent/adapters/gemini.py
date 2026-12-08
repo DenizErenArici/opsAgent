@@ -28,13 +28,21 @@ DEFAULT_SYSTEM = (
 )
 
 
+# Geçici hatalar (kota/aşırı yük) görevi düşürmesin; yanıt vermeyen bağlantı asılı kalmasın.
+HTTP_OPTIONS = types.HttpOptions(
+    timeout=60_000,  # ms
+    retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0, max_delay=20.0,
+                                         http_status_codes=[429, 500, 503]),
+)
+
+
 class GeminiModel:
     def __init__(self, model: str | None = None, system: str = DEFAULT_SYSTEM):
         load_dotenv()  # .env dosyasındaki değişkenleri ortama yükler
         api_key = os.environ.get("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY yok. .env dosyasına yaz.")
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(api_key=api_key, http_options=HTTP_OPTIONS)
         self.model = model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
         self.system = system
 

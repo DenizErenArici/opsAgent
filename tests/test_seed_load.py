@@ -5,7 +5,6 @@ Postgres'te TRUNCATE de transaction içindedir, yani testler geliştirme verisin
 """
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.db import engine
@@ -18,11 +17,8 @@ data = generate()
 
 
 @pytest.fixture
-def session():
-    try:
-        conn = engine.connect()
-    except OperationalError:
-        pytest.skip("Postgres yok: docker compose up -d")
+def session(postgres):  # postgres: conftest'te, bağlantı yoksa hızlı atlar
+    conn = engine.connect()
     trans = conn.begin()
     s = Session(bind=conn)
     yield s
@@ -66,3 +62,19 @@ def test_db_values_roundtrip(session):
     published = session.scalar(
         select(func.count()).select_from(Article).where(Article.status == "PUBLISHED"))
     assert published == 32
+
+
+def test_seed_clears_agent_tables(session):
+    # Bulgu 7: yeniden seed eski önerileri silmeli; yoksa yeni veriye uygulanabilirler.
+    from app.models.tables import AgentRun, PendingAction
+
+    load(session, data)
+    run = AgentRun(question="eski", model="test")
+    session.add(run)
+    session.flush()
+    session.add(PendingAction(run_id=run.id, tool_name="update_ticket_status",
+                              args={"ticket_id": 1, "status": "RESOLVED"}, reason="eski öneri"))
+    session.flush()
+    load(session, data)
+    assert session.scalar(select(func.count()).select_from(PendingAction)) == 0
+    assert session.scalar(select(func.count()).select_from(AgentRun)) == 0
