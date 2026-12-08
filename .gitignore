@@ -19,3 +19,6 @@ docs/
 # Editör
 .vscode/
 .idea/
+
+# Yerel model dosyaları (büyük, indirilir)
+models/

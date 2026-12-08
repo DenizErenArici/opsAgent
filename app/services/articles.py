@@ -6,6 +6,7 @@ from app.models.enums import ArticleKind, ArticleStatus
 from app.models.tables import Article
 from app.repositories import articles as repo
 from app.schemas.article import ArticleIn
+from app.services import docs
 
 
 def list_articles(s: Session, *, status: ArticleStatus | None = None,
@@ -34,6 +35,7 @@ def create_article(s: Session, data: ArticleIn) -> Article:
     s.add(article)
     s.flush()
     s.refresh(article)  # updated_at veritabanında atanır
+    docs.reindex_article(s, article)
     return article
 
 
@@ -44,5 +46,5 @@ def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
         setattr(article, field, value)
     s.flush()
     s.refresh(article)
-    # TODO(RAG, gün 8-10): makale değişince parçaları (doc_chunks) yeniden indekslenecek.
+    docs.reindex_article(s, article)  # sadece bu makalenin parçaları yenilenir
     return article

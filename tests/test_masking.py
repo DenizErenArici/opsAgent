@@ -1,0 +1,111 @@
+"""PII maskeleme (case §3.6, §12.3): TC, telefon, e-posta, IBAN. Değerlerin hepsi uydurma."""
+import random
+import re
+
+import pytest
+from sqlalchemy import select
+
+from app.agent.adapters.base import ModelReply, ToolCall
+from app.agent.adapters.mock import MockModel
+from app.agent.masking import Masker
+from app.models.enums import MessageKind
+from app.models.tables import AgentStep, Ticket
+from app.services import agent_runs
+from app.services import tickets as tickets_service
+from seed.generate import generate
+from seed.pii import fake_iban, fake_phone, fake_tc
+
+TC = fake_tc(random.Random(3))
+
+
+def _leftover_digits(original: str, masked: str) -> list[str]:
+    # §12.3: orijinal değerin hiçbir parçası kalmamalı (4+ haneli rakam grupları).
+    return [g for g in re.findall(r"\d{4,}", original.replace(" ", "")) if g in masked.replace(" ", "")]
+
+
+@pytest.mark.parametrize("text, token", [
+    (f"TC kimlik numaram {TC}.", "[TC_1]"),
+    ("Numaram 0532 123 45 67, arayın.", "[TEL_1]"),
+    ("Numaram 05321234567", "[TEL_1]"),
+    ("Tel: +90 532 123 45 67", "[TEL_1]"),
+    ("Tel: (0532) 123-45-67", "[TEL_1]"),
+    ("Sabit: 0212 555 12 34", "[TEL_1]"),
+    ("Yazın: ayse.yilmaz.12@example.com lütfen", "[EPOSTA_1]"),
+    ("IBAN: TR00 0006 1234 5678 9012 3456 78", "[IBAN_1]"),
+    ("IBAN: TR000006123456789012345678", "[IBAN_1]"),
+    ("IBAN: tr00-0006-1234-5678-9012-3456-78", "[IBAN_1]"),
+])
+def test_catches(text, token):
+    masked = Masker().mask(text)
+    assert token in masked
+    assert not _leftover_digits(text, masked)
+    assert "@" not in masked
+
+
+@pytest.mark.parametrize("text", [
+    "DFX2026634993 numaralı fatura",      # fatura no: harfle başlıyor
+    "Referans 12345678901",               # 11 hane ama TC sağlaması tutmuyor
+    "Tutar 1.199 TL, 449 TL",              # para
+    "Tarih 2026-11-10 saat 09:00",          # tarih
+    "Hata kodu ERR-1003, talep #282",       # kod ve talep no
+    "Müşteri 149, 5 kullanıcı, 500 fatura",  # küçük sayılar
+])
+def test_does_not_catch(text):
+    assert Masker().mask(text) == text
+
+
+def test_same_value_same_token_and_unmask():
+    m = Masker()
+    text = "0532 123 45 67 ve tekrar 0532 123 45 67, diğeri 0555 111 22 33"
+    masked = m.mask(text)
+    assert masked == "[TEL_1] ve tekrar [TEL_1], diğeri [TEL_2]"
+    assert m.unmask(masked) == text
+
+
+def test_mask_nested_objects():
+    m = Masker()
+    obj = {"body": f"TC {TC}", "messages": [{"body": "a@example.com"}], "id": 5}
+    assert m.mask_obj(obj) == {"body": "TC [TC_1]", "messages": [{"body": "[EPOSTA_1]"}], "id": 5}
+
+
+def test_all_seed_pii_values_are_masked():
+    # Seed'in taleplere koyduğu her sahte PII değeri yakalanmalı.
+    data = generate()
+    for tid, values in data.ticket_pii.items():
+        body = next(t["body"] for t in data.tickets if t["id"] == tid)
+        masked = Masker().mask(body)
+        for v in values:
+            assert v not in masked and not _leftover_digits(v, masked), (tid, v)
+
+
+def test_model_and_steps_never_see_pii(db):
+    phone, iban = fake_phone(random.Random(9)), fake_iban(random.Random(9))
+    t = db.get(Ticket, 1)
+    t.body = f"Ödeme sorunu. Tel {phone}, IBAN {iban}, TC {TC}."
+    db.flush()
+    model = MockModel([
+        ModelReply(tool_calls=[ToolCall("get_ticket", {"ticket_id": 1})]),
+        ModelReply(text="Müşteriyi [TEL_1] numarasından arayın."),
+    ])
+    run = agent_runs.start_run(db, f"Talep 1'i incele, müşteri numarası {phone}", model)
+
+    seen = repr(model.calls)
+    stored = repr([(s.input, s.output) for s in db.scalars(
+        select(AgentStep).where(AgentStep.run_id == run.id))]) + run.question + run.answer
+    for value in (phone, iban, TC):
+        assert value not in seen and value not in stored
+        assert not _leftover_digits(value, seen) and not _leftover_digits(value, stored)
+    assert "[TEL_1]" in seen and "[IBAN_1]" in seen and "[TC_1]" in seen
+
+
+def test_tool_gets_real_value_back(db):
+    # Model etiketle taslak yazar; kaydedilen taslakta gerçek numara olur (kullanıcı görür).
+    phone = fake_phone(random.Random(4))
+    model = MockModel([
+        ModelReply(tool_calls=[ToolCall("draft_reply",
+                                        {"ticket_id": 1, "body": "Sizi [TEL_1] üzerinden arayacağız."})]),
+        ModelReply(text="Taslak hazır."),
+    ])
+    agent_runs.start_run(db, f"Talep 1 için taslak yaz, numara {phone}", model)
+    draft = tickets_service.get_ticket(db, 1).messages[-1]
+    assert draft.kind == MessageKind.DRAFT and phone in draft.body

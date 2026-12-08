@@ -1,6 +1,7 @@
 """Panel sayfaları (HTML). Servisleri doğrudan çağırır; iş kuralı burada değil, serviste."""
+import uuid
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Query, Request
@@ -8,8 +9,10 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.agent.models import get_model
 from app.api.deps import SessionDep
-from app.core.errors import ConflictError, InvalidTransitionError
+from app.api.v1.agent import action_out, run_out
+from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import (
     TICKET_TRANSITIONS,
     ArticleKind,
@@ -20,6 +23,8 @@ from app.models.enums import (
     TicketStatus,
 )
 from app.schemas.article import ArticleIn
+from app.services import actions as actions_service
+from app.services import agent_runs
 from app.services import articles as articles_service
 from app.services import customers as customers_service
 from app.services import plans as plans_service
@@ -254,3 +259,59 @@ def article_update(article_id: int, request: Request, s: SessionDep,
     articles_service.get_article(s, article_id)  # yoksa 404 sayfası
     form = dict(zip(ARTICLE_FIELDS, (title, slug.strip(), kind, status, body)))
     return _save_article(request, s, form, article_id)
+
+
+# ---------- Ajan ----------
+
+
+def _agent_page(request: Request, s: Session, error: str | None = None, question: str = ""):
+    return templates.TemplateResponse(request, "agent.html", {
+        "runs": agent_runs.recent_runs(s),
+        "pending": [action_out(s, a) for a in actions_service.list_pending(s)],
+        "model_name": getattr(get_model(), "model", "?"),
+        "error": error, "question": question,
+    })
+
+
+@router.get("/agent")
+def agent_page(request: Request, s: SessionDep):
+    return _agent_page(request, s)
+
+
+@router.post("/agent/runs")
+def agent_start(request: Request, s: SessionDep, question: Annotated[str, Form()] = ""):
+    if not question.strip():
+        return _agent_page(request, s, error="Görev boş olamaz.")
+    run = agent_runs.start_run(s, question.strip()[:2000], get_model())
+    return RedirectResponse(f"/agent/runs/{run.id}", status_code=303)
+
+
+def _run_page(request: Request, s: Session, run_id: uuid.UUID, error: str | None = None):
+    run = agent_runs.get_run(s, run_id)
+    if run is None:
+        raise NotFoundError(f"Run {run_id} bulunamadı")
+    return templates.TemplateResponse(request, "agent_run.html",
+                                      {"run": run_out(s, run), "error": error})
+
+
+@router.get("/agent/runs/{run_id}")
+def agent_run_page(run_id: uuid.UUID, request: Request, s: SessionDep):
+    return _run_page(request, s, run_id)
+
+
+@router.post("/agent/actions/{action_id}/{decision}")
+def agent_decide(action_id: uuid.UUID, decision: Literal["approve", "reject"], request: Request,
+                 s: SessionDep, decided_by: Annotated[str, Form()] = "",
+                 note: Annotated[str, Form()] = ""):
+    action = actions_service.get(s, action_id)
+    try:
+        if not decided_by.strip():
+            raise ValueError("Adınızı yazın.")
+        if decision == "approve":
+            actions_service.approve(s, action_id, decided_by.strip()[:100])
+        else:
+            actions_service.reject(s, action_id, decided_by.strip()[:100], note[:1000])
+    except (ValueError, InvalidTransitionError) as e:
+        return _run_page(request, s, action.run_id, error=getattr(e, "message", str(e)))
+    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    return RedirectResponse(f"/agent/runs/{action.run_id}", status_code=303)

@@ -3,6 +3,7 @@
 Araç kaydı (tools) şu biçimde bir sözlük:
     {"arac_adi": {"fn": fonksiyon, "description": "...", "parameters": {JSON Schema}}}
 """
+import time
 from dataclasses import asdict
 
 from .adapters.base import Model, ToolCall
@@ -31,29 +32,39 @@ def execute_tool(call: ToolCall, tools: dict) -> dict:
 def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
     """Soruyu cevaplayana ya da adım limitine gelene kadar döner.
 
-    Dönüş: (son cevap, adım logu)
+    Dönüş: (son cevap, adım logu). Her adımda latency_ms var: araç adımında modelin o kararı
+    vermesi + aracın çalışması, son adımda modelin cevabı yazması.
     """
     messages = [{"role": "user", "content": question}]
     specs = tool_specs(tools)
     log = []
 
     for step in range(1, max_steps + 1):
+        started = time.perf_counter()
         reply = model.generate(messages, specs)
+        model_ms = _ms(started)
 
         # Araç çağrısı yoksa model işi bitirmiştir.
         if not reply.tool_calls:
-            log.append({"step": step, "type": "final", "text": reply.text})
+            log.append({"step": step, "type": "final", "text": reply.text, "latency_ms": model_ms})
             return reply.text, log
 
         # Modelin isteğini geçmişe ekle, araçları çalıştır, sonuçları da ekle.
         messages.append({"role": "assistant",
                          "tool_calls": [asdict(c) for c in reply.tool_calls],
                          "raw": reply.raw})
-        for call in reply.tool_calls:
+        for i, call in enumerate(reply.tool_calls):
+            started = time.perf_counter()
             result = execute_tool(call, tools)
             messages.append({"role": "tool", "name": call.name, "content": result})
             log.append({"step": step, "type": "tool", "name": call.name,
-                        "args": call.args, "result": result})
+                        "args": call.args, "result": result,
+                        # Modelin karar süresi o turun ilk aracına yazılır.
+                        "latency_ms": _ms(started) + (model_ms if i == 0 else 0)})
 
-    log.append({"step": max_steps, "type": "stopped", "reason": "max_steps"})
+    log.append({"step": max_steps, "type": "stopped", "reason": "max_steps", "latency_ms": 0})
     return "Adım limitine ulaşıldı, cevap üretilemedi.", log
+
+
+def _ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)

@@ -1,4 +1,5 @@
 """Jinja ayarları ve görüntüleme filtreleri (para, tarih, limit)."""
+import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -31,7 +32,12 @@ def limit(value: int | None) -> str:
     return "Sınırsız" if value is None else str(value)
 
 
-templates.env.filters.update(tl=tl, dt=dt, limit=limit)
+def tojson_pretty(value) -> str:
+    # Düz metin döner; Jinja kaçışlar. (Yerleşik |tojson "güvenli" işaretler, burada istemiyoruz.)
+    return json.dumps(value, ensure_ascii=False, indent=1)
+
+
+templates.env.filters.update(tl=tl, dt=dt, limit=limit, tojson_pretty=tojson_pretty)
 
 # Etiketlerin Türkçesi şablonlarda tek yerden gelsin.
 LABELS = {
@@ -42,6 +48,8 @@ LABELS = {
     "CUSTOMER": "Müşteri", "REPLY": "Temsilci", "DRAFT": "Taslak cevap",
     "INTERNAL_NOTE": "İç not",
     "HELP": "Yardım", "POLICY": "İç politika", "PUBLISHED": "Yayında",
+    "WAITING_APPROVAL": "Onay bekliyor", "DONE": "Tamamlandı", "FAILED": "Başarısız",
+    "RUNNING": "Çalışıyor",
 }
 templates.env.filters["label"] = lambda v: LABELS.get(str(v), str(v))
 

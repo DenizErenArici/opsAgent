@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Ajan çalışması{% endblock %}
+{% block content %}
+  <p><a href="/agent">← Ajan</a></p>
+  <h1>{{ run.question }}</h1>
+  <p>
+    <span class="badge {{ run.status }}">{{ run.status | label }}</span>
+    <span class="muted">{{ run.model }} · {{ run.created_at | dt }} · <code>{{ run.id }}</code></span>
+  </p>
+
+  {% if error %}<p class="error-text">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <h2>Cevap</h2>
+    <p class="body-text">{{ run.answer or "Cevap yok (run başarısız)." }}</p>
+  </section>
+
+  {% for a in run.pending_actions %}
+    <section class="panel approval" id="action-{{ a.id }}" style="margin-top:16px">
+      <h2>{{ "Onay bekliyor" if a.status == "PENDING" else "İşlem: " ~ a.status }}</h2>
+      <dl>
+        <dt>Hedef</dt><dd>{{ a.target }}</dd>
+        <dt>Değişiklik</dt><dd>{{ a.field }}: {{ a.old | label }} → <strong>{{ a.new | label }}</strong></dd>
+        <dt>Ajanın gerekçesi</dt><dd>{{ a.reason }}</dd>
+        {% if a.decided_by %}<dt>Karar</dt><dd>{{ a.decided_by }} · {{ a.decided_at | dt }}</dd>{% endif %}
+        {% if a.decision_note %}<dt>Not</dt><dd>{{ a.decision_note }}</dd>{% endif %}
+      </dl>
+      {% if a.status == "PENDING" %}
+        <div class="row" style="margin-top:12px; align-items:start">
+          <form method="post" action="/agent/actions/{{ a.id }}/approve" class="stack">
+            <label>Adınız <input name="decided_by" required maxlength="100"></label>
+            <button type="submit">Onayla</button>
+          </form>
+          <form method="post" action="/agent/actions/{{ a.id }}/reject" class="stack">
+            <label>Adınız <input name="decided_by" required maxlength="100"></label>
+            <label>Ret gerekçesi (ajan bunu görür) <input name="note" required maxlength="1000"></label>
+            <button type="submit" class="secondary">Reddet</button>
+          </form>
+        </div>
+      {% endif %}
+    </section>
+  {% endfor %}
+
+  <h2 style="margin-top:24px">Adımlar</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Süre</th></tr></thead>
+    <tbody>
+      {% for st in run.steps %}
+        <tr>
+          <td>{{ st.step_no }}</td>
+          <td><span class="badge">{{ st.type }}</span></td>
+          <td><code>{{ st.tool_name or "-" }}</code></td>
+          {# Çıktı talep metni içerebilir (güvenilmeyen veri): tojson + otomatik kaçışlama #}
+          <td><pre class="json">{{ st.input | tojson_pretty if st.input else "-" }}</pre></td>
+          <td><pre class="json">{{ st.output | tojson_pretty if st.output else "-" }}</pre></td>
+          <td class="muted">{{ st.latency_ms if st.latency_ms is not none else "-" }} ms</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+{% endblock %}

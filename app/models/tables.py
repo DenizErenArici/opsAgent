@@ -1,8 +1,4 @@
-"""Veritabanı tabloları (SQLAlchemy 2.0). Migration'lar bu dosyadan üretilir.
-
-doc_chunks (RAG) burada yok: vector(N) boyutu embedding modeline bağlı,
-o karar verilince ayrı bir migration ile eklenecek.
-"""
+"""Veritabanı tabloları (SQLAlchemy 2.0). Migration'lar bu dosyadan üretilir."""
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -19,6 +15,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
@@ -175,6 +172,20 @@ class Article(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class DocChunk(Base):
+    """Makale parçası + vektörü (RAG). Sadece yayındaki makaleler indekslenir.
+    Boyut 1024 = Qwen3-Embedding-0.6B; model değişirse yeni migration gerekir."""
+    __tablename__ = "doc_chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"))
+    chunk_no: Mapped[int]  # 1'den başlar; kaynakta "§chunk_no" olarak görünür
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+
+    __table_args__ = (UniqueConstraint("article_id", "chunk_no"),)
+
+
 # ---------- Ajan ----------
 
 class AgentRun(Base):
@@ -206,6 +217,8 @@ class PendingAction(Base):
         enum_col(ActionStatus), default=ActionStatus.PENDING, index=True)  # "bekleyenler" listesi
     decided_by: Mapped[str | None] = mapped_column(String(100))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Ret gerekçesi (insan yazar) ya da uygulama hatası (FAILED). Ajan bunu okuyup devam eder.
+    decision_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
 
 

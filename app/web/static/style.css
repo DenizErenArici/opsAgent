@@ -101,3 +101,11 @@ button.secondary, .button.secondary { background: var(--surface); color: var(--a
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .pager { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; }
+
+/* Ajan */
+pre.json { margin: 0; max-width: 360px; max-height: 220px; overflow: auto; font-size: .78rem;
+           white-space: pre-wrap; word-break: break-word; }
+.approval { border-color: #f5e3a3; background: #fffdf5; }
+.badge.WAITING_APPROVAL { background: #fff4e0; color: var(--warn); }
+.badge.DONE { background: #e7f5ee; color: var(--ok); }
+.badge.FAILED { background: #fdecea; color: var(--danger); }

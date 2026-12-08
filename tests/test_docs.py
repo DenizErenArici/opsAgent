@@ -1,0 +1,81 @@
+"""RAG: parçalama, indeks (yalnız yayındakiler), arama, kaynak biçimi, 'bulamadım'.
+
+Testler sahte embedder kullanır (conftest: EMBEDDER=fake); gerçek model yüklenmez.
+Sahte embedder anlam bilmez, kelime eşleştirir: burada sorgular altyapıyı (indeks, filtre,
+eşik, kaynak biçimi) sınar. Anlamsal kalite gerçek modelle ayrıca ölçülür.
+"""
+import pytest
+from sqlalchemy import func, select
+
+from app.agent.tools import build_tools
+from app.models.enums import ArticleStatus
+from app.models.tables import Article, DocChunk
+from app.schemas.article import ArticleIn
+from app.services import articles as articles_service
+from app.services import docs
+
+
+@pytest.fixture
+def db(db):
+    # İndeks sadece burada kurulur: her testte 35 makaleyi vektörlemek paketi yavaşlatıyordu.
+    docs.reindex_all(db)
+    return db
+
+
+def test_split_paragraphs_merges_short_ones():
+    body = "Kısa giriş.\n\n" + "Uzun paragraf. " * 30 + "\n\nİkinci uzun. " + "x " * 150
+    chunks = docs.split(body)
+    assert len(chunks) == 2
+    assert chunks[0].startswith("Kısa giriş.")  # kısa olan sonrakiyle birleşti
+    assert all(len(c) <= docs.MAX_CHARS for c in chunks)
+
+
+def test_only_published_articles_indexed(db):
+    indexed = set(db.scalars(select(DocChunk.article_id).distinct()))
+    published = set(db.scalars(select(Article.id).where(Article.status == ArticleStatus.PUBLISHED)))
+    assert indexed == published
+
+
+def test_search_finds_refund_policy_with_ref(db):
+    results = docs.search(db, "İade Politikası iade talep")
+    assert results and results[0]["slug"] == "iade-politikasi"
+    assert results[0]["ref"].startswith("İade Politikası §")
+    assert "14 gün" in " ".join(r["content"] for r in results)
+
+
+def test_search_not_found_returns_empty(db):
+    assert docs.search(db, "Mars uzay teleskobu") == []
+
+
+def test_update_reindexes_only_that_article(db):
+    other_ids = set(db.scalars(select(DocChunk.id).where(DocChunk.article_id != 1)))
+    a = db.get(Article, 1)
+    data = ArticleIn(slug=a.slug, title=a.title, kind=a.kind, status=a.status,
+                     body="Uzay seyahati politikası: iade yapılmaz. " * 10)
+    articles_service.update_article(db, 1, data)
+    assert set(db.scalars(select(DocChunk.id).where(DocChunk.article_id != 1))) == other_ids
+    texts = db.scalars(select(DocChunk.content).where(DocChunk.article_id == 1)).all()
+    assert texts and all("Uzay" in t for t in texts)
+
+
+def test_unpublish_removes_chunks(db):
+    a = db.get(Article, 1)
+    data = ArticleIn(slug=a.slug, title=a.title, kind=a.kind, body=a.body,
+                     status=ArticleStatus.DRAFT)
+    articles_service.update_article(db, 1, data)
+    count = db.scalar(select(func.count()).select_from(DocChunk).where(DocChunk.article_id == 1))
+    assert count == 0
+
+
+def test_search_docs_tool(db):
+    tools = build_tools(db)
+    out = tools["search_docs"]["fn"](query="İade Politikası iade talep")
+    assert out["results"][0]["ref"].startswith("İade Politikası")
+    out = tools["search_docs"]["fn"](query="Mars uzay teleskobu")
+    assert out["results"] == [] and "bulamadım" in out["note"]
+
+
+def test_draft_articles_never_returned(db):
+    drafts = db.scalars(select(Article.slug).where(Article.status == ArticleStatus.DRAFT)).all()
+    for slug in drafts:
+        assert all(r["slug"] not in drafts for r in docs.search(db, slug.replace("-", " ")))

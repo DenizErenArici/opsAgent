@@ -1,8 +1,11 @@
 """Müşteri işlemleri. Ajan aracı get_customer_plan da burayı çağıracak."""
+from datetime import datetime, timezone
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError
-from app.models.tables import Customer, Plan
+from app.core.errors import ConflictError, NotFoundError
+from app.models.tables import Customer, Plan, Subscription
 from app.repositories import customers as repo
 
 
@@ -15,3 +18,33 @@ def get_customer_with_plan(s: Session, customer_id: int) -> tuple[Customer, Plan
         # Seed ve plan değişikliği akışı bunu engeller; olursa veri bozuktur, sessiz geçmeyelim.
         raise NotFoundError(f"Müşteri {customer_id} için aktif abonelik yok")
     return customer, plan
+
+
+def plan_history(s: Session, customer_id: int) -> list[Subscription]:
+    return list(s.scalars(select(Subscription).where(Subscription.customer_id == customer_id)
+                          .order_by(Subscription.started_at, Subscription.id)))
+
+
+def change_plan(s: Session, customer_id: int, plan_code: str, *, changed_by: str,
+                reason: str) -> Subscription:
+    """Eski aboneliği kapatır, yenisini açar: kim, ne zaman, neden kaydı silinmez (case §3.2).
+
+    Sadece onaylı bekleyen işlemden çağrılır (app/services/actions.py).
+    """
+    _, current = get_customer_with_plan(s, customer_id)
+    new_plan = s.scalar(select(Plan).where(Plan.code == plan_code))
+    if new_plan is None:
+        raise NotFoundError(f"Plan {plan_code} bulunamadı")
+    if new_plan.id == current.id:
+        raise ConflictError(f"Müşteri {customer_id} zaten {plan_code} planında")
+
+    now = datetime.now(timezone.utc)
+    active = s.scalar(select(Subscription).where(Subscription.customer_id == customer_id,
+                                                 Subscription.ended_at.is_(None)))
+    active.ended_at = now
+    s.flush()  # kısmi unique index: yeni aktif satırdan önce eskisi kapanmış olmalı
+    sub = Subscription(customer_id=customer_id, plan_id=new_plan.id, started_at=now,
+                       changed_by=changed_by, change_reason=reason)
+    s.add(sub)
+    s.flush()
+    return sub

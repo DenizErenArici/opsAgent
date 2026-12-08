@@ -59,5 +59,5 @@ def test_stops_at_max_steps():
     answer, log = run_agent("x", model, TOOLS, max_steps=3)
 
     assert len(model.calls) == 3
-    assert log[-1] == {"step": 3, "type": "stopped", "reason": "max_steps"}
+    assert log[-1] == {"step": 3, "type": "stopped", "reason": "max_steps", "latency_ms": 0}
     assert "limit" in answer

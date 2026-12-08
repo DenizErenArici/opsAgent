@@ -5,6 +5,7 @@ Seed tablolarını boşaltıp yeniden doldurur ve eval/data/poisoned.json'u yaza
 import argparse
 
 from app.core.db import SessionLocal
+from app.services import docs
 
 from .facts import SEED
 from .generate import generate
@@ -19,6 +20,8 @@ def main() -> None:
     data = generate(args.seed)
     with SessionLocal.begin() as session:  # hata olursa hiçbir şey yazılmaz
         counts = load(session, data)
+        print("Makaleler indeksleniyor (ilk seferde embedding modeli yüklenir)...", flush=True)
+        counts["doc_chunks"] = docs.reindex_all(session)
     write_poison_file(data)
 
     for name, n in counts.items():

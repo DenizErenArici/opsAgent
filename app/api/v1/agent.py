@@ -1,0 +1,68 @@
+import uuid
+
+from fastapi import APIRouter
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agent.models import get_model
+from app.api.deps import SessionDep
+from app.core.errors import NotFoundError
+from app.models.tables import AgentRun, PendingAction
+from app.schemas.agent import ActionOut, ApproveIn, RejectIn, RunCreate, RunOut, StepOut
+from app.schemas.common import ApiResponse, ok
+from app.services import actions
+from app.services import agent_runs
+
+router = APIRouter(prefix="/agent", tags=["agent"])
+
+
+def action_out(s: Session, a: PendingAction) -> ActionOut:
+    try:
+        desc = actions.describe(s, a)
+    except NotFoundError:  # hedef kayıt sonradan silinmiş olabilir; kutu yine açılsın
+        desc = {"target": "?", "field": a.tool_name, "old": "?", "new": str(a.args)}
+    return ActionOut(id=a.id, run_id=a.run_id, tool_name=a.tool_name, args=a.args,
+                     reason=a.reason, status=a.status, decided_by=a.decided_by,
+                     decided_at=a.decided_at, decision_note=a.decision_note,
+                     created_at=a.created_at, **desc)
+
+
+def run_out(s: Session, run: AgentRun) -> RunOut:
+    pending = s.scalars(select(PendingAction).where(PendingAction.run_id == run.id)
+                        .order_by(PendingAction.created_at)).all()
+    return RunOut(id=run.id, question=run.question, model=run.model, status=run.status,
+                  answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
+                  steps=[StepOut.model_validate(st) for st in run.steps],
+                  pending_actions=[action_out(s, a) for a in pending])
+
+
+@router.post("/runs", response_model=ApiResponse[RunOut])
+def create_run(payload: RunCreate, s: SessionDep):
+    return ok(run_out(s, agent_runs.start_run(s, payload.question, get_model())))
+
+
+@router.get("/runs/{run_id}", response_model=ApiResponse[RunOut])
+def get_run(run_id: uuid.UUID, s: SessionDep):
+    run = agent_runs.get_run(s, run_id)
+    if run is None:
+        raise NotFoundError(f"Run {run_id} bulunamadı")
+    return ok(run_out(s, run))
+
+
+@router.get("/pending-actions", response_model=ApiResponse[list[ActionOut]])
+def list_pending(s: SessionDep):
+    return ok([action_out(s, a) for a in actions.list_pending(s)])
+
+
+@router.post("/pending-actions/{action_id}/approve", response_model=ApiResponse[ActionOut])
+def approve(action_id: uuid.UUID, payload: ApproveIn, s: SessionDep):
+    action = actions.approve(s, action_id, payload.decided_by)
+    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    return ok(action_out(s, action))
+
+
+@router.post("/pending-actions/{action_id}/reject", response_model=ApiResponse[ActionOut])
+def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep):
+    action = actions.reject(s, action_id, payload.decided_by, payload.note)
+    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    return ok(action_out(s, action))

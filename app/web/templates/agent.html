@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Ajan{% endblock %}
+{% block content %}
+  <h1>Ajan</h1>
+  <p class="muted">Model: <code>{{ model_name }}</code>. Okuma araçları hemen çalışır; kayıt değiştiren
+    her işlem önce onayınıza düşer.</p>
+
+  {% if error %}<p class="error-text">{{ error }}</p>{% endif %}
+  <form method="post" action="/agent/runs" class="panel stack"
+        onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Çalışıyor…'">
+    <label>Görev
+      <textarea name="question" rows="3" maxlength="2000" required
+                placeholder="Örn: Açık talepleri listele · Talep 12 durumunu çözüldü yap · Müşteri 5 planı ne">{{ question or '' }}</textarea>
+    </label>
+    <div><button type="submit">Çalıştır</button></div>
+  </form>
+
+  <h2 style="margin-top:24px">Onay bekleyenler ({{ pending | length }})</h2>
+  {% if pending %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Hedef</th><th>Değişiklik</th><th>Gerekçe</th><th></th></tr></thead>
+      <tbody>
+        {% for a in pending %}
+          <tr>
+            <td>{{ a.target }}</td>
+            <td>{{ a.field }}: {{ a.old | label }} → <strong>{{ a.new | label }}</strong></td>
+            <td>{{ a.reason }}</td>
+            <td><a href="/agent/runs/{{ a.run_id }}#action-{{ a.id }}">İncele</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  {% else %}
+    <p class="empty">Onay bekleyen işlem yok.</p>
+  {% endif %}
+
+  <h2 style="margin-top:24px">Son çalışmalar</h2>
+  {% if runs %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Görev</th><th>Durum</th><th>Model</th><th>Zaman</th></tr></thead>
+      <tbody>
+        {% for r in runs %}
+          <tr>
+            <td><a href="/agent/runs/{{ r.id }}">{{ r.question | truncate(80) }}</a></td>
+            <td><span class="badge {{ r.status }}">{{ r.status | label }}</span></td>
+            <td class="muted">{{ r.model }}</td>
+            <td class="muted">{{ r.created_at | dt }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  {% else %}
+    <p class="empty">Henüz çalışma yok. Yukarıdan bir görev verin.</p>
+  {% endif %}
+{% endblock %}

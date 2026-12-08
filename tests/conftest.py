@@ -5,14 +5,21 @@ db: Her test seed verisini kendi transaction'ında yükler, sonunda geri alır (
 client: Uygulamanın session bağımlılığını bu test session'ına bağlar; böylece
     API'den yapılan değişiklik testin geri kalanında görünür, test bitince silinir.
 """
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
+import os
 
-from app.core.db import engine
-from seed.generate import generate
-from seed.load import load
+# Testler asla gerçek modeli çağırmasın (kota/ağ); .env'de gemini seçili olsa bile.
+# load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
+os.environ["AGENT_MODEL"] = "mock"
+os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde yüklenmez
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.exc import OperationalError  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.core.db import engine  # noqa: E402
+from seed.generate import generate  # noqa: E402
+from seed.load import load  # noqa: E402
 
 _DATA = generate()
 

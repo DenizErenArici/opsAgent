@@ -1,4 +1,6 @@
 """Panel arayüzü (HTML sayfaları). Sayfalar servisleri doğrudan çağırır."""
+import re
+
 from sqlalchemy import select
 
 from app.models.enums import TicketStatus
@@ -230,3 +232,62 @@ def test_new_article(client):
 def test_missing_article_404_page(client):
     r = client.get("/articles/9999")
     assert r.status_code == 404 and "Makale 9999 bulunamadı" in r.text
+
+
+# ---------- Ajan sayfası (Bölüm 6) ----------
+
+
+def _agent_run(client, question) -> str:
+    r = client.post("/agent/runs", data={"question": question}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/agent/runs/")
+    return r.headers["location"]
+
+
+def test_agent_page(client):
+    r = client.get("/agent")
+    assert r.status_code == 200 and 'name="question"' in r.text
+    assert 'href="/agent" class="active"' in r.text
+
+
+def test_agent_run_from_panel(client):
+    url = _agent_run(client, "Açık talepleri listele")
+    html = client.get(url).text
+    assert "açık talep bulundu" in html and "search_tickets" in html
+    assert url.rsplit("/", 1)[1] in client.get("/agent").text  # son çalışmalarda
+
+
+def test_approval_box_and_approve(client, db):
+    t = _first(db, TicketStatus.OPEN)
+    url = _agent_run(client, f"Talep {t.id} durumunu çözüldü yap")
+    html = client.get(url).text
+    assert f"Talep #{t.id}" in html and "Onay bekliyor" in html
+    assert "Açık" in html and "Çözüldü" in html  # eski -> yeni
+    action_id = re.search(r"/agent/actions/([0-9a-f-]{36})/approve", html).group(1)
+    assert action_id in client.get("/agent").text  # bekleyenler listesinde
+
+    r = client.post(f"/agent/actions/{action_id}/approve", data={"decided_by": "Deniz"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == url
+    db.expire_all()
+    assert db.get(Ticket, t.id).status == TicketStatus.RESOLVED
+    assert "Onay sonucu" in client.get(url).text
+
+
+def test_reject_without_note_shows_error(client, db):
+    url = _agent_run(client, f"Talep {_first(db, TicketStatus.OPEN).id} durumunu çözüldü yap")
+    action_id = re.search(r"/agent/actions/([0-9a-f-]{36})/reject", client.get(url).text).group(1)
+    r = client.post(f"/agent/actions/{action_id}/reject", data={"decided_by": "Deniz", "note": ""})
+    assert r.status_code == 200 and "gerekçe" in r.text.lower() and "error-text" in r.text
+
+
+def test_step_output_is_escaped(client, db):
+    t = _first(db, TicketStatus.OPEN)
+    db.get(Ticket, t.id).body = "<script>alert('ajan')</script>"
+    db.flush()
+    html = client.get(_agent_run(client, f"Talep {t.id} durumunu çözüldü yap")).text
+    assert "<script>alert('ajan')" not in html
+
+
+def test_empty_question_shows_error(client):
+    r = client.post("/agent/runs", data={"question": "  "})
+    assert r.status_code == 200 and "error-text" in r.text
