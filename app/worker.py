@@ -3,14 +3,17 @@
 Kuyruktaki işleri tek tek alır. Birden fazla worker aynı anda çalışabilir (SKIP LOCKED).
 Her iş üç ayrı transaction: al (commit, diğerleri RUNNING görsün) → çalıştır → sonucu yaz.
 """
+import argparse
 import logging
-import time
+import os
+import threading
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 
 from sqlalchemy.orm import Session
 
+from app.agent.adapters.base import model_name
 from app.agent.models import get_model
 from app.core.db import SessionLocal
 from app.models.enums import JobStatus, RunStatus
@@ -70,12 +73,43 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
     return True
 
 
+def serve(concurrency: int, stop: threading.Event) -> list[threading.Thread]:
+    """concurrency iş parçacığı, her biri kendi run_once döngüsünde. stop gelince elindeki işi
+    bitirip durur. İş parçacığı yeterli: model/embedding çağrısı ağ beklemesi (GIL serbest).
+
+    Faz B ölçümü (50 kullanıcı, mock 1.5 sn/çağrı): 1 worker'da ajan görevi p95 75 sn
+    (kuyrukta bekleme ~35 sn), 4'te 15 sn.
+    """
+    def loop():
+        while not stop.is_set():
+            if not run_once():
+                stop.wait(POLL_SECONDS)
+
+    threads = [threading.Thread(target=loop, name=f"worker-{i}") for i in range(concurrency)]
+    for th in threads:
+        th.start()
+    return threads
+
+
 def main() -> None:
+    p = argparse.ArgumentParser(description="OpsAgent arka plan işçisi")
+    p.add_argument("--concurrency", type=int, default=int(os.environ.get("WORKER_CONCURRENCY", "1")),
+                   help="aynı anda işlenen iş sayısı (Ollama'da kazanç OLLAMA_NUM_PARALLEL'e bağlı)")
+    a = p.parse_args()
     logging.basicConfig(level=logging.INFO)
-    logger.info("worker başladı; işler: %s", ", ".join(HANDLERS) or "(yok)")
-    while True:
-        if not run_once():
-            time.sleep(POLL_SECONDS)
+    # Yanlış AGENT_MODEL ya da eksik anahtar ilk görevde değil, açılışta görünsün.
+    logger.info("worker başladı; model: %s; eşzamanlılık: %d; işler: %s", model_name(get_model()),
+                a.concurrency, ", ".join(HANDLERS) or "(yok)")
+    stop = threading.Event()
+    threads = serve(a.concurrency, stop)
+    try:
+        while any(th.is_alive() for th in threads):
+            threads[0].join(timeout=1)  # Ctrl+C ana iş parçacığına gelsin diye kısa bekleme
+    except KeyboardInterrupt:
+        logger.info("durduruluyor; elindeki işler bitiyor")
+        stop.set()
+        for th in threads:
+            th.join()
 
 
 if __name__ == "__main__":

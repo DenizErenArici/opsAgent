@@ -14,6 +14,7 @@ TODAY = date(2026, 11, 10)
 TR = timezone(timedelta(hours=3), "TRT")
 
 # SQLAlchemy hangi sürücüyü kullanacağını adresten anlar: "+psycopg" = psycopg 3.
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://ops:ops@localhost:5432/opsagent"
-).replace("postgresql://", "postgresql+psycopg://", 1)
+# Varsayılan yok: şifre koda/repoya yazılmaz; .env eksikse açık hata.
+if not os.environ.get("DATABASE_URL"):
+    raise RuntimeError("DATABASE_URL yok. .env.example'ı .env olarak kopyalayıp doldur.")
+DATABASE_URL = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1)

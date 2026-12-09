@@ -13,7 +13,7 @@ Bilinen sınırlar (README'ye taşınacak):
 import re
 from dataclasses import replace
 
-from .adapters.base import ModelReply, ToolCall
+from .adapters.base import ModelReply, ToolCall, model_name
 
 
 def _tc_check_digits(first9: list[int]) -> list[int]:
@@ -108,7 +108,7 @@ class MaskedModel:
 
     def __init__(self, inner, masker: Masker):
         self.inner, self.masker = inner, masker
-        self.model = getattr(inner, "model", None) or type(inner).__name__
+        self.model = model_name(inner)
 
     def generate(self, messages: list[dict], tools: list[dict]) -> ModelReply:
         # "raw" (sağlayıcının kendi cevabı) dokunulmaz: zaten modelin ürettiği, etiketli metin.

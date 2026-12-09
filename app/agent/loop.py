@@ -57,7 +57,8 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
 
         # Araç çağrısı yoksa model işi bitirmiştir.
         if not reply.tool_calls:
-            log.append({"step": step, "type": "final", "text": reply.text, "latency_ms": model_ms})
+            log.append({"step": step, "type": "final", "text": reply.text, "latency_ms": model_ms,
+                        "model": reply.model})
             return reply.text, log
 
         # Modelin isteğini geçmişe ekle, araçları çalıştır, sonuçları da ekle.
@@ -69,7 +70,7 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
             result = execute_tool(call, tools)
             messages.append({"role": "tool", "name": call.name, "content": result})
             log.append({"step": step, "type": "tool", "name": call.name,
-                        "args": call.args, "result": result,
+                        "args": call.args, "result": result, "model": reply.model,
                         # Modelin karar süresi o turun ilk aracına yazılır.
                         "latency_ms": _ms(started) + (model_ms if i == 0 else 0)})
 

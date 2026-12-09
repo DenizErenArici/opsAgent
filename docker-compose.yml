@@ -3,10 +3,11 @@ services:
     image: pgvector/pgvector:pg17   # Postgres 17 + pgvector eklentisi hazır
     environment:
       POSTGRES_USER: ops
-      POSTGRES_PASSWORD: ops        # sadece yerel geliştirme için
+      # Şifre .env'den (repoda yok). Sadece ilk kurulumda uygulanır; sonra değiştirmek için ALTER USER.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env dosyasina POSTGRES_PASSWORD yaz}
       POSTGRES_DB: opsagent
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"   # sadece bu bilgisayar bağlanır; ağdaki diğer cihazlar değil
     volumes:
       - pgdata:/var/lib/postgresql/data   # veri konteyner silinse de kalır
 

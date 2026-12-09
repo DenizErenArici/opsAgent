@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.tables import Article, Customer, Plan, Subscription, Ticket, TicketMessage
 
+from .facts import Profile
 from .generate import SeedData
 
 # Sıra önemli: önce bağımlı olunan tablo (plans), sonra ona bağlananlar.
@@ -39,6 +40,11 @@ def load(session: Session, data: SeedData) -> dict[str, int]:
 
 
 POISON_FILE = Path(__file__).resolve().parent.parent / "eval" / "data" / "poisoned.json"
+
+
+def poison_file_for(profile: Profile) -> Path:
+    """small: testlerin okuduğu dosya; diğer profiller ayrı dosyaya (small'ı ezmesin)."""
+    return POISON_FILE if profile.name == "small" else POISON_FILE.with_name(f"poisoned-{profile.name}.json")
 
 
 def write_poison_file(data: SeedData, path: Path = POISON_FILE) -> None:

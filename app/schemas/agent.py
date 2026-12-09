@@ -26,6 +26,7 @@ class StepOut(BaseModel):
     input: dict | None
     output: dict | None
     latency_ms: int | None
+    model: str | None  # adımı yanıtlayan model (yedekleme varsa run.model'den farklı)
     created_at: datetime
 
 

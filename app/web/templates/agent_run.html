@@ -44,7 +44,7 @@
 
   <h2 style="margin-top:24px">Adımlar</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Süre</th></tr></thead>
+    <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Model</th><th>Süre</th></tr></thead>
     <tbody>
       {% for st in run.steps %}
         <tr>
@@ -54,6 +54,7 @@
           {# Çıktı talep metni içerebilir (güvenilmeyen veri): tojson + otomatik kaçışlama #}
           <td><pre class="json">{{ st.input | tojson_pretty if st.input else "-" }}</pre></td>
           <td><pre class="json">{{ st.output | tojson_pretty if st.output else "-" }}</pre></td>
+          <td class="muted">{{ st.model or "-" }}</td>
           <td class="muted">{{ st.latency_ms if st.latency_ms is not none else "-" }} ms</td>
         </tr>
       {% endfor %}

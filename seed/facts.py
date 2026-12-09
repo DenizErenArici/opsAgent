@@ -3,6 +3,7 @@
 Bir fiyat ya da süre sadece burada yazılı; makaleler f-string ile buradan aldığı için
 iki makale birbiriyle çelişemez (RAG'in yanlış kaynak göstermesini önler).
 """
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
@@ -32,6 +33,34 @@ PLAN_BY_CODE = {p["code"]: p for p in PLANS}
 
 # Case "kabaca %60/%30/%10" diyor; tam sayı veriyoruz ki test kesin olsun.
 PLAN_COUNTS = {"STARTER": 120, "PRO": 60, "ENTERPRISE": 20}
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Veri boyutu. small = geliştirme/test (bugünkü veri), large = ölçek ölçümü (Faz B)."""
+    name: str
+    n_customers: int
+    n_tickets: int
+    window_days: int  # talepler son kaç güne yayılır
+    n_filler_articles: int  # 35 çekirdek makaleye eklenen rakamsız dağıtıcı makale
+
+    @property
+    def plan_counts(self) -> dict[str, int]:
+        """PLAN_COUNTS oranı (120:60:20); yuvarlama artığı Başlangıç'a."""
+        counts = {c: n * self.n_customers // N_CUSTOMERS for c, n in PLAN_COUNTS.items()}
+        counts["STARTER"] += self.n_customers - sum(counts.values())
+        return counts
+
+    @property
+    def customers_until(self) -> datetime:
+        return NOW - timedelta(days=self.window_days + 1)
+
+
+PROFILES = {
+    "small": Profile("small", N_CUSTOMERS, N_TICKETS, WINDOW_DAYS, 0),
+    # 60 gün yerine 365: yoksa günde ~1600 talep düşer, gerçekçi değil.
+    "large": Profile("large", 10_000, 100_000, 365, 465),
+}
 
 # Case'te yok, biz seçtik (plan onayında kabul edildi).
 REFUND_DAYS = 14

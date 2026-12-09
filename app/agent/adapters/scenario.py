@@ -3,7 +3,9 @@
 Panelden ve API'den ajanı ağ/kota olmadan denemek için. Testlerdeki MockModel'den farkı:
 senaryo sabit liste değil, görevi okuyup seçiliyor ve araç sonuçlarına bakarak cevap yazıyor.
 """
+import os
 import re
+import time
 
 from .base import ModelReply, ToolCall
 
@@ -17,7 +19,14 @@ HELP = ("Mock model bu görevi tanımıyor. Denenebilecekler: 'açık talepleri 
 class ScenarioModel:
     model = "mock-scenario"
 
+    def __init__(self, latency_ms: int | None = None):
+        # Yük testi için yapay "düşünme" süresi (qwen3:8b ~1.8 sn/çağrı). Varsayılan 0.
+        self.latency_ms = (int(os.environ.get("MOCK_LATENCY_MS", "0"))
+                           if latency_ms is None else latency_ms)
+
     def generate(self, messages: list[dict], tools: list[dict]) -> ModelReply:
+        if self.latency_ms:
+            time.sleep(self.latency_ms / 1000)
         task = messages[0]["content"]
         low = task.lower()
         turn = sum(1 for m in messages if m["role"] == "assistant")

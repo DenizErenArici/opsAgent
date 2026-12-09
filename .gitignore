@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-py315/
 __pycache__/
 *.pyc
 *.egg-info/
@@ -22,3 +23,6 @@ docs/
 
 # Yerel model dosyaları (büyük, indirilir)
 models/
+
+# Yük testi / EXPLAIN çıktıları (makineye özgü; sayılar dokümanlara geçer)
+eval/reports/

@@ -198,7 +198,7 @@ class AgentRun(Base):
     # Etiket -> gerçek değer (PII). Sadece worker okur: modele, loga, panele gitmez.
     # Maskelemenin amacı modeli korumak; veritabanı zaten müşteri verisini tutuyor.
     pii_map: Mapped[dict | None] = mapped_column(JSONB)
-    model: Mapped[str] = mapped_column(String(64))  # mock / gemini-... (eval karşılaştırması)
+    model: Mapped[str] = mapped_column(String(200))  # mock / gemini-... (eval karşılaştırması)
     status: Mapped[RunStatus] = mapped_column(enum_col(RunStatus), default=RunStatus.RUNNING)
     answer: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
@@ -238,6 +238,8 @@ class AgentStep(Base):
     input: Mapped[dict | None] = mapped_column(JSONB)
     output: Mapped[dict | None] = mapped_column(JSONB)
     latency_ms: Mapped[int | None]
+    # Adımı üreten model (yedekleme Gemini'den Ollama'ya düşerse run.model'den farklı olur).
+    model: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (
@@ -263,6 +265,8 @@ class Job(Base):
     attempts: Mapped[int] = mapped_column(default=0)
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Son denemenin başlangıcı (locked_at iş bitince temizlenir). Kuyrukta bekleme = started_at - created_at.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -36,6 +36,7 @@ def test_enqueue_claim_finish(db):
     assert jobs.claim(db, [TEST_KIND]) is None  # sırada başka iş yok
     jobs.finish(db, claimed)
     assert claimed.status == JobStatus.DONE and claimed.finished_at is not None
+    assert claimed.started_at is not None and claimed.locked_at is None  # bekleme ölçümü için kalır
 
 
 def test_failed_job_retries_then_fails(db):
@@ -137,3 +138,49 @@ def test_job_for_deleted_run_is_noop(db, scope, monkeypatch):
     from app.agent.models import get_model
     from app.services import agent_runs
     assert agent_runs.execute_run(db, uuid.uuid4(), get_model()) is None
+
+
+def test_interactive_jobs_first(db):
+    # Faz B ölçümü: ajan işini bir insan bekliyor; indeksleme arka plan işi, sonra gelebilir.
+    background = jobs.enqueue(db, "reindex_article", {"article_id": 1})
+    interactive = jobs.enqueue(db, "agent_run", {"run_id": "x"})
+    first = jobs.claim(db, ["reindex_article", "agent_run"])
+    assert first.id == interactive.id
+    assert jobs.claim(db, ["reindex_article", "agent_run"]).id == background.id
+
+
+def test_old_background_job_is_not_starved(db):
+    # Ölçümde görüldü: sürekli ajan yükünde indeksleme hiç başlamıyordu (açlık). Yaşlanan iş öne geçer.
+    old = jobs.enqueue(db, "reindex_article", {"article_id": 1})
+    old.created_at = datetime.now(timezone.utc) - jobs.AGING - timedelta(seconds=1)
+    db.flush()
+    jobs.enqueue(db, "agent_run", {"run_id": "x"})
+    assert jobs.claim(db, ["reindex_article", "agent_run"]).id == old.id
+
+
+def test_serve_runs_parallel_loops_and_stops(monkeypatch):
+    import threading
+    import time
+
+    from app import worker
+
+    active, peak, lock = 0, 0, threading.Lock()
+
+    def fake_run_once():
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.05)
+        with lock:
+            active -= 1
+        return True
+
+    monkeypatch.setattr(worker, "run_once", fake_run_once)
+    stop = threading.Event()
+    threads = worker.serve(3, stop)
+    time.sleep(0.2)
+    stop.set()
+    for th in threads:
+        th.join(timeout=2)
+    assert peak == 3 and not any(th.is_alive() for th in threads)

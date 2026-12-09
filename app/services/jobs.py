@@ -2,7 +2,7 @@
 aynı işi asla almaz ve birbirini beklemez (kilitli satırı atlayıp sıradakine geçer)."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.enums import JobStatus
@@ -14,6 +14,11 @@ MAX_ATTEMPTS = 3
 # shortcut: süre sabit; işler uzarsa worker'ın locked_at'i düzenli güncellemesi (heartbeat) gerekir.
 STALE_AFTER = timedelta(minutes=45)
 BACKOFF = timedelta(seconds=5)  # 1. hata 5 sn, 2. hata 10 sn sonra yeniden
+# Önce insanın beklediği işler (ajan); listede olmayan tür = arka plan (1).
+# Yaşlandırma: AGING'den uzun bekleyen arka plan işi de öne geçer. Faz B ölçümü: yaşlandırmasız
+# öncelikte, sürekli ajan yükünde 112 indeksleme işi 2 dk boyunca hiç başlamadı (açlık).
+INTERACTIVE = {"agent_run", "agent_continue"}
+AGING = timedelta(seconds=30)
 
 
 def enqueue(s: Session, kind: str, payload: dict) -> Job:
@@ -33,7 +38,8 @@ def claim(s: Session, kinds: list[str]) -> Job | None:
             # Worker iş ortasında öldüyse iş RUNNING'de takılı kalmasın.
             and_(Job.status == JobStatus.RUNNING, Job.locked_at < now - STALE_AFTER),
         ))
-        .order_by(Job.id).limit(1)
+        .order_by(case((Job.kind.in_(INTERACTIVE), 0), (Job.created_at < now - AGING, 0), else_=1),
+                  Job.id).limit(1)
         .with_for_update(skip_locked=True)
     )
     if job is None:
@@ -43,7 +49,8 @@ def claim(s: Session, kinds: list[str]) -> Job | None:
         job.error = job.error or "worker iş ortasında durdu"
         s.flush()
         return None
-    job.status, job.locked_at, job.attempts = JobStatus.RUNNING, now, job.attempts + 1
+    job.status, job.locked_at, job.started_at = JobStatus.RUNNING, now, now
+    job.attempts += 1
     s.flush()
     return job
 

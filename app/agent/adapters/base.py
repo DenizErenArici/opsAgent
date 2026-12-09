@@ -21,6 +21,13 @@ class ModelReply:
     # Sağlayıcıya özel ham cevap. Döngü buna dokunmaz, sadece geri taşır.
     # (Gemini, araç çağrısındaki "thought signature"ın aynen geri gönderilmesini istiyor.)
     raw: object = None
+    # Cevabı hangi model üretti. FallbackModel doldurur; boşsa run'ın modeli geçerlidir.
+    model: str | None = None
+
+
+def model_name(model) -> str:
+    """Kayda yazılan ad: adaptörün model adı (gemini-..., qwen3:8b) ya da sınıf adı."""
+    return getattr(model, "model", None) or type(model).__name__
 
 
 class Model(Protocol):

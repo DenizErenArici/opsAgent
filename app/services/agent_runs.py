@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.agent.adapters.base import model_name as _model_name
 from app.agent.adapters.scenario import RESUME_MARK
 from app.agent.masking import MaskedModel, Masker
 from app.agent.loop import run_agent
@@ -28,10 +29,6 @@ OUTCOME = {
     ActionStatus.REJECTED: "reddedildi, gerekçe: {note}",
     ActionStatus.FAILED: "onaylandı ama uygulanamadı: {note}",
 }
-
-
-def _model_name(model) -> str:
-    return getattr(model, "model", None) or type(model).__name__
 
 
 def _to_step(entry: dict) -> dict:
@@ -71,11 +68,14 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
 
     for i, entry in enumerate(entries):
         cols = masker.mask_obj(_to_step(entry))  # araçlar gerçek değer döndürür; kayda etiket gider
-        s.add(AgentStep(run_id=run.id, step_no=first_no + i,
-                        latency_ms=entry.get("latency_ms"), **cols))
+        # Yedekleme devreye girdiyse adımı cevaplayan model run'ın modelinden farklıdır.
+        step_model = entry.get("model") or _model_name(model)
+        s.add(AgentStep(run_id=run.id, step_no=first_no + i, latency_ms=entry.get("latency_ms"),
+                        model=step_model, **cols))
         # Yapılandırılmış log: her satır JSON, run_id ile aranabilir (case §4.5).
         log.info(json.dumps({"run_id": str(run.id), "step": first_no + i, "type": cols["type"],
-                             "tool": cols.get("tool_name"), "latency_ms": entry.get("latency_ms")},
+                             "tool": cols.get("tool_name"), "latency_ms": entry.get("latency_ms"),
+                             "model": step_model},
                             ensure_ascii=False))
 
     run.answer = masker.mask(answer) if answer else answer

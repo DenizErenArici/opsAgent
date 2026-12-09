@@ -268,6 +268,7 @@ def test_agent_run_from_panel(client, agent_run):
     url = agent_run("Açık talepleri listele")
     html = client.get(url).text
     assert "açık talep bulundu" in html and "search_tickets" in html
+    assert "<th>Model</th>" in html and ">mock-scenario</td>" in html  # adımı yanıtlayan model
     assert url.rsplit("/", 1)[1] in client.get("/agent").text  # son çalışmalarda
 
 
