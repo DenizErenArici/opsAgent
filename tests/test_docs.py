@@ -96,3 +96,26 @@ def test_article_save_does_not_wait_for_embedder(db, monkeypatch):
     a = db.get(Article, 2)
     data = ArticleIn(slug=a.slug, title="Yeni başlık", body=a.body, kind=a.kind, status=a.status)
     assert articles_service.update_article(db, 2, data).title == "Yeni başlık"
+
+
+def test_search_unavailable_is_not_not_found(db, monkeypatch):
+    # Embedding servisi (Ollama) kapalıyken ajan "dokümanlarda bulamadım" dememeli: doküman var,
+    # arama yapılamadı. Temsilci "böyle bir politika yok" sanmasın.
+    import httpx
+
+    def down(*a, **k):
+        raise httpx.ConnectError("bağlantı reddedildi")
+
+    monkeypatch.setattr(docs, "search", down)
+    out = build_tools(db)["search_docs"]["fn"](query="iade süresi")
+    assert "kullanılamıyor" in out["error"] and "bulamadım" not in out["error"].lower().replace("'bulamadım' deme", "")
+
+
+def test_scenario_reports_search_outage(client, db, drain, monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(docs, "search", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("x")))
+    r = client.post("/api/v1/agent/runs", json={"question": "iade süresi kaç gün"})
+    drain()
+    answer = client.get(f"/api/v1/agent/runs/{r.json()['data']['id']}").json()["data"]["answer"]
+    assert "kullanılamıyor" in answer and "bulamadım" not in answer.lower()

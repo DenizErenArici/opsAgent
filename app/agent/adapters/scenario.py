@@ -31,6 +31,8 @@ class ScenarioModel:
             if turn == 0:
                 query = re.sub(r"(?i)dokümanlarda ara:\s*", "", task)
                 return ModelReply(tool_calls=[ToolCall("search_docs", {"query": query})])
+            if "error" in last:
+                return ModelReply(text="Doküman araması şu an kullanılamıyor; lütfen sonra tekrar deneyin.")
             if not last.get("results"):
                 return ModelReply(text="Dokümanlarda bulamadım.")
             top = last["results"][0]

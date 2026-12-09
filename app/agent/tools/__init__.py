@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
+import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -122,7 +123,13 @@ class SearchDocsArgs(BaseModel):
 
 
 def search_docs(s: Session, a: SearchDocsArgs) -> dict:
-    results = docs_service.search(s, a.query)
+    try:
+        results = docs_service.search(s, a.query)
+    except httpx.HTTPError:
+        # Embedding servisi (Ollama) kapalı: doküman yok değil, arama yapılamadı. "Bulamadım" demek
+        # temsilciye "böyle bir politika yok" dedirtir.
+        return {"error": "Doküman araması şu an kullanılamıyor (arama servisine ulaşılamadı). "
+                         "'Bulamadım' deme; aramanın yapılamadığını ve sonra tekrar denenmesini söyle."}
     if not results:
         return {"results": [], "note": "İlgili doküman yok. Tahmin etme; 'dokümanlarda bulamadım' de."}
     return {"results": [{"ref": r["ref"], "content": r["content"][:MAX_TEXT]} for r in results],
