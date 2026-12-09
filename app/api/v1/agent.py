@@ -4,7 +4,6 @@ from fastapi import APIRouter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent.models import get_model
 from app.api.deps import SessionDep
 from app.core.errors import NotFoundError
 from app.models.tables import AgentRun, PendingAction
@@ -38,7 +37,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
 
 @router.post("/runs", response_model=ApiResponse[RunOut])
 def create_run(payload: RunCreate, s: SessionDep):
-    return ok(run_out(s, agent_runs.start_run(s, payload.question, get_model())))
+    return ok(run_out(s, agent_runs.create_run(s, payload.question)))
 
 
 @router.get("/runs/{run_id}", response_model=ApiResponse[RunOut])
@@ -57,12 +56,12 @@ def list_pending(s: SessionDep):
 @router.post("/pending-actions/{action_id}/approve", response_model=ApiResponse[ActionOut])
 def approve(action_id: uuid.UUID, payload: ApproveIn, s: SessionDep):
     action = actions.approve(s, action_id, payload.decided_by)
-    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))
 
 
 @router.post("/pending-actions/{action_id}/reject", response_model=ApiResponse[ActionOut])
 def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep):
     action = actions.reject(s, action_id, payload.decided_by, payload.note)
-    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))

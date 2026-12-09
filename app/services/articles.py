@@ -6,7 +6,7 @@ from app.models.enums import ArticleKind, ArticleStatus
 from app.models.tables import Article
 from app.repositories import articles as repo
 from app.schemas.article import ArticleIn
-from app.services import docs
+from app.services import jobs
 
 
 def list_articles(s: Session, *, status: ArticleStatus | None = None,
@@ -35,7 +35,8 @@ def create_article(s: Session, data: ArticleIn) -> Article:
     s.add(article)
     s.flush()
     s.refresh(article)  # updated_at veritabanında atanır
-    docs.reindex_article(s, article)
+    # İndeksleme kuyrukta: embedding modeli yavaş ya da bozuksa bile makale hemen kaydolur.
+    jobs.enqueue(s, "reindex_article", {"article_id": article.id})
     return article
 
 
@@ -46,5 +47,6 @@ def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
         setattr(article, field, value)
     s.flush()
     s.refresh(article)
-    docs.reindex_article(s, article)  # sadece bu makalenin parçaları yenilenir
+    # Sadece bu makalenin parçaları yenilenir (worker'da).
+    jobs.enqueue(s, "reindex_article", {"article_id": article.id})
     return article

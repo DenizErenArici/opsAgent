@@ -50,4 +50,6 @@ def get_with_messages(s: Session, ticket_id: int) -> Ticket | None:
         select(Ticket)
         .options(joinedload(Ticket.customer), selectinload(Ticket.messages))
         .where(Ticket.id == ticket_id)
+        # Oturumda önceden yüklenmiş mesaj listesi yeniden okunsun (aynı oturumda eklenen taslak görünsün).
+        .execution_options(populate_existing=True)
     )

@@ -1,6 +1,8 @@
 """Panel arayüzü (HTML sayfaları). Sayfalar servisleri doğrudan çağırır."""
 import re
 
+import pytest
+
 from sqlalchemy import select
 
 from app.models.enums import TicketStatus
@@ -237,10 +239,23 @@ def test_missing_article_404_page(client):
 # ---------- Ajan sayfası (Bölüm 6) ----------
 
 
-def _agent_run(client, question) -> str:
-    r = client.post("/agent/runs", data={"question": question}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("/agent/runs/")
-    return r.headers["location"]
+@pytest.fixture
+def agent_run(client, drain):
+    """Paneldeki görev formunu gönderir, worker'ı çalıştırır, run sayfasının adresini döner."""
+    def _run(question) -> str:
+        r = client.post("/agent/runs", data={"question": question}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/agent/runs/")
+        drain()
+        return r.headers["location"]
+    return _run
+
+
+def test_agent_page_does_not_build_model(client, monkeypatch):
+    # Sayfa sadece model adını gösteriyor; Gemini seçili ama anahtar boşken bile açılmalı.
+    monkeypatch.setenv("AGENT_MODEL", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "")  # load_dotenv var olan değişkeni ezmez
+    r = client.get("/agent")
+    assert r.status_code == 200 and "gemini" in r.text
 
 
 def test_agent_page(client):
@@ -249,16 +264,16 @@ def test_agent_page(client):
     assert 'href="/agent" class="active"' in r.text
 
 
-def test_agent_run_from_panel(client):
-    url = _agent_run(client, "Açık talepleri listele")
+def test_agent_run_from_panel(client, agent_run):
+    url = agent_run("Açık talepleri listele")
     html = client.get(url).text
     assert "açık talep bulundu" in html and "search_tickets" in html
     assert url.rsplit("/", 1)[1] in client.get("/agent").text  # son çalışmalarda
 
 
-def test_approval_box_and_approve(client, db):
+def test_approval_box_and_approve(client, db, agent_run, drain):
     t = _first(db, TicketStatus.OPEN)
-    url = _agent_run(client, f"Talep {t.id} durumunu çözüldü yap")
+    url = agent_run(f"Talep {t.id} durumunu çözüldü yap")
     html = client.get(url).text
     assert f"Talep #{t.id}" in html and "Onay bekliyor" in html
     assert "Açık" in html and "Çözüldü" in html  # eski -> yeni
@@ -270,24 +285,34 @@ def test_approval_box_and_approve(client, db):
     assert r.status_code == 303 and r.headers["location"] == url
     db.expire_all()
     assert db.get(Ticket, t.id).status == TicketStatus.RESOLVED
+    drain()  # devam turu kuyrukta
     assert "Onay sonucu" in client.get(url).text
 
 
-def test_reject_without_note_shows_error(client, db):
-    url = _agent_run(client, f"Talep {_first(db, TicketStatus.OPEN).id} durumunu çözüldü yap")
+def test_reject_without_note_shows_error(client, db, agent_run):
+    url = agent_run(f"Talep {_first(db, TicketStatus.OPEN).id} durumunu çözüldü yap")
     action_id = re.search(r"/agent/actions/([0-9a-f-]{36})/reject", client.get(url).text).group(1)
     r = client.post(f"/agent/actions/{action_id}/reject", data={"decided_by": "Deniz", "note": ""})
     assert r.status_code == 200 and "gerekçe" in r.text.lower() and "error-text" in r.text
 
 
-def test_step_output_is_escaped(client, db):
+def test_step_output_is_escaped(client, db, agent_run):
     t = _first(db, TicketStatus.OPEN)
     db.get(Ticket, t.id).body = "<script>alert('ajan')</script>"
     db.flush()
-    html = client.get(_agent_run(client, f"Talep {t.id} durumunu çözüldü yap")).text
+    html = client.get(agent_run(f"Talep {t.id} durumunu çözüldü yap")).text
     assert "<script>alert('ajan')" not in html
 
 
 def test_empty_question_shows_error(client):
     r = client.post("/agent/runs", data={"question": "  "})
     assert r.status_code == 200 and "error-text" in r.text
+
+
+def test_run_page_refreshes_while_running_and_stops_when_done(client, drain):
+    # Review Focus: çalışırken sayfa kendini yeniler; bitince yenileme durur (gereksiz istek yok).
+    r = client.post("/agent/runs", data={"question": "Açık talepleri listele"}, follow_redirects=False)
+    url = r.headers["location"]
+    assert 'http-equiv="refresh"' in client.get(url).text  # worker henüz çalışmadı
+    drain()
+    assert 'http-equiv="refresh"' not in client.get(url).text

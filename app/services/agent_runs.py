@@ -17,6 +17,7 @@ from app.agent.loop import run_agent
 from app.agent.tools import build_tools
 from app.models.enums import ActionStatus, RunStatus, StepType
 from app.models.tables import AgentRun, AgentStep, PendingAction
+from app.services import jobs
 
 log = logging.getLogger("opsagent.agent")
 
@@ -54,7 +55,9 @@ def _pending_count(s: Session, run_id: uuid.UUID) -> int:
 def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> AgentRun:
     first_no = s.scalar(select(func.count()).select_from(AgentStep)
                         .where(AgentStep.run_id == run.id))
-    masker = Masker()  # modele ve kayda giden her metin bundan geçer
+    # Modele ve kayda giden her metin bundan geçer. Run'ın önceki etiketleri geri yüklenir:
+    # worker'da ve onaydan sonraki turda [TEL_1] yine aynı numaraya çözülür.
+    masker = Masker.from_dict(run.pii_map)
     try:
         answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id),
                                     max_steps=max_steps)
@@ -76,6 +79,7 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
                             ensure_ascii=False))
 
     run.answer = masker.mask(answer) if answer else answer
+    run.pii_map = masker.to_dict()  # bu turda yeni görülen değerler de saklansın
     # Bekleyen öneri varsa run hata vermiş olsa bile insan kararını bekler (öneri sahipsiz kalmaz).
     run.status = (RunStatus.WAITING_APPROVAL if _pending_count(s, run.id)
                   else RunStatus.FAILED if failed else RunStatus.DONE)
@@ -85,12 +89,40 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
     return run
 
 
-def start_run(s: Session, question: str, model, max_steps: int = MAX_STEPS) -> AgentRun:
-    # Soru kayda maskeli yazılır; modele giderken MaskedModel ayrıca maskeler.
-    run = AgentRun(question=Masker().mask(question), model=_model_name(model))
+def _new_run(s: Session, question: str, model_name: str) -> AgentRun:
+    """Soru maskeli kaydedilir, etiket eşlemesi pii_map'e (worker ve onay sonrası tur için)."""
+    masker = Masker()
+    run = AgentRun(question=masker.mask(question), pii_map=masker.to_dict(), model=model_name)
     s.add(run)
-    s.flush()  # run.id lazım (araçlar bekleyen işlemi bu run'a bağlayacak)
-    return _execute(s, run, question, model, max_steps)  # ham soru: etiketleri bu run'ın masker'ı verir
+    s.flush()  # run.id lazım (iş ve öneriler bu run'a bağlanır)
+    return run
+
+
+def create_run(s: Session, question: str) -> AgentRun:
+    """Run'ı açar ve ajanı kuyruğa verir; modeli ne çağırır ne kurar (istek hemen döner).
+
+    İş, run ile aynı transaction'da eklenir: ya ikisi birden yazılır ya hiçbiri
+    (Redis'te bunun için outbox gerekirdi). Model adını worker yazar.
+    """
+    run = _new_run(s, question, model_name="(kuyrukta)")
+    jobs.enqueue(s, "agent_run", {"run_id": str(run.id)})
+    return run
+
+
+def execute_run(s: Session, run_id: uuid.UUID, model, max_steps: int = MAX_STEPS) -> AgentRun | None:
+    """Worker çağırır. Soru, kayıtlı eşlemeyle geri çözülür; MaskedModel modele giderken yine maskeler."""
+    run = s.get(AgentRun, run_id)
+    if run is None or run.status != RunStatus.RUNNING:
+        return run  # seed ile silinmiş ya da başka bir worker bitirmiş: yapacak iş yok
+    run.model = _model_name(model)  # gerçekten çalışan model
+    prompt = Masker.from_dict(run.pii_map).unmask(run.question)
+    return _execute(s, run, prompt, model, max_steps)
+
+
+def start_run(s: Session, question: str, model, max_steps: int = MAX_STEPS) -> AgentRun:
+    """Kuyruksuz, aynı süreçte çalıştırma (testler ve betikler için)."""
+    run = _new_run(s, question, model_name=_model_name(model))
+    return _execute(s, run, question, model, max_steps)
 
 
 def get_run(s: Session, run_id: uuid.UUID) -> AgentRun | None:
@@ -105,7 +137,8 @@ def continue_after_decision(s: Session, run_id: uuid.UUID, model,
                             max_steps: int = MAX_STEPS) -> AgentRun | None:
     """Run'ın bekleyen işlemlerinin hepsi karara bağlandıysa ajan kaldığı yerden devam eder."""
     run = s.get(AgentRun, run_id)
-    if run is None or run.status != RunStatus.WAITING_APPROVAL or _pending_count(s, run_id):
+    if run is None or run.status not in (RunStatus.WAITING_APPROVAL, RunStatus.RUNNING) \
+            or _pending_count(s, run_id):
         return run
     decided = s.scalars(select(PendingAction).where(PendingAction.run_id == run_id)
                         .order_by(PendingAction.created_at)).all()
@@ -118,3 +151,13 @@ def continue_after_decision(s: Session, run_id: uuid.UUID, model,
               + "\n".join(lines)
               + "\n\nBu sonuçlara göre kullanıcıya son durumu kısaca bildir.")
     return _execute(s, run, prompt, model, max_steps)
+
+
+def enqueue_continue(s: Session, run_id: uuid.UUID) -> None:
+    """Karar verildi; bekleyen başka öneri yoksa devam turu kuyruğa gider."""
+    # Kilit: aynı run'ın iki önerisine aynı anda karar verilirse ikincisi birinciyi bekler ve
+    # sayımı güncel görür; yoksa ikisi de "öteki bekliyor" deyip devamı atlayabilir.
+    run = s.scalar(select(AgentRun).where(AgentRun.id == run_id).with_for_update())
+    if run is not None and run.status == RunStatus.WAITING_APPROVAL and not _pending_count(s, run_id):
+        run.status = RunStatus.RUNNING  # panel "çalışıyor" gösterip yenilensin
+        jobs.enqueue(s, "agent_continue", {"run_id": str(run_id)})

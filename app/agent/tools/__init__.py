@@ -212,10 +212,8 @@ def build_tools(s: Session, run_id=None) -> dict:
     """
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
-            # MaskedModel bilinen etiketleri gerçek değere çevirdi; kalan etiket bu turda çözülemez
-            # (ör. onaydan sonraki tur). Taslağa "[TEL_1]" yazılmasın.
-            # shortcut: onaydan sonraki turda ajan gerçek PII'yi kullanamıyor, sadece reddediliyor;
-            # etiket eşlemesi run'a saklanınca (PII'nin DB'de tutulması kararıyla) geri çözülür.
+            # MaskedModel run'ın bildiği etiketleri gerçek değere çevirdi (eşleme agent_runs.pii_map'te).
+            # Kalan etiket uydurmadır ([TEL_9] gibi): taslağa "[TEL_9]" yazılmasın.
             leftover = TOKEN.findall(repr(raw))
             if leftover:
                 return {"error": f"Çözülemeyen etiket {', '.join(sorted(set(leftover)))}: gerçek "

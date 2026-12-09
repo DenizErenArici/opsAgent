@@ -78,3 +78,14 @@ def test_seed_clears_agent_tables(session):
     load(session, data)
     assert session.scalar(select(func.count()).select_from(PendingAction)) == 0
     assert session.scalar(select(func.count()).select_from(AgentRun)) == 0
+
+
+def test_seed_clears_job_queue(session):
+    # Review 2: seed'den önce kuyruğa girmiş işler yeni veride silinmiş run'ları aramasın.
+    from app.models.tables import Job
+    from app.services import jobs
+
+    load(session, data)
+    jobs.enqueue(session, "agent_run", {"run_id": "00000000-0000-0000-0000-000000000000"})
+    load(session, data)
+    assert session.scalar(select(func.count()).select_from(Job)) == 0

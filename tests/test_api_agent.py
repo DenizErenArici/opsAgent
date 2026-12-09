@@ -1,31 +1,39 @@
 """Ajan uç noktaları (case §6.2) + senaryolu mock (§12.2) + onaydan sonra devam (§7.1)."""
+import pytest
+
 from app.models.enums import TicketStatus
 from app.models.tables import Ticket
 from app.services import docs
 from app.services import tickets as tickets_service
 
 
-def _ask(client, question):
-    r = client.post("/api/v1/agent/runs", json={"question": question})
-    assert r.status_code == 200, r.text
-    return r.json()["data"]
+@pytest.fixture
+def ask(client, drain):
+    """Görevi gönderir (istek hemen döner), worker'ı çalıştırır, run'ın son halini döner."""
+    def _ask(question):
+        r = client.post("/api/v1/agent/runs", json={"question": question})
+        assert r.status_code == 200, r.text
+        assert r.json()["data"]["status"] == "RUNNING"  # cevap beklemeden döndü
+        drain()
+        return client.get(f"/api/v1/agent/runs/{r.json()['data']['id']}").json()["data"]
+    return _ask
 
 
 def _open_ticket(db):
     return tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
 
 
-def test_read_task_runs_to_done(client):
-    run = _ask(client, "Açık talepleri listele")
+def test_read_task_runs_to_done(client, ask):
+    run = ask("Açık talepleri listele")
     assert run["status"] == "DONE" and "açık talep" in run["answer"]
     assert [(s["type"], s["tool_name"]) for s in run["steps"]] == [
         ("TOOL_CALL", "search_tickets"), ("FINAL", None)]
     assert client.get(f"/api/v1/agent/runs/{run['id']}").json()["data"]["id"] == run["id"]
 
 
-def test_write_task_waits_for_approval(client, db):
+def test_write_task_waits_for_approval(client, db, ask):
     t = _open_ticket(db)
-    run = _ask(client, f"Talep {t.id} durumunu çözüldü yap")
+    run = ask(f"Talep {t.id} durumunu çözüldü yap")
     assert run["status"] == "WAITING_APPROVAL"
     (action,) = run["pending_actions"]
     assert action["status"] == "PENDING" and action["field"] == "Durum"
@@ -35,14 +43,15 @@ def test_write_task_waits_for_approval(client, db):
     assert db.get(Ticket, t.id).status == TicketStatus.OPEN  # onaysız değişmedi
 
 
-def test_approve_executes_and_agent_continues(client, db):
+def test_approve_executes_and_agent_continues(client, db, ask, drain):
     t = _open_ticket(db)
-    run = _ask(client, f"Talep {t.id} durumunu çözüldü yap")
+    run = ask(f"Talep {t.id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
 
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/approve",
                     json={"decided_by": "Deniz"})
     assert r.status_code == 200 and r.json()["data"]["status"] == "EXECUTED"
+    drain()  # devam turu kuyrukta
     db.expire_all()
     assert db.get(Ticket, t.id).status == TicketStatus.RESOLVED
 
@@ -52,29 +61,30 @@ def test_approve_executes_and_agent_continues(client, db):
     assert len(after["steps"]) > len(run["steps"])  # devam adımları eklendi
 
 
-def test_reject_tells_agent_the_reason(client, db):
+def test_reject_tells_agent_the_reason(client, db, ask, drain):
     t = _open_ticket(db)
-    run = _ask(client, f"Talep {t.id} durumunu çözüldü yap")
+    run = ask(f"Talep {t.id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
 
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/reject",
                     json={"decided_by": "Deniz", "note": "Müşteri hâlâ bekliyor"})
     assert r.status_code == 200 and r.json()["data"]["status"] == "REJECTED"
+    drain()
     after = client.get(f"/api/v1/agent/runs/{run['id']}").json()["data"]
     assert after["status"] == "DONE" and "Müşteri hâlâ bekliyor" in after["answer"]
     assert db.get(Ticket, t.id).status == TicketStatus.OPEN
 
 
-def test_reject_without_note_422(client, db):
-    run = _ask(client, f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
+def test_reject_without_note_422(client, db, ask):
+    run = ask(f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/reject",
                     json={"decided_by": "Deniz", "note": ""})
     assert r.status_code == 422
 
 
-def test_decide_twice_409(client, db):
-    run = _ask(client, f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
+def test_decide_twice_409(client, db, ask):
+    run = ask(f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
     url = f"/api/v1/agent/pending-actions/{action_id}"
     client.post(f"{url}/approve", json={"decided_by": "Deniz"})
@@ -90,14 +100,14 @@ def test_unknown_or_bad_action_id(client):
     assert r.status_code == 422  # UUID değil: sırayla id denenemez
 
 
-def test_fake_tool_scenario(client):
-    run = _ask(client, "olmayan_arac çalıştır")
+def test_fake_tool_scenario(client, ask):
+    run = ask("olmayan_arac çalıştır")
     assert run["status"] == "DONE"
     assert run["steps"][0]["output"] == {"error": "bilinmeyen araç: delete_everything"}
 
 
-def test_infinite_scenario_hits_max_steps(client):
-    run = _ask(client, "sonsuz döngü")
+def test_infinite_scenario_hits_max_steps(client, ask):
+    run = ask("sonsuz döngü")
     assert run["status"] == "FAILED" and run["steps"][-1]["type"] == "ERROR"
 
 
@@ -105,16 +115,16 @@ def test_empty_question_422(client):
     assert client.post("/api/v1/agent/runs", json={"question": " "}).status_code == 422
 
 
-def test_rag_scenario_cites_source(client, db):
+def test_rag_scenario_cites_source(client, db, ask):
     docs.reindex_all(db)
-    run = _ask(client, "İade Politikası iade talep süresi")
+    run = ask("İade Politikası iade talep süresi")
     assert [s["tool_name"] for s in run["steps"]][0] == "search_docs"
     assert "[Kaynak: İade Politikası §" in run["answer"]
 
 
-def test_rag_scenario_not_found(client, db):
+def test_rag_scenario_not_found(client, db, ask):
     docs.reindex_all(db)
-    run = _ask(client, "Dokümanlarda ara: Mars uzay teleskobu")
+    run = ask("Dokümanlarda ara: Mars uzay teleskobu")
     assert "dokümanlarda bulamadım" in run["answer"].lower()
 
 

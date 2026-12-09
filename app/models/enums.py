@@ -59,6 +59,13 @@ class ActionStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class JobStatus(StrEnum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+
+
 class StepType(StrEnum):
     PLAN = "PLAN"
     TOOL_CALL = "TOOL_CALL"

@@ -23,7 +23,7 @@ TABLES = [
 def load(session: Session, data: SeedData) -> dict[str, int]:
     """Seed ve ajan tablolarını boşaltıp veriyi yazar. Commit etmez; karar çağıranın."""
     # Ajan tabloları da: eski öneriler ("talep 298'i çözüldü yap") yeni veriye uygulanmasın.
-    names = ", ".join([name for name, _, _ in TABLES] + ["agent_steps", "pending_actions", "agent_runs"])
+    names = ", ".join([name for name, _, _ in TABLES] + ["agent_steps", "pending_actions", "agent_runs", "jobs"])
     # RESTART IDENTITY: id sayaçlarını sıfırla. CASCADE: bu tablolara bağlı satırlar da gitsin.
     session.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
 

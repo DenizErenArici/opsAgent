@@ -47,22 +47,24 @@ def test_search_not_found_returns_empty(db):
     assert docs.search(db, "Mars uzay teleskobu") == []
 
 
-def test_update_reindexes_only_that_article(db):
+def test_update_reindexes_only_that_article(db, drain):
     other_ids = set(db.scalars(select(DocChunk.id).where(DocChunk.article_id != 1)))
     a = db.get(Article, 1)
     data = ArticleIn(slug=a.slug, title=a.title, kind=a.kind, status=a.status,
                      body="Uzay seyahati politikası: iade yapılmaz. " * 10)
     articles_service.update_article(db, 1, data)
+    drain()  # indeksleme kuyrukta
     assert set(db.scalars(select(DocChunk.id).where(DocChunk.article_id != 1))) == other_ids
     texts = db.scalars(select(DocChunk.content).where(DocChunk.article_id == 1)).all()
     assert texts and all("Uzay" in t for t in texts)
 
 
-def test_unpublish_removes_chunks(db):
+def test_unpublish_removes_chunks(db, drain):
     a = db.get(Article, 1)
     data = ArticleIn(slug=a.slug, title=a.title, kind=a.kind, body=a.body,
                      status=ArticleStatus.DRAFT)
     articles_service.update_article(db, 1, data)
+    drain()
     count = db.scalar(select(func.count()).select_from(DocChunk).where(DocChunk.article_id == 1))
     assert count == 0
 
@@ -79,3 +81,18 @@ def test_draft_articles_never_returned(db):
     drafts = db.scalars(select(Article.slug).where(Article.status == ArticleStatus.DRAFT)).all()
     for slug in drafts:
         assert all(r["slug"] not in drafts for r in docs.search(db, slug.replace("-", " ")))
+
+
+def test_article_save_does_not_wait_for_embedder(db, monkeypatch):
+    # H8: embedding modeli çökse bile editör makaleyi kaydedebilmeli; indeksleme kuyrukta.
+    from app.rag import embedder
+
+    class Broken:
+        def embed_documents(self, texts):
+            raise RuntimeError("model yüklenemedi")
+
+    monkeypatch.setattr(embedder, "get_embedder", lambda: Broken())
+    monkeypatch.setattr(docs, "get_embedder", lambda: Broken())
+    a = db.get(Article, 2)
+    data = ArticleIn(slug=a.slug, title="Yeni başlık", body=a.body, kind=a.kind, status=a.status)
+    assert articles_service.update_article(db, 2, data).title == "Yeni başlık"

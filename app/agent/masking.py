@@ -70,6 +70,19 @@ class Masker:
             text = pattern.sub(sub, text)
         return text
 
+    def to_dict(self) -> dict[str, str]:
+        """etiket -> gerçek değer. Run'a kaydedilir; worker ve onay sonrası tur geri yükler."""
+        return dict(self._originals)
+
+    @classmethod
+    def from_dict(cls, mapping: dict[str, str] | None) -> "Masker":
+        m = cls()
+        for token, value in (mapping or {}).items():
+            kind = token[1:].rsplit("_", 1)[0]  # "[TEL_1]" -> "TEL"
+            m._tokens[(kind, _key(kind, value))] = token
+            m._originals[token] = value
+        return m
+
     def unmask(self, text: str) -> str:
         return TOKEN.sub(lambda m: self._originals.get(m.group(), m.group()), text)
 

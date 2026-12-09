@@ -6,6 +6,7 @@ client: Uygulamanın session bağımlılığını bu test session'ına bağlar; 
     API'den yapılan değişiklik testin geri kalanında görünür, test bitince silinir.
 """
 import os
+from contextlib import contextmanager
 
 # Testler asla gerçek modeli çağırmasın (kota/ağ); .env'de gemini seçili olsa bile.
 # load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
@@ -71,3 +72,30 @@ def client(db):
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def scope(db):
+    """Worker'ın beklediği session kapsamı; test session'ında commit = savepoint."""
+    @contextmanager
+    def _scope():
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    return _scope
+
+
+@pytest.fixture
+def drain(scope):
+    """Kuyruktaki işleri bitene kadar çalıştırır (gerçekte bunu worker süreci yapar)."""
+    from app import worker
+
+    def _drain() -> int:
+        n = 0
+        while worker.run_once(scope):
+            n += 1
+        return n
+    return _drain

@@ -199,3 +199,20 @@ def test_search_uses_trigram_index(db):
     from sqlalchemy import text
     names = set(db.scalars(text("SELECT indexname FROM pg_indexes WHERE tablename='tickets'")))
     assert {"ix_tickets_subject_trgm", "ix_tickets_body_trgm"} <= names
+
+
+def test_get_ticket_sees_message_added_in_same_session(db):
+    # Onaydan sonra ajan taslak yazıp talebi tekrar okursa kendi taslağını görmeli.
+    # Onay akışı talebi oturuma yükler; önbellekteki eski mesaj listesi kullanılırsa taslak görünmez.
+    from app.models.tables import AgentRun
+    from app.services import actions
+
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+    run = AgentRun(question="x", model="test")
+    db.add(run)
+    db.flush()
+    a = actions.propose(db, run.id, "update_ticket_status",
+                        {"ticket_id": t.id, "status": "WAITING"}, "bilgi bekleniyor")
+    actions.approve(db, a.id, "Deniz")
+    tickets_service.add_message(db, t.id, kind=MessageKind.DRAFT, author="ajan", body="taslak")
+    assert tickets_service.get_ticket(db, t.id).messages[-1].body == "taslak"

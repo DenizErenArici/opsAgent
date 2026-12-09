@@ -24,6 +24,7 @@ from .enums import (
     ActionStatus,
     ArticleKind,
     ArticleStatus,
+    JobStatus,
     MessageKind,
     Priority,
     RunStatus,
@@ -194,6 +195,9 @@ class AgentRun(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     question: Mapped[str] = mapped_column(Text)  # maskelenmiş hali
+    # Etiket -> gerçek değer (PII). Sadece worker okur: modele, loga, panele gitmez.
+    # Maskelemenin amacı modeli korumak; veritabanı zaten müşteri verisini tutuyor.
+    pii_map: Mapped[dict | None] = mapped_column(JSONB)
     model: Mapped[str] = mapped_column(String(64))  # mock / gemini-... (eval karşılaştırması)
     status: Mapped[RunStatus] = mapped_column(enum_col(RunStatus), default=RunStatus.RUNNING)
     answer: Mapped[str | None] = mapped_column(Text)
@@ -239,4 +243,31 @@ class AgentStep(Base):
     __table_args__ = (
         # Aynı run'da aynı adım numarası iki kez olamaz. Bu kısıt (run_id, ...) index'i de sağlar.
         UniqueConstraint("run_id", "step_no"),
+    )
+
+
+# ---------- İş kuyruğu ----------
+
+class Job(Base):
+    """Arka plan işi (ajan çalıştırma, indeksleme). Worker SKIP LOCKED ile alır.
+
+    Kuyruk Postgres'te: iş, onu doğuran kayıtla (run, makale) aynı transaction'da eklenir;
+    ikisinden biri yazılıp öteki kaybolamaz (Redis'te bunun için outbox gerekirdi).
+    """
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[JobStatus] = mapped_column(enum_col(JobStatus), default=JobStatus.QUEUED)
+    attempts: Mapped[int] = mapped_column(default=0)
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        # Worker'ın sorgusu: "şu türlerde, vakti gelmiş, sıradaki iş".
+        Index("ix_jobs_status_run_after", "status", "run_after"),
     )

@@ -79,3 +79,52 @@ def test_empty_final_answer_marks_failed(db):
     # Bulgu 8: güvenlik filtresi vb. yüzünden boş cevap "tamamlandı" sayılmamalı.
     run = agent_runs.start_run(db, "x", MockModel([ModelReply(text=None)]))
     assert run.status == RunStatus.FAILED
+
+
+def test_create_run_does_not_call_model_and_worker_runs_it(db, drain):
+    # İstek modeli çağırmaz: run oluşur + iş kuyruğa düşer; ajanı worker çalıştırır.
+    run = agent_runs.create_run(db, "Açık talepleri listele (0532 123 45 67)")
+    assert run.status == RunStatus.RUNNING and run.steps == []
+    assert "0532" not in run.question  # kayıt yine maskeli
+    assert drain() == 1
+    db.refresh(run)
+    assert run.status == RunStatus.DONE and "açık talep" in run.answer
+
+
+def test_continue_locks_run_row(db):
+    # Review 3: iki öneriye aynı anda karar verilirse ikisi de "öteki bekliyor" görüp
+    # devam işini atlamasın -> run satırı kilitlenmeli.
+    from sqlalchemy import event
+    from app.models.tables import AgentRun
+
+    run = AgentRun(question="x", model="test", status=RunStatus.WAITING_APPROVAL)
+    db.add(run)
+    db.flush()
+    statements = []
+    listener = lambda conn, cur, stmt, *a: statements.append(stmt)  # noqa: E731
+    event.listen(db.bind, "before_cursor_execute", listener)
+    try:
+        agent_runs.enqueue_continue(db, run.id)
+    finally:
+        event.remove(db.bind, "before_cursor_execute", listener)
+    assert any("FROM agent_runs" in s and "FOR UPDATE" in s for s in statements)
+
+
+def test_create_run_does_not_build_model(db, monkeypatch):
+    # Review 4: istek modeli kullanmıyor; anahtar eksik olsa bile görev kuyruğa girebilmeli.
+    from app.agent import models
+
+    def broken():
+        raise RuntimeError("GEMINI_API_KEY yok")
+
+    monkeypatch.setattr(models, "get_model", broken)
+    run = agent_runs.create_run(db, "Açık talepleri listele")
+    assert run.status == RunStatus.RUNNING
+
+
+def test_worker_records_model_that_actually_ran(db, drain):
+    # Review 4: kayıttaki model adı, worker'ın gerçekten kullandığı model olmalı.
+    run = agent_runs.create_run(db, "Açık talepleri listele")
+    drain()
+    db.refresh(run)
+    assert run.model == "mock-scenario"

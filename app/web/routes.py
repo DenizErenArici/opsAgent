@@ -1,4 +1,5 @@
 """Panel sayfaları (HTML). Servisleri doğrudan çağırır; iş kuralı burada değil, serviste."""
+import os
 import uuid
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -9,7 +10,6 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.agent.models import get_model
 from app.api.deps import SessionDep
 from app.api.v1.agent import action_out, run_out
 from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
@@ -268,7 +268,8 @@ def _agent_page(request: Request, s: Session, error: str | None = None, question
     return templates.TemplateResponse(request, "agent.html", {
         "runs": agent_runs.recent_runs(s),
         "pending": [action_out(s, a) for a in actions_service.list_pending(s)],
-        "model_name": getattr(get_model(), "model", "?"),
+        # Sadece ad gösteriliyor: modeli kurmak (anahtar kontrolü) sayfayı düşürmesin.
+        "model_name": os.environ.get("AGENT_MODEL", "mock"),
         "error": error, "question": question,
     })
 
@@ -282,7 +283,7 @@ def agent_page(request: Request, s: SessionDep):
 def agent_start(request: Request, s: SessionDep, question: Annotated[str, Form()] = ""):
     if not question.strip():
         return _agent_page(request, s, error="Görev boş olamaz.")
-    run = agent_runs.start_run(s, question.strip()[:2000], get_model())
+    run = agent_runs.create_run(s, question.strip()[:2000])
     return RedirectResponse(f"/agent/runs/{run.id}", status_code=303)
 
 
@@ -313,5 +314,5 @@ def agent_decide(action_id: uuid.UUID, decision: Literal["approve", "reject"], r
             actions_service.reject(s, action_id, decided_by.strip()[:100], note[:1000])
     except (ValueError, InvalidTransitionError) as e:
         return _run_page(request, s, action.run_id, error=getattr(e, "message", str(e)))
-    agent_runs.continue_after_decision(s, action.run_id, get_model())
+    agent_runs.enqueue_continue(s, action.run_id)
     return RedirectResponse(f"/agent/runs/{action.run_id}", status_code=303)

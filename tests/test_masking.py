@@ -9,7 +9,7 @@ from app.agent.adapters.base import ModelReply, ToolCall
 from app.agent.adapters.mock import MockModel
 from app.agent.masking import Masker
 from app.models.enums import MessageKind
-from app.models.tables import AgentStep, Ticket
+from app.models.tables import AgentStep, PendingAction, Ticket, TicketMessage
 from app.services import agent_runs
 from app.services import tickets as tickets_service
 from seed.generate import generate
@@ -122,3 +122,41 @@ def test_unresolved_token_is_rejected_not_saved(db):
     run = agent_runs.start_run(db, "Talep 1 için taslak yaz", model)
     assert "etiket" in run.steps[0].output["error"]
     assert len(tickets_service.get_ticket(db, 1).messages) == before
+
+
+def test_masker_mapping_roundtrip():
+    m = Masker()
+    m.mask("0532 123 45 67 ve a@example.com")
+    m2 = Masker.from_dict(m.to_dict())
+    assert m2.mask("05321234567") == "[TEL_1]"  # aynı numara, aynı etiket
+    assert m2.mask("0555 111 22 33") == "[TEL_2]"  # yeni numara sıradaki etiket
+    assert m2.unmask("[EPOSTA_1]") == "a@example.com"
+
+
+def test_resume_turn_uses_real_value(db):
+    # Bulgu 2'nin kalıcı çözümü: onaydan sonraki turda da [TEL_1] gerçek numaraya çevrilir.
+    from app.services import actions
+    from app.models.enums import TicketStatus
+
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+    phone = fake_phone(random.Random(11))
+    model = MockModel([
+        ModelReply(tool_calls=[ToolCall("update_ticket_status",
+                   {"ticket_id": t.id, "status": "WAITING", "reason": "bilgi bekleniyor"})]),
+        ModelReply(text="onay bekliyor"),
+        ModelReply(tool_calls=[ToolCall("draft_reply",
+                   {"ticket_id": t.id, "body": "Sizi [TEL_1] numarasından arayacağız."})]),
+        ModelReply(text="tamam"),
+    ])
+    run = agent_runs.start_run(db, f"Talep {t.id}: müşteri {phone} numarasından aranmak istiyor", model)
+    action = next(a for a in db.scalars(select(PendingAction).where(PendingAction.run_id == run.id)))
+    actions.approve(db, action.id, "Deniz")
+    agent_runs.continue_after_decision(db, run.id, model)
+    # Doğrudan sorgu: talebin mesaj listesi oturumda önceden yüklenmiş olabilir (önbellek).
+    drafts = db.scalars(select(TicketMessage.body).where(
+        TicketMessage.ticket_id == t.id, TicketMessage.kind == MessageKind.DRAFT)).all()
+    steps = [(st.tool_name, st.output) for st in db.scalars(
+        select(AgentStep).where(AgentStep.run_id == run.id).order_by(AgentStep.step_no))]
+    assert drafts, steps
+    assert phone in drafts[-1]
+    assert phone not in repr(model.calls)  # model yine görmedi
