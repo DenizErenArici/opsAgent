@@ -70,6 +70,7 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
             run = s.get(AgentRun, uuid.UUID(payload["run_id"]))
             if run is not None and run.status == RunStatus.RUNNING:
                 run.status, run.answer = RunStatus.FAILED, f"Arka plan işi başarısız: {error}"
+                run.failure_code = "WORKER_FAILED"
     return True
 
 

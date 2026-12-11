@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from app.agent import pricing
 from app.agent.prompts import DEFAULT_SYSTEM  # noqa: F401 (testler buradan da okur)
 
 from .base import ModelReply, ToolCall
@@ -18,6 +19,14 @@ HTTP_OPTIONS = types.HttpOptions(
     retry_options=types.HttpRetryOptions(attempts=4, initial_delay=1.0, max_delay=20.0,
                                          http_status_codes=[429, 500, 503]),
 )
+
+
+def usage_of(response) -> tuple[int | None, int | None]:
+    """(girdi, çıktı) token. Düşünme token'ları çıktı fiyatından faturalandığı için çıktıya eklenir."""
+    u = response.usage_metadata
+    if u is None:
+        return None, None
+    return u.prompt_token_count, (u.candidates_token_count or 0) + (u.thoughts_token_count or 0)
 
 
 class GeminiModel:
@@ -52,7 +61,10 @@ class GeminiModel:
 
         calls = [ToolCall(fc.name, dict(fc.args or {})) for fc in (response.function_calls or [])]
         raw = response.candidates[0].content if response.candidates else None
-        return ModelReply(text=None if calls else response.text, tool_calls=calls, raw=raw)
+        tokens_in, tokens_out = usage_of(response)
+        return ModelReply(text=None if calls else response.text, tool_calls=calls, raw=raw,
+                          input_tokens=tokens_in, output_tokens=tokens_out,
+                          cost_usd=pricing.cost_usd(self.model, tokens_in, tokens_out))
 
     @staticmethod
     def _to_content(m: dict) -> types.Content:

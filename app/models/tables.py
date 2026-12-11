@@ -201,6 +201,8 @@ class AgentRun(Base):
     model: Mapped[str] = mapped_column(String(200))  # mock / gemini-... (eval karşılaştırması)
     status: Mapped[RunStatus] = mapped_column(enum_col(RunStatus), default=RunStatus.RUNNING)
     answer: Mapped[str | None] = mapped_column(Text)
+    # Başarısızlığın sabit kodu (MAX_STEPS, MODEL_ERROR, EMPTY_ANSWER, INTERNAL_ERROR, WORKER_FAILED).
+    failure_code: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = created_at_col()
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -240,6 +242,10 @@ class AgentStep(Base):
     latency_ms: Mapped[int | None]
     # Adımı üreten model (yedekleme Gemini'den Ollama'ya düşerse run.model'den farklı olur).
     model: Mapped[str | None] = mapped_column(String(200))
+    # Bu adımdaki model çağrısının kullanımı; maliyet o günkü fiyatla (app/agent/pricing.py) yazılır.
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (

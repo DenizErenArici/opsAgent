@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from app.agent import skills
 from app.agent.masking import TOKEN
 from app.core.config import TR
 from app.core.errors import AppError
@@ -207,6 +208,28 @@ TOOLS: dict[str, Tool] = {
 }
 
 
+class LoadSkillArgs(BaseModel):
+    name: str = Field(max_length=64, description="Prosedürün adı (listeden)")
+
+
+def _skill_tool(catalog: dict) -> Tool:
+    """Aşamalı yükleme: açıklamada sadece ad + tek satır; tam metin çağrılınca döner.
+    Katalog run başında bir kez okunur: run sırasında dosya değişse de model aynı listeyi görür."""
+    lines = "\n".join(f"- {sk.name}: {sk.description}" for sk in catalog.values())
+
+    def load_skill(_: Session, a: LoadSkillArgs) -> dict:
+        skill = catalog.get(a.name)  # sadece katalogdaki adlar: dosya yolu hiç kurulmaz
+        if skill is None:
+            return {"error": f"'{a.name}' adlı prosedür yok. Mevcut: {', '.join(catalog)}"}
+        return {"name": skill.name, "procedure": skill.body}
+
+    return Tool(
+        "OpsAgent'ın kendi iş prosedürünü (adım adım talimat) yükler. Görev aşağıdakilerden "
+        "birine uyuyorsa işe başlamadan önce yükle ve adımlarını izle. Prosedürdeki "
+        "politika/sayı bilgisi için yine search_docs kullan.\n" + lines,
+        LoadSkillArgs, load_skill)
+
+
 def _short_errors(e: ValidationError) -> str:
     return "; ".join(f"{'.'.join(map(str, err['loc'])) or 'args'}: {err['msg']}"
                      for err in e.errors())
@@ -241,6 +264,10 @@ def build_tools(s: Session, run_id=None) -> dict:
                 return {"error": e.message}
         return fn
 
+    tools = dict(TOOLS)
+    catalog = skills.load_all()
+    if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
+        tools["load_skill"] = _skill_tool(catalog)
     return {name: {"fn": bind(name, t), "description": t.description,
                    "parameters": t.args.model_json_schema()}
-            for name, t in TOOLS.items()}
+            for name, t in tools.items()}

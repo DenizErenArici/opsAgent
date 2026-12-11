@@ -44,6 +44,17 @@ def _to_step(entry: dict) -> dict:
     return {"type": StepType.ERROR, "output": {"reason": entry["reason"]}}
 
 
+def failure_of(last: dict) -> str | None:
+    """Run'ın son adımından sabit hata kodu: panelde/eval'de sayılabilsin (serbest metin sayılamaz)."""
+    if last["type"] == "stopped":
+        return "MAX_STEPS"
+    if last["type"] == "error":
+        return "MODEL_ERROR"  # ağ, kota, sağlayıcı ya da adaptör hatası; ayrıntı adımda
+    if last["type"] == "final" and not last["text"]:
+        return "EMPTY_ANSWER"  # ör. güvenlik filtresi boş cevap döndü
+    return None
+
+
 def _pending_count(s: Session, run_id: uuid.UUID) -> int:
     return s.scalar(select(func.count()).select_from(PendingAction).where(
         PendingAction.run_id == run_id, PendingAction.status == ActionStatus.PENDING))
@@ -58,12 +69,11 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
     try:
         answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id),
                                     max_steps=max_steps)
-        last = entries[-1]
         # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.
-        failed = last["type"] in ("stopped", "error") or (last["type"] == "final" and not last["text"])
-    except Exception as e:  # noqa: BLE001 — model/ağ hatası run'ı FAILED yapar, uygulamayı çökertmez
-        log.exception("run %s: model hatası", run.id)
-        answer, failed = None, True
+        failure = failure_of(entries[-1])
+    except Exception as e:  # noqa: BLE001 — beklenmeyen hata run'ı FAILED yapar, uygulamayı çökertmez
+        log.exception("run %s: beklenmeyen hata", run.id)
+        answer, failure = None, "INTERNAL_ERROR"
         entries = [{"type": "error", "error": f"{type(e).__name__}: {e}", "latency_ms": None}]
 
     for i, entry in enumerate(entries):
@@ -71,18 +81,25 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
         # Yedekleme devreye girdiyse adımı cevaplayan model run'ın modelinden farklıdır.
         step_model = entry.get("model") or _model_name(model)
         s.add(AgentStep(run_id=run.id, step_no=first_no + i, latency_ms=entry.get("latency_ms"),
-                        model=step_model, **cols))
+                        model=step_model, input_tokens=entry.get("input_tokens"),
+                        output_tokens=entry.get("output_tokens"), cost_usd=entry.get("cost_usd"),
+                        **cols))
         # Yapılandırılmış log: her satır JSON, run_id ile aranabilir (case §4.5).
         log.info(json.dumps({"run_id": str(run.id), "step": first_no + i, "type": cols["type"],
                              "tool": cols.get("tool_name"), "latency_ms": entry.get("latency_ms"),
-                             "model": step_model},
+                             # OpenTelemetry GenAI alan adları: izleme aracı (Faz H) doğrudan okusun.
+                             "gen_ai.response.model": step_model,
+                             "gen_ai.usage.input_tokens": entry.get("input_tokens"),
+                             "gen_ai.usage.output_tokens": entry.get("output_tokens"),
+                             "opsagent.cost_usd": str(c) if (c := entry.get("cost_usd")) is not None else None},
                             ensure_ascii=False))
 
     run.answer = masker.mask(answer) if answer else answer
     run.pii_map = masker.to_dict()  # bu turda yeni görülen değerler de saklansın
     # Bekleyen öneri varsa run hata vermiş olsa bile insan kararını bekler (öneri sahipsiz kalmaz).
     run.status = (RunStatus.WAITING_APPROVAL if _pending_count(s, run.id)
-                  else RunStatus.FAILED if failed else RunStatus.DONE)
+                  else RunStatus.FAILED if failure else RunStatus.DONE)
+    run.failure_code = failure if run.status == RunStatus.FAILED else None
     run.finished_at = datetime.now(timezone.utc)
     s.flush()
     s.refresh(run)  # steps ilişkisi yeni satırlarla dolsun

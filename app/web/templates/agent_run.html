@@ -6,8 +6,15 @@
   <h1>{{ run.question }}</h1>
   <p>
     <span class="badge {{ run.status }}">{{ run.status | label }}</span>
+    {% if run.failure_code %}<span class="badge FAILED">{{ run.failure_code }}</span>{% endif %}
     <span class="muted">{{ run.model }} · {{ run.created_at | dt }} · <code>{{ run.id }}</code></span>
   </p>
+  {% if run.input_tokens is not none %}
+    <p class="muted">{{ run.input_tokens }} / {{ run.output_tokens }} token (girdi / çıktı)
+      {% if run.cost_usd is not none %}· ${{ run.cost_usd | round(6) }}
+        <span title="Ücretsiz katmanda ödenmez; ücretli katman fiyatıyla tahmin (app/agent/pricing.py)">(ücretli katman tahmini)</span>{% endif %}
+    </p>
+  {% endif %}
 
   {% if error %}<p class="error-text">{{ error }}</p>{% endif %}
 
@@ -44,7 +51,7 @@
 
   <h2 style="margin-top:24px">Adımlar</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Model</th><th>Süre</th></tr></thead>
+    <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Model</th><th>Token</th><th>Süre</th></tr></thead>
     <tbody>
       {% for st in run.steps %}
         <tr>
@@ -55,6 +62,7 @@
           <td><pre class="json">{{ st.input | tojson_pretty if st.input else "-" }}</pre></td>
           <td><pre class="json">{{ st.output | tojson_pretty if st.output else "-" }}</pre></td>
           <td class="muted">{{ st.model or "-" }}</td>
+          <td class="muted">{{ st.input_tokens ~ " / " ~ st.output_tokens if st.input_tokens is not none else "-" }}</td>
           <td class="muted">{{ st.latency_ms if st.latency_ms is not none else "-" }} ms</td>
         </tr>
       {% endfor %}

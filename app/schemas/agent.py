@@ -1,7 +1,9 @@
 import uuid
+from decimal import Decimal
+from typing import Annotated
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, PlainSerializer
 
 from app.models.enums import ActionStatus, RunStatus, StepType
 
@@ -17,6 +19,10 @@ class RunCreate(BaseModel):
         return v.strip()
 
 
+# Para JSON'da düz metin: Postgres sıfırı 0E-8 döndürür; float yuvarlama hatası da olmasın.
+Usd = Annotated[Decimal, PlainSerializer(lambda v: format(v, "f"), return_type=str)]
+
+
 class StepOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -27,6 +33,9 @@ class StepOut(BaseModel):
     output: dict | None
     latency_ms: int | None
     model: str | None  # adımı yanıtlayan model (yedekleme varsa run.model'den farklı)
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Usd | None  # ücretli katman fiyatıyla tahmin; None = bilinmiyor
     created_at: datetime
 
 
@@ -56,6 +65,11 @@ class RunOut(BaseModel):
     answer: str | None
     created_at: datetime
     finished_at: datetime | None
+    failure_code: str | None
+    # Adımların toplamı; hiçbir adımda bilgi yoksa None (mock ya da fiyatı bilinmeyen model).
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Usd | None
     steps: list[StepOut]
     pending_actions: list[ActionOut]
 

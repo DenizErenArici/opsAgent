@@ -3,6 +3,7 @@
 Mock / Gemini / Claude arasında geçiş = farklı bir Model nesnesi vermek.
 """
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Protocol
 
 
@@ -23,6 +24,11 @@ class ModelReply:
     raw: object = None
     # Cevabı hangi model üretti. FallbackModel doldurur; boşsa run'ın modeli geçerlidir.
     model: str | None = None
+    # Bu çağrının kullanımı. Maliyeti adaptör hesaplar (hangi modelin ücretli olduğunu o bilir);
+    # None = bilinmiyor (mock ya da fiyatı tabloda olmayan model).
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: Decimal | None = None
 
 
 def model_name(model) -> str:

@@ -26,11 +26,21 @@ def action_out(s: Session, a: PendingAction) -> ActionOut:
                      created_at=a.created_at, **desc)
 
 
+def _total(values):
+    """Bilinen değerlerin toplamı; hiç bilinen yoksa None (0 değil: 'bedava' ile 'bilinmiyor' ayrı)."""
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
 def run_out(s: Session, run: AgentRun) -> RunOut:
     pending = s.scalars(select(PendingAction).where(PendingAction.run_id == run.id)
                         .order_by(PendingAction.created_at)).all()
     return RunOut(id=run.id, question=run.question, model=run.model, status=run.status,
                   answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
+                  failure_code=run.failure_code,
+                  input_tokens=_total(st.input_tokens for st in run.steps),
+                  output_tokens=_total(st.output_tokens for st in run.steps),
+                  cost_usd=_total(st.cost_usd for st in run.steps),
                   steps=[StepOut.model_validate(st) for st in run.steps],
                   pending_actions=[action_out(s, a) for a in pending])
 

@@ -12,7 +12,7 @@ from .base import ModelReply, ToolCall
 RESUME_MARK = "[ONAY SONUCU]"  # app/services/agent_runs.py devam mesajına koyar
 
 HELP = ("Mock model bu görevi tanımıyor. Denenebilecekler: 'açık talepleri listele', "
-        "'iade süresi kaç gün', "
+        "'iade süresi kaç gün', 'prosedür: iade-talebi-inceleme', "
         "'talep 12 durumunu çözüldü yap', 'müşteri 5 planı ne', 'olmayan_arac', 'sonsuz'.")
 
 
@@ -36,6 +36,14 @@ class ScenarioModel:
 
         if RESUME_MARK in task:
             return ModelReply(text="Onay sonucu: " + task.split(RESUME_MARK, 1)[1].strip())
+        if "prosedür:" in low:  # "prosedür: iade-talebi-inceleme" → load_skill
+            if turn == 0:
+                name = low.split("prosedür:", 1)[1].strip()
+                return ModelReply(tool_calls=[ToolCall("load_skill", {"name": name})])
+            if "error" in last:
+                return ModelReply(text=last["error"])
+            return ModelReply(text=f"Prosedür yüklendi ({last['name']}). İlk adım: "
+                                   + last["procedure"].splitlines()[0])
         if "iade" in low or "dokümanlarda ara" in low:
             if turn == 0:
                 query = re.sub(r"(?i)dokümanlarda ara:\s*", "", task)

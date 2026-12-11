@@ -20,6 +20,8 @@ dependencies = [
     # Ollama (embedding + yerel ajan modeli) HTTP istemcisi. torch/transformers yok:
     # embedding Ollama'da GPU ile çalışıyor (CUDA'lı torch'u Windows Akıllı Uygulama Denetimi engelliyor).
     "httpx==0.28.1",
+    # MCP sunucusu (app/mcp_server.py): resmi SDK; protokolü elle yazmak yerine (kullanıcı onayı, 11 Aralık).
+    "mcp==2.3.0",
 ]
 
 [project.optional-dependencies]

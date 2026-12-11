@@ -120,6 +120,7 @@ def test_final_failure_marks_run_failed(db, scope, monkeypatch):
         worker.run_once(scope)
     db.refresh(run)
     assert job.status == JobStatus.FAILED and run.status == RunStatus.FAILED
+    assert run.failure_code == "WORKER_FAILED"
 
 
 def test_stale_timeout_longer_than_slowest_agent_run():

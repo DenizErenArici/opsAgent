@@ -58,7 +58,7 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
         # Araç çağrısı yoksa model işi bitirmiştir.
         if not reply.tool_calls:
             log.append({"step": step, "type": "final", "text": reply.text, "latency_ms": model_ms,
-                        "model": reply.model})
+                        "model": reply.model, **_usage(reply)})
             return reply.text, log
 
         # Modelin isteğini geçmişe ekle, araçları çalıştır, sonuçları da ekle.
@@ -71,11 +71,17 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
             messages.append({"role": "tool", "name": call.name, "content": result})
             log.append({"step": step, "type": "tool", "name": call.name,
                         "args": call.args, "result": result, "model": reply.model,
-                        # Modelin karar süresi o turun ilk aracına yazılır.
-                        "latency_ms": _ms(started) + (model_ms if i == 0 else 0)})
+                        # Modelin karar süresi ve kullanımı o turun ilk aracına yazılır (iki kez sayılmasın).
+                        "latency_ms": _ms(started) + (model_ms if i == 0 else 0),
+                        **(_usage(reply) if i == 0 else {})})
 
     log.append({"step": max_steps, "type": "stopped", "reason": "max_steps", "latency_ms": 0})
     return "Adım limitine ulaşıldı, cevap üretilemedi.", log
+
+
+def _usage(reply) -> dict:
+    return {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
+            "cost_usd": reply.cost_usd}
 
 
 def _ms(started: float) -> int:

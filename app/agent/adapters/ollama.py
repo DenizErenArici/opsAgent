@@ -5,6 +5,7 @@ Ollama'ya özel her şey bu dosyada. Döngü (loop.py) Ollama'yı bilmez.
 import json
 import os
 import re
+from decimal import Decimal
 
 import httpx
 
@@ -39,7 +40,11 @@ class OllamaModel:
         calls = [ToolCall(c["function"]["name"], dict(c["function"].get("arguments") or {}))
                  for c in msg.get("tool_calls") or []]
         text = THINK.sub("", msg.get("content") or "").strip()
-        return ModelReply(text=None if calls else text, tool_calls=calls)
+        body = r.json()
+        # Yerel model: token sayılır (hız/kapasite için) ama maliyet 0.
+        return ModelReply(text=None if calls else text, tool_calls=calls,
+                          input_tokens=body.get("prompt_eval_count"),
+                          output_tokens=body.get("eval_count"), cost_usd=Decimal(0))
 
     @staticmethod
     def _to_ollama(m: dict) -> dict:
