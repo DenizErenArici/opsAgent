@@ -12,6 +12,7 @@ from contextlib import contextmanager
 # load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
 os.environ["AGENT_MODEL"] = "mock"
 os.environ["SKILLS_DIR"] = os.path.join(os.path.dirname(__file__), "_no_skills")  # skills/ git dışı: testler ona bağlı olmasın
+os.environ["RERANK_MODEL"] = ""  # .env'de açık olsa da testler Ollama'ya gitmez
 os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde yüklenmez
 
 import pytest  # noqa: E402

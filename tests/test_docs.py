@@ -5,7 +5,7 @@ Sahte embedder anlam bilmez, kelime eşleştirir: burada sorgular altyapıyı (i
 eşik, kaynak biçimi) sınar. Anlamsal kalite gerçek modelle ayrıca ölçülür.
 """
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
 
 from app.agent.tools import build_tools
 from app.models.enums import ArticleStatus
@@ -119,3 +119,25 @@ def test_scenario_reports_search_outage(client, db, drain, monkeypatch):
     drain()
     answer = client.get(f"/api/v1/agent/runs/{r.json()['data']['id']}").json()["data"]["answer"]
     assert "kullanılamıyor" in answer and "bulamadım" not in answer.lower()
+
+
+# ---------- Hibrit arama (Faz D) ----------
+
+def test_chunks_get_fulltext_vector_with_title(db):
+    tsv = db.scalar(select(DocChunk.tsv.cast(String)).join(Article)
+                    .where(Article.slug == "api-erisimi"))
+    assert "'api':1" in tsv  # 1. pozisyon başlık ("API Erişimi"): başlık da indekste
+
+
+def test_exact_term_found_by_fulltext(db):
+    # Sahte embedder'da bu parçanın benzerliği eşiğin altında: sadece vektörle hiç gelmiyordu.
+    # İlk sırayı iddia etmiyoruz: ts_rank'te IDF yok, "ERR-500" geçen makale 'err' ile öne çıkıyor.
+    results = docs.search(db, "ERR-2210 hatası")
+    hit = next(r for r in results if r["slug"] == "e-fatura-gonderim-hatalari")
+    assert hit["score"] is None or hit["score"] < 0.15  # vektör eşiğini geçmedi, kelimeyle geldi
+
+
+def test_or_query_matches_any_word(db):
+    q = db.scalar(select(docs.or_query("mali mühür nereye tanımlanır").cast(String)))
+    assert "|" in q and "&" not in q
+

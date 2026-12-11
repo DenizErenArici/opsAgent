@@ -16,7 +16,7 @@ from sqlalchemy import (
     text,
 )
 from pgvector.sqlalchemy import Vector
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
@@ -183,8 +183,11 @@ class DocChunk(Base):
     chunk_no: Mapped[int]  # 1'den başlar; kaynakta "§chunk_no" olarak görünür
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+    # Tam metin (başlık + parça, 'turkish' kök bulucu). Hibrit aramanın kelime ayağı; GIN index.
+    tsv: Mapped[str | None] = mapped_column(TSVECTOR)
 
-    __table_args__ = (UniqueConstraint("article_id", "chunk_no"),)
+    __table_args__ = (UniqueConstraint("article_id", "chunk_no"),
+                      Index("ix_doc_chunks_tsv", "tsv", postgresql_using="gin"))
 
 
 # ---------- Ajan ----------

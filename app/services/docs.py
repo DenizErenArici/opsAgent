@@ -3,17 +3,32 @@
 Parça = paragraf. Makalelerimizde her paragraf kendi başına bir kural taşıyor ve
 case'in kaynak biçimi "[Kaynak: İade Politikası §2]" paragraf numarasına oturuyor.
 Embedding'e başlık da eklenir: "iade" kelimesi geçmeyen paragraf konusunu kaybetmesin.
+
+Hibrit arama (Faz D): vektör (anlam) + Postgres tam metin (kelime: "ERR-2210", "403", "GİB"),
+iki sıralama RRF ile birleşir; reranker açıksa ilk 10 aday model ile yeniden sıralanır.
+Kararlar ve ölçüm: docs/interview/DECISIONS.md #25-#27.
 """
-from sqlalchemy import delete, select
+import logging
+
+import httpx
+from sqlalchemy import Text, delete, func, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
 from app.models.enums import ArticleStatus
 from app.models.tables import Article, DocChunk
 from app.rag.embedder import get_embedder
+from app.rag.reranker import get_reranker
+
+logger = logging.getLogger("opsagent.rag")
 
 MIN_CHARS = 200  # bundan kısa paragraf tek başına anlam taşımıyor, sonrakiyle birleşir
 MAX_CHARS = 1200  # bundan uzunsa bölünür (modele giden metin kısa kalsın)
 TOP_K = 5
+FTS_CONFIG = "turkish"  # Postgres'in Türkçe kök bulucusu: "faturalarımı" -> "fatura"
+CANDIDATES = 20  # her ayaktan RRF'e giren aday sayısı
+RRF_K = 60  # RRF sabiti (literatürdeki varsayılan): üst sıralar arasındaki farkı yumuşatır
+RERANK_POOL = 10  # reranker'a giden aday sayısı: her aday bir model çağrısı (~0.1 sn)
 
 
 def split(body: str) -> list[str]:
@@ -40,9 +55,11 @@ def reindex_article(s: Session, article: Article) -> int:
     if article.status != ArticleStatus.PUBLISHED:
         return 0
     parts = split(article.body)
-    vectors = get_embedder().embed_documents([f"{article.title}\n\n{p}" for p in parts])
-    s.add_all(DocChunk(article_id=article.id, chunk_no=i, content=p, embedding=v)
-              for i, (p, v) in enumerate(zip(parts, vectors), start=1))
+    texts = [f"{article.title}\n\n{p}" for p in parts]
+    vectors = get_embedder().embed_documents(texts)
+    s.add_all(DocChunk(article_id=article.id, chunk_no=i, content=p, embedding=v,
+                       tsv=func.to_tsvector(FTS_CONFIG, text))
+              for i, (p, text, v) in enumerate(zip(parts, texts, vectors), start=1))
     s.flush()
     return len(parts)
 
@@ -51,16 +68,62 @@ def reindex_all(s: Session) -> int:
     return sum(reindex_article(s, a) for a in s.scalars(select(Article).order_by(Article.id)))
 
 
+def or_query(query: str):
+    """Sorgu kelimelerini VEYA ile bağlar. plainto_tsquery VE kullanır: müşterinin cümlesindeki
+    her kelime ("istiyoruz", "programı") aynı paragrafta geçmez, VE ile neredeyse hiç sonuç çıkmaz.
+    Sıralama ts_rank_cd ile: çok kelime eşleşen parça öne geçer."""
+    return func.replace(func.plainto_tsquery(FTS_CONFIG, query).cast(Text), "&", "|").cast(TSQUERY)
+
+
+def _rrf(*rankings: list[int]) -> list[int]:
+    """Reciprocal Rank Fusion: her listede r. sıradaki aday 1/(RRF_K + r) puan alır, puanlar toplanır.
+    Skorlar değil sıralar birleşir: kosinüs (0-1) ile ts_rank (sınırsız) aynı ölçekte değil."""
+    score: dict[int, float] = {}
+    for ranking in rankings:
+        for r, cid in enumerate(ranking, start=1):
+            score[cid] = score.get(cid, 0) + 1 / (RRF_K + r)
+    return sorted(score, key=lambda c: -score[c])
+
+
 def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
     embedder = get_embedder()
-    q = embedder.embed_query(query)
-    distance = DocChunk.embedding.cosine_distance(q)
-    rows = s.execute(
-        select(DocChunk, Article, (1 - distance).label("score"))
-        .join(Article, Article.id == DocChunk.article_id)
-        .where(Article.status == ArticleStatus.PUBLISHED)  # indeks zaten öyle; çift güvence
-        .order_by(distance).limit(k)
-    ).all()
-    return [{"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "content": c.content,
-             "score": round(float(score), 3)}
-            for c, a, score in rows if score >= embedder.min_score]
+    distance = DocChunk.embedding.cosine_distance(embedder.embed_query(query))
+    published = Article.status == ArticleStatus.PUBLISHED  # indeks zaten öyle; çift güvence
+    vec = s.execute(select(DocChunk.id, (1 - distance).label("sim")).join(Article)
+                    .where(published).order_by(distance).limit(CANDIDATES)).all()
+    # Tam metin sıralaması ts_rank_cd (kelimelerin birbirine yakınlığı). BM25 denendi, müşteri
+    # cümlelerindeki nadir ama ilgisiz kelimeleri ("telefonla") ödüllendirdi: DECISIONS #26.
+    tsq = or_query(query)
+    fts = s.scalars(select(DocChunk.id).join(Article)
+                    .where(published, DocChunk.tsv.op("@@")(tsq))
+                    .order_by(func.ts_rank_cd(DocChunk.tsv, tsq).desc(), DocChunk.id)
+                    .limit(CANDIDATES)).all()
+    sim = {cid: float(v) for cid, v in vec}
+    # Aday ya vektör eşiğini geçer ya da kelimesi eşleşir. Sadece vektör eşiği uygulanınca tam
+    # metnin bulduğu (ERR-2210, 403) parçalar eleniyordu, hit@5 baseline'ın altına düştü (DECISIONS #25).
+    matched = set(fts)
+    reranker = get_reranker()
+    pool = max(k, RERANK_POOL) if reranker else k
+    ids = [c for c in _rrf([c for c, _ in vec], fts)
+           if sim.get(c, 0) >= embedder.min_score or c in matched][:pool]
+    rows = {c.id: (c, a) for c, a in s.execute(
+        select(DocChunk, Article).join(Article).where(DocChunk.id.in_(ids)))}
+    results = [{"ref": f"{rows[i][1].title} §{rows[i][0].chunk_no}", "slug": rows[i][1].slug,
+                "content": rows[i][0].content,
+                "score": round(sim[i], 3) if i in sim else None}  # None: sadece kelime eşleşmesiyle geldi
+               for i in ids]
+    if reranker and results:
+        results = _rerank(reranker, query, results)
+    return results[:k]
+
+
+def _rerank(reranker, query: str, results: list[dict]) -> list[dict]:
+    """Model puanına göre sıralar. Model erişilemezse hibrit sıra kalır: arama düşmez, sadece
+    sıralama kalitesi azalır (embedding de Ollama'da; o da kapalıysa search zaten hata verir)."""
+    try:
+        scores = reranker.score(query, [f"{r['ref']}\n{r['content']}" for r in results])
+    except httpx.HTTPError:
+        logger.warning("reranker (%s) erişilemedi, hibrit sıra kullanıldı", reranker.name, exc_info=True)
+        return results
+    order = sorted(range(len(results)), key=lambda i: -scores[i])  # sorted kararlı: eşitlikte hibrit sıra
+    return [results[i] for i in order]
