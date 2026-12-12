@@ -62,9 +62,9 @@ def summarize(rows: list[dict], k: int) -> dict:
 
 
 def gate(current: dict, baseline: dict) -> list[str]:
-    """Baseline'a göre kötüleşen metrikler. Farklı embedder, k ya da korpus (seed profili) ile
-    karşılaştırma anlamsız: hata."""
-    for key in ("embedder", "k", "corpus_chunks"):
+    """Baseline'a göre kötüleşen metrikler. Farklı embedder, reranker, k ya da korpus (seed profili)
+    ile karşılaştırma anlamsız: hata. (corpus_chunks sadece sayı: aynı boyutlu farklı korpusu ayırmaz.)"""
+    for key in ("embedder", "reranker", "k", "corpus_chunks"):
         if current[key] != baseline[key]:
             raise ValueError(f"{key} farklı (şimdi {current[key]}, baseline {baseline[key]}): "
                              "karşılaştırma yapılmaz, yeni baseline kaydet")

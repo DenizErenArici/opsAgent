@@ -141,3 +141,45 @@ def test_or_query_matches_any_word(db):
     q = db.scalar(select(docs.or_query("mali mühür nereye tanımlanır").cast(String)))
     assert "|" in q and "&" not in q
 
+
+
+# ---------- İndeks bütünlüğü: embedder adı + bayat kaynak (Faz D kapanışı) ----------
+
+def test_chunks_record_embedder_and_source_hash(db):
+    c = db.scalars(select(DocChunk).where(DocChunk.article_id == 1)).first()
+    a = db.get(Article, 1)
+    assert c.embedder == "fake"
+    assert c.source_md5 == docs.source_md5(a)
+
+
+def test_search_refuses_index_built_by_other_embedder(db):
+    from app.core.errors import AppError
+    db.execute(DocChunk.__table__.update().values(embedder="baska-model"))
+    with pytest.raises(AppError, match="baska-model"):
+        docs.search(db, "iade süresi")
+    out = build_tools(db)["search_docs"]["fn"](query="iade süresi")
+    assert "yeniden indeks" in out["error"]
+
+
+def test_stale_chunk_serves_current_article_text(db, drain):
+    a = db.scalar(select(Article).where(Article.slug == "iade-politikasi"))
+    new_body = a.body.replace("14 gün", "30 gün")
+    assert new_body != a.body
+    articles_service.update_article(db, a.id, ArticleIn(
+        slug=a.slug, title=a.title, kind=a.kind, status=a.status, body=new_body))
+    # Worker henüz çalışmadı: indekste eski "14 gün" parçaları duruyor.
+    hits = [r for r in docs.search(db, "İade Politikası iade talep") if r["slug"] == "iade-politikasi"]
+    assert hits and all(r["stale"] and "30 gün" in r["content"] and "14 gün" not in r["content"]
+                        for r in hits)
+    drain()
+    hits = [r for r in docs.search(db, "İade Politikası iade talep") if r["slug"] == "iade-politikasi"]
+    assert hits and not any(r["stale"] for r in hits)
+
+
+def test_search_docs_tool_marks_stale_results(db):
+    a = db.scalar(select(Article).where(Article.slug == "iade-politikasi"))
+    a.body = a.body.replace("14 gün", "30 gün")
+    db.flush()
+    out = build_tools(db)["search_docs"]["fn"](query="İade Politikası iade talep")
+    stale = [r for r in out["results"] if r.get("stale")]
+    assert stale and "güncel" in out["note"]

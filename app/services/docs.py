@@ -8,6 +8,7 @@ Hibrit arama (Faz D): vektör (anlam) + Postgres tam metin (kelime: "ERR-2210", 
 iki sıralama RRF ile birleşir; reranker açıksa ilk 10 aday model ile yeniden sıralanır.
 Kararlar ve ölçüm: docs/interview/DECISIONS.md #25-#27.
 """
+import hashlib
 import logging
 
 import httpx
@@ -15,6 +16,7 @@ from sqlalchemy import Text, delete, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
+from app.core.errors import AppError
 from app.models.enums import ArticleStatus
 from app.models.tables import Article, DocChunk
 from app.rag.embedder import get_embedder
@@ -56,12 +58,20 @@ def reindex_article(s: Session, article: Article) -> int:
         return 0
     parts = split(article.body)
     texts = [f"{article.title}\n\n{p}" for p in parts]
-    vectors = get_embedder().embed_documents(texts)
+    embedder = get_embedder()
+    vectors = embedder.embed_documents(texts)
+    digest = source_md5(article)
     s.add_all(DocChunk(article_id=article.id, chunk_no=i, content=p, embedding=v,
-                       tsv=func.to_tsvector(FTS_CONFIG, text))
+                       tsv=func.to_tsvector(FTS_CONFIG, text), embedder=embedder.name,
+                       source_md5=digest)
               for i, (p, text, v) in enumerate(zip(parts, texts, vectors), start=1))
     s.flush()
     return len(parts)
+
+
+def source_md5(article: Article) -> str:
+    """Makale metninin özeti. Migration f5a6b7c8d9e0'daki SQL md5(title || '\\n\\n' || body) ile aynı."""
+    return hashlib.md5(f"{article.title}\n\n{article.body}".encode()).hexdigest()
 
 
 def reindex_all(s: Session) -> int:
@@ -85,8 +95,19 @@ def _rrf(*rankings: list[int]) -> list[int]:
     return sorted(score, key=lambda c: -score[c])
 
 
+class IndexMismatchError(AppError):
+    code = "INDEX_MISMATCH"
+    status = 409
+
+
 def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
     embedder = get_embedder()
+    # Farklı modelin vektörüyle kosinüs sayı üretir ama anlamsızdır: sessiz yanlış yerine hata.
+    other = s.scalar(select(DocChunk.embedder).where(DocChunk.embedder != embedder.name).limit(1))
+    if other:
+        raise IndexMismatchError(
+            f"Doküman indeksi '{other}' ile kurulmuş, sorgu '{embedder.name}' ile yapılıyor. "
+            "Arama yapılamadı; makaleler yeniden indekslenmeli (python -m seed ya da reindex).")
     distance = DocChunk.embedding.cosine_distance(embedder.embed_query(query))
     published = Article.status == ArticleStatus.PUBLISHED  # indeks zaten öyle; çift güvence
     vec = s.execute(select(DocChunk.id, (1 - distance).label("sim")).join(Article)
@@ -108,10 +129,21 @@ def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
            if sim.get(c, 0) >= embedder.min_score or c in matched][:pool]
     rows = {c.id: (c, a) for c, a in s.execute(
         select(DocChunk, Article).join(Article).where(DocChunk.id.in_(ids)))}
-    results = [{"ref": f"{rows[i][1].title} §{rows[i][0].chunk_no}", "slug": rows[i][1].slug,
-                "content": rows[i][0].content,
-                "score": round(sim[i], 3) if i in sim else None}  # None: sadece kelime eşleşmesiyle geldi
-               for i in ids]
+    results, stale_seen = [], set()
+    for i in ids:
+        c, a = rows[i]
+        result = {"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "content": c.content,
+                  "score": round(sim[i], 3) if i in sim else None,  # None: sadece kelimeyle geldi
+                  "stale": False}
+        if c.source_md5 != source_md5(a):
+            # Makale indekslendikten sonra değişti, yeniden indeksleme kuyrukta: eski parça
+            # yanlış bilgi verir (iade süresi değişti ama ajan eskisini kaynaklı yazar).
+            # Güncel metnin tamamı bir kez verilir; § yok çünkü paragraf numaraları kaymış olabilir.
+            if a.id in stale_seen:
+                continue
+            stale_seen.add(a.id)
+            result.update(ref=a.title, content=a.body, stale=True)
+        results.append(result)
     if reranker and results:
         results = _rerank(reranker, query, results)
     return results[:k]
@@ -122,8 +154,10 @@ def _rerank(reranker, query: str, results: list[dict]) -> list[dict]:
     sıralama kalitesi azalır (embedding de Ollama'da; o da kapalıysa search zaten hata verir)."""
     try:
         scores = reranker.score(query, [f"{r['ref']}\n{r['content']}" for r in results])
-    except httpx.HTTPError:
-        logger.warning("reranker (%s) erişilemedi, hibrit sıra kullanıldı", reranker.name, exc_info=True)
+    # Ağ hatası ya da beklenmeyen cevap biçimi (eski Ollama logprobs döndürmez -> KeyError):
+    # ikisinde de arama düşmez, sadece yeniden sıralama atlanır.
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        logger.warning("reranker (%s) kullanılamadı, hibrit sıra kullanıldı", reranker.name, exc_info=True)
         return results
     order = sorted(range(len(results)), key=lambda i: -scores[i])  # sorted kararlı: eşitlikte hibrit sıra
     return [results[i] for i in order]

@@ -185,6 +185,10 @@ class DocChunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(1024))
     # Tam metin (başlık + parça, 'turkish' kök bulucu). Hibrit aramanın kelime ayağı; GIN index.
     tsv: Mapped[str | None] = mapped_column(TSVECTOR)
+    # Bütünlük: vektörü üreten model (sorgu modeli farklıysa arama reddeder) ve indekslenen
+    # makale metninin özeti (makale sonra değiştiyse parça bayat: docs.search güncel metni verir).
+    embedder: Mapped[str] = mapped_column(String(100))
+    source_md5: Mapped[str] = mapped_column(String(32))
 
     __table_args__ = (UniqueConstraint("article_id", "chunk_no"),
                       Index("ix_doc_chunks_tsv", "tsv", postgresql_using="gin"))

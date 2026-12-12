@@ -70,3 +70,13 @@ def test_reranker_outage_falls_back_to_hybrid_order(indexed, monkeypatch):
     plain = docs.search(indexed, "iade süresi", k=5)
     monkeypatch.setattr(docs, "get_reranker", lambda: Down())
     assert docs.search(indexed, "iade süresi", k=5) == plain
+
+
+def test_malformed_reranker_response_falls_back(indexed, monkeypatch):
+    # Eski Ollama logprobs döndürmez: KeyError aramayı düşürmemeli.
+    def handler(request):
+        return httpx.Response(200, json={"message": {"content": "yes"}})
+    bad = rr.OllamaReranker("m", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    plain = docs.search(indexed, "iade süresi", k=5)
+    monkeypatch.setattr(docs, "get_reranker", lambda: bad)
+    assert docs.search(indexed, "iade süresi", k=5) == plain

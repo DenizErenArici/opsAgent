@@ -104,3 +104,16 @@ def test_money_is_plain_text_in_json():
                  model="qwen3:8b", input_tokens=1, output_tokens=1, cost_usd=Decimal("0E-8"),
                  created_at="2026-12-11T00:00:00Z")
     assert st.model_dump(mode="json")["cost_usd"] == "0.00000000"
+
+
+def test_total_is_unknown_if_a_priced_model_step_has_no_cost():
+    from types import SimpleNamespace as NS
+
+    from app.api.v1.agent import _cost_total
+    # Gemini adımı (token var, fiyat tabloda yok) + Ollama adımı (0): toplam "$0" değil bilinmiyor.
+    steps = [NS(input_tokens=100, cost_usd=None), NS(input_tokens=50, cost_usd=Decimal(0))]
+    assert _cost_total(steps) is None
+    # Araç adımı (model çağrısı yok, token yok) toplamı bozmaz.
+    steps = [NS(input_tokens=100, cost_usd=Decimal("0.001")), NS(input_tokens=None, cost_usd=None)]
+    assert _cost_total(steps) == Decimal("0.001")
+    assert _cost_total([NS(input_tokens=None, cost_usd=None)]) is None

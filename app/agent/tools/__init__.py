@@ -133,9 +133,14 @@ def search_docs(s: Session, a: SearchDocsArgs) -> dict:
                          "'Bulamadım' deme; aramanın yapılamadığını ve sonra tekrar denenmesini söyle."}
     if not results:
         return {"results": [], "note": "İlgili doküman yok. Tahmin etme; 'dokümanlarda bulamadım' de."}
-    return {"results": [{"ref": r["ref"], "content": r["content"][:MAX_TEXT]} for r in results],
+    note = "Bu parçalar soruyu doğrudan cevaplamıyorsa tahmin etme; 'dokümanlarda bulamadım' de."
+    if any(r.get("stale") for r in results):
+        # Makale indekslendikten sonra değişti: eski parça yerine güncel metin geldi (docs.search).
+        note += " stale=true olanlar makalenin güncel metnidir (indeks yenileniyor); onu esas al."
+    return {"results": [{"ref": r["ref"], "content": r["content"][:MAX_TEXT],
+                         **({"stale": True} if r.get("stale") else {})} for r in results],
             # Benzerlik "konu yakın" demek, "cevap burada" demek değil: kararı model okuyarak verir.
-            "note": "Bu parçalar soruyu doğrudan cevaplamıyorsa tahmin etme; 'dokümanlarda bulamadım' de."}
+            "note": note}
 
 
 # ---------- Yazma araçları ----------
@@ -253,6 +258,13 @@ def build_tools(s: Session, run_id=None) -> dict:
             except ValidationError as e:
                 # Model okuyup düzeltebilsin: hangi alan, ne yanlış.
                 return {"error": f"Geçersiz argüman: {_short_errors(e)}"}
+            # Savepoint: araçta SQL hatası (deadlock, zaman aşımı) olursa sadece bu adım geri alınır.
+            # Olmasa transaction 'aborted' kalır; sonraki araçlar ve run kaydı da düşer
+            # (12 Aralık: eval ile testler aynı DB'de çakışınca görüldü, GELISTIRME_GUNLUGU).
+            with s.begin_nested():
+                return _call(tool, args)
+
+        def _call(tool: Tool, args) -> dict:
             try:
                 if tool.needs_approval:
                     payload = args.model_dump(exclude={"reason"})

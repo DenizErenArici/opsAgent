@@ -91,3 +91,21 @@ def test_gemini_has_timeout_and_retry():
     from app.agent.adapters.gemini import HTTP_OPTIONS
     assert HTTP_OPTIONS.timeout and HTTP_OPTIONS.retry_options.attempts >= 3
     assert {429, 503} <= set(HTTP_OPTIONS.retry_options.http_status_codes)
+
+
+def test_db_error_in_one_tool_does_not_poison_the_run(db, monkeypatch):
+    """Bir araçta SQL hatası (deadlock, zaman aşımı) transaction'ı 'aborted' bırakmamalı:
+    sonraki araçlar ve run kaydı çalışmaya devam eder (savepoint)."""
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from app.agent import tools as tools_mod
+
+    def broken(s, a):
+        s.execute(text("SELECT 1/0"))
+    monkeypatch.setattr(tools_mod.TOOLS["list_plans"], "fn", broken)
+    tools = tools_mod.build_tools(db)
+    with pytest.raises(DBAPIError):
+        tools["list_plans"]["fn"]()
+    assert tools["get_ticket"]["fn"](ticket_id=1)["id"] == 1  # transaction hâlâ kullanılabilir

@@ -32,6 +32,14 @@ def _total(values):
     return sum(known) if known else None
 
 
+def _cost_total(steps):
+    """Model çağrısı olan (token'ı kayıtlı) bir adımın maliyeti bilinmiyorsa toplam da bilinmiyor:
+    fiyatı tabloda olmayan Gemini adımı + Ollama 0 = "$0" görünmesin (DECISIONS #21)."""
+    if any(st.input_tokens is not None and st.cost_usd is None for st in steps):
+        return None
+    return _total(st.cost_usd for st in steps)
+
+
 def run_out(s: Session, run: AgentRun) -> RunOut:
     pending = s.scalars(select(PendingAction).where(PendingAction.run_id == run.id)
                         .order_by(PendingAction.created_at)).all()
@@ -40,7 +48,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   failure_code=run.failure_code,
                   input_tokens=_total(st.input_tokens for st in run.steps),
                   output_tokens=_total(st.output_tokens for st in run.steps),
-                  cost_usd=_total(st.cost_usd for st in run.steps),
+                  cost_usd=_cost_total(run.steps),
                   steps=[StepOut.model_validate(st) for st in run.steps],
                   pending_actions=[action_out(s, a) for a in pending])
 
