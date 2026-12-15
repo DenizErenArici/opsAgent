@@ -8,12 +8,18 @@ Bilinen sınırlar (README'ye taşınacak):
 - Yazıyla ya da bölünerek yazılmış değerler ("sıfır beş yüz otuz iki...", "0532 / 123 45 67").
 - Yabancı telefon/IBAN biçimleri (sadece TR).
 - 2-5 ile başlayan 10 haneli bir sayı (sipariş no gibi) telefon sanılabilir.
-- Ad-soyad, adres gibi serbest metin PII'si yakalanmaz (kapsam dışı).
+- Bitişik yazılmış 10 haneli bir cep numarası (5321234567) ~%10 ihtimalle VKN sağlamasını tutar ve
+  [VKN_n] olur: yine maskelenir, sadece türü yanlış. Boşluklu yazılmış VKN yakalanmaz.
+- Kişi adları app/agent/names.py ile (kural + isteğe bağlı model katmanı); sınırları orada.
+  Adres gibi serbest metin PII'si yakalanmaz.
 """
 import re
 from dataclasses import replace
 
+from . import names as names_mod
 from .adapters.base import ModelReply, ToolCall, model_name
+
+_AUTO = object()  # Masker(ner=...) verilmezse NAME_NER_MODEL ayarı kullanılır
 
 
 def _tc_check_digits(first9: list[int]) -> list[int]:
@@ -29,19 +35,35 @@ def is_valid_tc(s: str) -> bool:
     return digits[9:] == _tc_check_digits(digits[:9])
 
 
-# Sıra önemli: önce IBAN (içinde uzun rakam dizisi var), sonra e-posta, TC, telefon.
+def is_valid_vkn(s: str) -> bool:
+    """Vergi kimlik no: 10 hane; son hane ilk 9 haneden (Gelir İdaresi algoritması). Doğrulama:
+    herkese açık geçerli örnekler 3973535717, 2037637860 (tests/test_masking.py::test_known_vkns)."""
+    if len(s) != 10 or not s.isdigit():
+        return False
+    total = 0
+    for i in range(9):
+        tmp = (int(s[i]) + 9 - i) % 10  # (hane + 10 - sıra) mod 10, sıra 1'den
+        total += 9 if tmp == 9 else (tmp * 2 ** (9 - i)) % 9
+    return (10 - total % 10) % 10 == int(s[9])
+
+
+# Sıra önemli: önce IBAN (içinde uzun rakam dizisi var), sonra e-posta, TC, VKN, telefon.
 PATTERNS = [
     ("IBAN", re.compile(r"(?i)\bTR\d{2}(?:[ -]?\d{4}){5}[ -]?\d{2}\b")),
     ("EPOSTA", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("TC", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")),
+    # Bitişik 10 hane; harf/rakamdan sonra değil (DFX2026634993 fatura no). Sağlama tutmazsa dokunulmaz.
+    ("VKN", re.compile(r"(?<![\w+])\d{10}(?!\d)")),
     ("TEL", re.compile(r"(?<![\w+])(?:\+90[ -]?|0)?\(?0?[2-5]\d{2}\)?[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)")),
 ]
-TOKEN = re.compile(r"\[(?:IBAN|EPOSTA|TC|TEL)_\d+\]")
+TOKEN = re.compile(r"\[(?:IBAN|EPOSTA|TC|VKN|TEL|AD)_\d+\]")
 
 
 def _key(kind: str, value: str) -> str:
     if kind == "EPOSTA":
         return value.lower()
+    if kind == "AD":
+        return " ".join(value.lower().split())
     digits = re.sub(r"\D", "", value)
     return digits[-10:] if kind == "TEL" else digits  # +90/0 öneki farklı olsa da aynı numara
 
@@ -49,7 +71,9 @@ def _key(kind: str, value: str) -> str:
 class Masker:
     """Bir run boyunca yaşar: aynı değer her mesajda aynı etiketi alır."""
 
-    def __init__(self):
+    def __init__(self, ner=_AUTO):
+        self.ner = names_mod.get_name_finder() if ner is _AUTO else ner
+        self._ner_cache: dict[str, list[str]] = {}  # aynı metin run içinde modele bir kez gider
         self._tokens: dict[tuple[str, str], str] = {}  # (tür, normalize değer) -> etiket
         self._originals: dict[str, str] = {}  # etiket -> ilk görülen yazılış
 
@@ -66,8 +90,20 @@ class Masker:
             def sub(m, kind=kind):
                 if kind == "TC" and not is_valid_tc(m.group()):
                     return m.group()  # 11 hane ama sağlama tutmuyor: fatura/referans no olabilir
+                if kind == "VKN" and not is_valid_vkn(m.group()):
+                    return m.group()  # sağlama tutmuyor: telefon desenine ya da düz sayıya kalır
                 return self._token(kind, m.group())
             text = pattern.sub(sub, text)
+        return self._mask_names(text)
+
+    def _mask_names(self, text: str) -> str:
+        """Kural + model katmanı; çakışan aralıklarda önce gelen (kural) kazanır. Sağdan sola değiştirilir."""
+        spans: list[tuple[int, int]] = []
+        for a, b in names_mod.find_names(text) + names_mod.ner_spans(self.ner, text, self._ner_cache):
+            if not any(a < y and x < b for x, y in spans):
+                spans.append((a, b))
+        for a, b in sorted(spans, reverse=True):
+            text = text[:a] + self._token("AD", text[a:b]) + text[b:]
         return text
 
     def to_dict(self) -> dict[str, str]:
@@ -75,8 +111,8 @@ class Masker:
         return dict(self._originals)
 
     @classmethod
-    def from_dict(cls, mapping: dict[str, str] | None) -> "Masker":
-        m = cls()
+    def from_dict(cls, mapping: dict[str, str] | None, ner=_AUTO) -> "Masker":
+        m = cls(ner=ner)
         for token, value in (mapping or {}).items():
             kind = token[1:].rsplit("_", 1)[0]  # "[TEL_1]" -> "TEL"
             m._tokens[(kind, _key(kind, value))] = token

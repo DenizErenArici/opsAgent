@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.agent.adapters.base import ModelReply, ToolCall
 from app.agent.adapters.mock import MockModel
-from app.agent.masking import Masker
+from app.agent.masking import Masker, is_valid_vkn
 from app.models.enums import MessageKind
 from app.models.tables import AgentStep, PendingAction, Ticket, TicketMessage
 from app.services import agent_runs
@@ -135,8 +135,8 @@ def test_masker_mapping_roundtrip():
 
 def test_resume_turn_uses_real_value(db):
     # Bulgu 2'nin kalıcı çözümü: onaydan sonraki turda da [TEL_1] gerçek numaraya çevrilir.
-    from app.services import actions
     from app.models.enums import TicketStatus
+    from app.services import actions
 
     t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
     phone = fake_phone(random.Random(11))
@@ -160,3 +160,49 @@ def test_resume_turn_uses_real_value(db):
     assert drafts, steps
     assert phone in drafts[-1]
     assert phone not in repr(model.calls)  # model yine görmedi
+
+
+# ---------- VKN (vergi kimlik no, 10 hane, son hane sağlama) ----------
+
+def _random_vkn(rng: random.Random) -> str:
+    first9 = "".join(str(rng.randint(0, 9)) for _ in range(9))
+    return next(first9 + str(d) for d in range(10) if is_valid_vkn(first9 + str(d)))
+
+
+def test_known_vkns():
+    # Herkese açık örnekler (VKN doğrulama gist'leri) ve bir bozuk son hane.
+    assert is_valid_vkn("3973535717") and is_valid_vkn("2037637860")
+    assert not is_valid_vkn("3973535718") and not is_valid_vkn("397353571")
+
+
+def test_random_valid_vkns_are_masked():
+    rng = random.Random(7)
+    for _ in range(1000):
+        v = _random_vkn(rng)
+        masked = Masker().mask(f"VKN: {v}")
+        assert re.fullmatch(r"VKN: \[(VKN|TEL)_1\]", masked), (v, masked)  # 2-5 ile başlayan TEL de olabilir
+        assert v not in masked
+
+
+def test_invalid_checksum_not_vkn():
+    rng = random.Random(11)
+    for _ in range(200):
+        v = _random_vkn(rng)
+        bad = v[:9] + str((int(v[9]) + 1) % 10)
+        if bad[0] in "02345":  # telefon desenine düşebilir: o ayrı tür
+            continue
+        assert Masker().mask(f"no {bad}") == f"no {bad}"
+
+
+def test_vkn_inside_invoice_number_untouched():
+    rng = random.Random(5)
+    v = _random_vkn(rng)
+    assert Masker().mask(f"DFX{v} numaralı fatura") == f"DFX{v} numaralı fatura"
+
+
+def test_vkn_round_trip():
+    m = Masker()
+    masked = m.mask("Firmamızın VKN'si 1973535710 değil 3973535717")
+    assert "[VKN_1]" in masked and "3973535717" not in masked
+    assert m.unmask(masked) == "Firmamızın VKN'si 1973535710 değil 3973535717"
+    assert Masker.from_dict(m.to_dict()).unmask("[VKN_1]") == "3973535717"
