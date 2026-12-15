@@ -26,3 +26,6 @@ models/
 
 # Yük testi / EXPLAIN çıktıları (makineye özgü; sayılar dokümanlara geçer)
 eval/reports/
+
+# indirilen dış veri setleri (büyük; lisansları DECISIONS #30)
+eval/data/external/
