@@ -4,6 +4,7 @@
     python -m eval.search_eval                  # ölç, eval/reports/ altına yaz
     python -m eval.search_eval --save-baseline  # sonucu eval/baseline.json yap
     python -m eval.search_eval --check          # baseline'dan kötüyse çıkış kodu 1 (kapı)
+    python -m eval.search_eval --sweep          # kapı kapalı; ANSWERABLE_MIN için eşik tablosu
 
 Metrikler makale düzeyinde (parçalar slug'a indirilir, ilk görülen sıra korunur):
 - hit@k: doğru makalelerden en az biri ilk k sonuçta mı (ajan için en anlamlı sayı)
@@ -28,6 +29,8 @@ REPORTS = ROOT / "reports"
 TOLERANCE = 0.02  # ölçüm tekrarında küçük oynamalar kapıyı düşürmesin
 HIGHER_IS_BETTER = ("hit@k", "recall@k", "precision@k", "mrr", "ndcg@k", "refusal_accuracy")
 LOWER_IS_BETTER = ("false_refusal_rate",)
+IDENTITY = ("embedder", "reranker", "k", "corpus_chunks", "answerable_min")
+GRID = [round(i * 0.05, 2) for i in range(1, 20)]  # --sweep eşikleri 0.05 ... 0.95
 
 
 def load_gold() -> list[dict]:
@@ -61,12 +64,23 @@ def summarize(rows: list[dict], k: int) -> dict:
     return out
 
 
+def sweep(rows: list[dict], k: int) -> list[dict]:
+    """Kapı kapalı tek geçişin satırlarından (top_rerank: ilk k'daki en iyi reranker puanı) her eşik
+    için metrikler: top_rerank eşiğin altındaysa o soru 'bulamadım' sayılır."""
+    out = []
+    for t in GRID:
+        gated = [{**r, "ranked": [] if r["top_rerank"] is not None and r["top_rerank"] < t else r["ranked"]}
+                 for r in rows]
+        out.append({"threshold": t, **summarize(gated, k)})
+    return out
+
+
 def gate(current: dict, baseline: dict) -> list[str]:
     """Baseline'a göre kötüleşen metrikler. Farklı embedder, reranker, k ya da korpus (seed profili)
     ile karşılaştırma anlamsız: hata. (corpus_chunks sadece sayı: aynı boyutlu farklı korpusu ayırmaz.)"""
-    for key in ("embedder", "reranker", "k", "corpus_chunks"):
-        if current[key] != baseline[key]:
-            raise ValueError(f"{key} farklı (şimdi {current[key]}, baseline {baseline[key]}): "
+    for key in IDENTITY:  # answerable_min'i olmayan eski baseline: kapı kapalı (None) sayılır
+        if current.get(key) != baseline.get(key):
+            raise ValueError(f"{key} farklı (şimdi {current.get(key)}, baseline {baseline.get(key)}): "
                              "karşılaştırma yapılmaz, yeni baseline kaydet")
     failures = []
     for name, base in baseline["metrics"].items():
@@ -83,6 +97,7 @@ def gate(current: dict, baseline: dict) -> list[str]:
 def run(k: int) -> dict:
     from sqlalchemy import func, select
 
+    from app.core import config
     from app.core.db import SessionLocal
     from app.models.tables import DocChunk
     from app.rag.embedder import get_embedder
@@ -93,11 +108,12 @@ def run(k: int) -> dict:
     with SessionLocal() as s:
         chunks = s.scalar(select(func.count()).select_from(DocChunk))
         for q in load_gold():
-            ranked = ranked_slugs(docs_service.search(s, q["q"], k=k))
-            rows.append({**q, "ranked": ranked})
+            results = docs_service.search(s, q["q"], k=k)
+            scores = [r["rerank"] for r in results if r.get("rerank") is not None]
+            rows.append({**q, "ranked": ranked_slugs(results), "top_rerank": max(scores, default=None)})
     reranker = get_reranker()
     return {"embedder": get_embedder().name, "k": k, "corpus_chunks": chunks,
-            "reranker": reranker.name if reranker else None,
+            "reranker": reranker.name if reranker else None, "answerable_min": config.ANSWERABLE_MIN,
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "metrics": summarize(rows, k), "questions": rows}
 
@@ -107,8 +123,23 @@ def main(argv=None) -> int:
     p.add_argument("-k", type=int, default=5)
     p.add_argument("--save-baseline", action="store_true")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--sweep", action="store_true",
+                   help="kapı kapalı bir geçiş, her eşik için ret/yanlış ret/hit (ANSWERABLE_MIN seçimi)")
     a = p.parse_args(argv)
 
+    if a.sweep:
+        from app.core import config
+        config.ANSWERABLE_MIN = None  # puanlar kapısız toplanır; eşik sonradan uygulanır
+        report = run(a.k)
+        table = sweep(report["questions"], a.k)
+        for r in table:
+            print(f"{r['threshold']:.2f}  ret {r.get('refusal_accuracy')}  yanlış ret "
+                  f"{r.get('false_refusal_rate')}  hit@k {r.get('hit@k')}  mrr {r.get('mrr')}")
+        REPORTS.mkdir(exist_ok=True)
+        path = REPORTS / f"search-sweep-{datetime.now():%Y%m%d-%H%M%S}.json"
+        path.write_text(json.dumps({**report, "sweep": table}, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"Rapor: {path}")
+        return 0
     report = run(a.k)
     REPORTS.mkdir(exist_ok=True)
     path = REPORTS / f"search-{datetime.now():%Y%m%d-%H%M%S}.json"
@@ -124,7 +155,7 @@ def main(argv=None) -> int:
     print(f"\nRapor: {path}")
 
     if a.save_baseline:
-        base = {k: report[k] for k in ("embedder", "reranker", "k", "corpus_chunks", "created_at", "metrics")}
+        base = {k: report[k] for k in (*IDENTITY, "created_at", "metrics")}
         BASELINE.write_text(json.dumps(base, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"Baseline kaydedildi: {BASELINE}")
     if a.check:

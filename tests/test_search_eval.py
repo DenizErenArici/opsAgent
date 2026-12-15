@@ -62,3 +62,20 @@ def test_gate_refuses_different_embedder_or_k():
 def test_gate_refuses_different_reranker():
     with pytest.raises(ValueError):
         se.gate({**BASE, "reranker": "qwen3:8b"}, {**BASE, "reranker": None})
+
+
+def test_gate_refuses_different_answerable_min():
+    with pytest.raises(ValueError):
+        se.gate({**BASE, "answerable_min": 0.3}, BASE)  # eski baseline: alan yok = kapı kapalı
+    assert se.gate({**BASE, "answerable_min": None}, BASE) == []
+
+
+def test_sweep_applies_threshold_to_top_rerank():
+    rows = [{"relevant": ["a"], "ranked": ["a"], "top_rerank": 0.8},
+            {"relevant": ["b"], "ranked": ["b"], "top_rerank": 0.3},
+            {"relevant": [], "ranked": ["z"], "top_rerank": 0.2},
+            {"relevant": [], "ranked": [], "top_rerank": None}]
+    by_t = {r["threshold"]: r for r in se.sweep(rows, k=5)}
+    assert by_t[0.25]["refusal_accuracy"] == 1.0 and by_t[0.25]["false_refusal_rate"] == 0.0
+    assert by_t[0.5]["false_refusal_rate"] == 0.5 and by_t[0.5]["hit@k"] == 0.5
+    assert by_t[0.1]["refusal_accuracy"] == 0.5

@@ -16,6 +16,7 @@ from sqlalchemy import Text, delete, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
+from app.core import config
 from app.core.errors import AppError
 from app.models.enums import ArticleStatus
 from app.models.tables import Article, DocChunk
@@ -134,7 +135,7 @@ def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
         c, a = rows[i]
         result = {"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "content": c.content,
                   "score": round(sim[i], 3) if i in sim else None,  # None: sadece kelimeyle geldi
-                  "stale": False}
+                  "rerank": None, "stale": False}
         if c.source_md5 != source_md5(a):
             # Makale indekslendikten sonra değişti, yeniden indeksleme kuyrukta: eski parça
             # yanlış bilgi verir (iade süresi değişti ama ajan eskisini kaynaklı yazar).
@@ -146,6 +147,12 @@ def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
         results.append(result)
     if reranker and results:
         results = _rerank(reranker, query, results)
+        # Cevaplanabilirlik kapısı: en iyi aday bile "soruyu cevaplıyor" puanı almadıysa sonuç yok;
+        # ajan "dokümanlarda bulamadım" der. Reranker düştüyse (puan None) kapı uygulanmaz.
+        minimum = config.ANSWERABLE_MIN
+        if minimum is not None and results[0]["rerank"] is not None \
+                and max(r["rerank"] for r in results) < minimum:
+            return []
     return results[:k]
 
 
@@ -160,4 +167,4 @@ def _rerank(reranker, query: str, results: list[dict]) -> list[dict]:
         logger.warning("reranker (%s) kullanılamadı, hibrit sıra kullanıldı", reranker.name, exc_info=True)
         return results
     order = sorted(range(len(results)), key=lambda i: -scores[i])  # sorted kararlı: eşitlikte hibrit sıra
-    return [results[i] for i in order]
+    return [{**results[i], "rerank": round(float(scores[i]), 4)} for i in order]

@@ -80,3 +80,59 @@ def test_malformed_reranker_response_falls_back(indexed, monkeypatch):
     plain = docs.search(indexed, "iade süresi", k=5)
     monkeypatch.setattr(docs, "get_reranker", lambda: bad)
     assert docs.search(indexed, "iade süresi", k=5) == plain
+
+
+def test_reranker_uses_same_num_gpu_as_agent(monkeypatch):
+    """Ajanla aynı model: num_gpu farklı gelirse Ollama modeli her geçişte yeniden yükler."""
+    import json
+    seen = []
+    from app.core import config
+    monkeypatch.setattr(config, "OLLAMA_NUM_GPU", 20)
+    rr.OllamaReranker("qwen3:8b", url="http://x", client=httpx.Client(
+        transport=_transport(-0.1, -2.0, seen))).score("q", ["d"])
+    opts = json.loads(seen[0].content)["options"]
+    assert opts == {"num_predict": 1, "temperature": 0, "num_gpu": 20}
+
+
+# ---------- cevaplanabilirlik kapısı (Faz E) ----------
+
+class Fixed:
+    """Bütün adaylara aynı puan; ilkine ayrı puan verilebilir."""
+    name = "fixed"
+
+    def __init__(self, rest: float, first: float | None = None):
+        self.rest, self.first = rest, first
+
+    def score(self, query, documents):
+        out = [self.rest] * len(documents)
+        if self.first is not None:
+            out[0] = self.first
+        return out
+
+
+def _gate(monkeypatch, reranker, minimum):
+    from app.core import config
+    monkeypatch.setattr(docs, "get_reranker", lambda: reranker)
+    monkeypatch.setattr(config, "ANSWERABLE_MIN", minimum)
+
+
+def test_gate_returns_empty_when_best_rerank_below_min(indexed, monkeypatch):
+    _gate(monkeypatch, Fixed(0.1), 0.4)
+    assert docs.search(indexed, "Mars'a kargo gönderiyor musunuz", k=5) == []
+
+
+def test_gate_keeps_results_when_one_above_min(indexed, monkeypatch):
+    _gate(monkeypatch, Fixed(0.1, first=0.9), 0.4)
+    results = docs.search(indexed, "iade süresi", k=5)
+    assert results and results[0]["rerank"] == 0.9
+
+
+def test_gate_off_without_reranker(indexed, monkeypatch):
+    _gate(monkeypatch, None, 0.4)
+    results = docs.search(indexed, "iade süresi", k=5)
+    assert results and all(r["rerank"] is None for r in results)
+
+
+def test_gate_off_when_reranker_fails(indexed, monkeypatch):
+    _gate(monkeypatch, Down(), 0.4)
+    assert docs.search(indexed, "iade süresi", k=5)
