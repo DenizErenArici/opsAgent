@@ -10,6 +10,7 @@ from decimal import Decimal
 import httpx
 
 from app.agent.prompts import DEFAULT_SYSTEM
+from app.core.config import ollama_options
 
 from .base import ModelReply, ToolCall
 
@@ -34,6 +35,7 @@ class OllamaModel:
             "stream": False,
             "think": False,  # Qwen3'ün uzun düşünme metni kapalı: 10 kat daha hızlı cevap
             "keep_alive": "30m",  # model GPU'da kalsın; her görevde yeniden yüklenmesin
+            "options": ollama_options(),  # OLLAMA_NUM_GPU (bkz. config)
         })
         r.raise_for_status()
         msg = r.json()["message"]

@@ -66,3 +66,14 @@ def test_get_model_selects_ollama(monkeypatch):
     from app.agent.models import get_model
     monkeypatch.setenv("AGENT_MODEL", "ollama")
     assert isinstance(get_model(), OllamaModel)
+
+
+def test_num_gpu_is_sent_only_when_set(monkeypatch):
+    """OLLAMA_NUM_GPU: dizüstü GPU'da yük azaltma (config.ollama_options); boşsa Ollama karar verir."""
+    seen = []
+    from app.core import config
+    monkeypatch.setattr(config, "OLLAMA_NUM_GPU", None)
+    _model({"role": "assistant", "content": "x"}, seen).generate([{"role": "user", "content": "x"}], TOOLS)
+    monkeypatch.setattr(config, "OLLAMA_NUM_GPU", 20)
+    _model({"role": "assistant", "content": "x"}, seen).generate([{"role": "user", "content": "x"}], TOOLS)
+    assert "num_gpu" not in seen[0]["options"] and seen[1]["options"]["num_gpu"] == 20

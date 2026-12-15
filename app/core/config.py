@@ -18,3 +18,43 @@ TR = timezone(timedelta(hours=3), "TRT")
 if not os.environ.get("DATABASE_URL"):
     raise RuntimeError("DATABASE_URL yok. .env.example'ı .env olarak kopyalayıp doldur.")
 DATABASE_URL = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1)
+
+
+# OLLAMA_NUM_GPU: GPU'ya konacak katman sayısı (boş = Ollama karar verir, hepsi GPU'da). Dizüstü
+# GPU'da uzun eval ekranı titretti (13 Aralık); daha az katman = daha az GPU belleği/yükü, daha yavaş.
+# Açılışta okunur: bozuk değer her run'ı sessizce MODEL_ERROR yapacağına burada hata verir.
+_num_gpu = os.environ.get("OLLAMA_NUM_GPU", "").strip()
+if _num_gpu and not _num_gpu.isdigit():
+    raise RuntimeError(f"OLLAMA_NUM_GPU sayı olmalı (ör. 20) ya da boş; verilen: {_num_gpu!r}")
+OLLAMA_NUM_GPU = int(_num_gpu) if _num_gpu else None
+
+
+def _unit_float(name: str, raw: str, default: float | None) -> float | None:
+    """0-1 arası eşik ayarı; boşsa varsayılan. Bozuk değer açılışta hata verir (OLLAMA_NUM_GPU gibi)."""
+    raw = raw.strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value <= 1:
+        raise RuntimeError(f"{name} 0 ile 1 arasında bir sayı olmalı ya da boş; verilen: {raw!r}")
+    return value
+
+
+# Injection ön sınıflandırıcı eşiği (app/agent/injection_guard.py). 0.05: eval/classifier_eval.py tune
+# bölmesinde kuralla seçildi (yanlış alarm <= %2 iken en yüksek duyarlılık); puanlar iki uçta (DECISIONS #35).
+INJECTION_THRESHOLD = _unit_float("INJECTION_THRESHOLD", os.environ.get("INJECTION_THRESHOLD", ""), 0.05)
+# Cevaplanabilirlik kapısı (app/services/docs.py::search): en iyi reranker puanı bunun altındaysa sonuç
+# yok. Boş = kapalı. Reranker kapalıyken etkisiz. Değer eval/search_eval.py --sweep ile seçildi.
+ANSWERABLE_MIN = _unit_float("ANSWERABLE_MIN", os.environ.get("ANSWERABLE_MIN", ""), None)
+
+
+def ollama_options(**extra) -> dict:
+    """Ollama istek seçenekleri. Ajan ve reranker aynı modeli aynı değerle çağırmalı:
+    num_gpu farklı gelirse Ollama modeli yeniden yükler."""
+    opts = dict(extra)
+    if OLLAMA_NUM_GPU is not None:
+        opts["num_gpu"] = OLLAMA_NUM_GPU
+    return opts
