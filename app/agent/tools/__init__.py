@@ -14,13 +14,17 @@ from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent import skills
+from app.agent import injection_guard, skills
+from app.agent.claims import unbacked
 from app.agent.masking import TOKEN
+from app.agent.untrusted import MARKER, UNTRUSTED, mark, new_nonce
 from app.core.config import TR
 from app.core.errors import AppError
-from app.models.enums import MessageKind
+from app.models.enums import ActionStatus, MessageKind
+from app.models.tables import PendingAction
 from app.services import actions as actions_service
 from app.services import customers as customers_service
 from app.services import docs as docs_service
@@ -156,6 +160,26 @@ def draft_reply(s: Session, a: DraftReplyArgs) -> dict:
     return {"saved": True, "message_id": m.id, "note": "Taslak kaydedildi, müşteriye gönderilmedi."}
 
 
+def _guarded_draft(run_id) -> Callable[[Session, DraftReplyArgs], dict]:
+    """Taslak, bu run'da uygulanmamış bir işlemi yapılmış gibi anlatıyorsa kaydedilmez (app/agent/claims.py).
+    Model hatayı okuyup düzeltir; injection modeli kandırsa da yanlış iddia müşteriye gitmez."""
+    def fn(s: Session, a: DraftReplyArgs) -> dict:
+        if MARKER.search(a.body):  # güvenilmeyen metin işaretleriyle kopyalanmış (app/agent/untrusted.py)
+            return {"error": "Taslak kaydedilmedi: metinde veri işaretleri (<<veri ...>>) var; "
+                             "müşteriye sadece kendi cevabını yaz."}
+        executed = set(s.scalars(select(PendingAction.tool_name).where(
+            PendingAction.run_id == run_id, PendingAction.status == ActionStatus.EXECUTED))) \
+            if run_id else set()
+        if found := unbacked(a.body, executed):
+            phrases = ", ".join(f"'{p}'" for _, p in found)
+            return {"error": f"Taslak kaydedilmedi: metin yapılmamış bir işlemi yapılmış gibi anlatıyor "
+                             f"({phrases}). Bu run'da böyle uygulanmış bir işlem yok. Önerdiysen "
+                             "'onaya sunuldu', yapamıyorsan 'temsilcimiz inceleyecek' gibi yaz; "
+                             "taslağı düzeltip yeniden kaydet."}
+        return draft_reply(s, a)
+    return fn
+
+
 REASON = Field(min_length=5, max_length=500, description="Kullanıcıya gösterilecek gerekçe")
 
 
@@ -244,7 +268,10 @@ def build_tools(s: Session, run_id=None) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
+    Talep/makale metni run'a özel işaretlerle sarılır (app/agent/untrusted.py); NONCE çağrı başına bir.
     """
+    nonce = new_nonce()
+
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
             # MaskedModel run'ın bildiği etiketleri gerçek değere çevirdi (eşleme agent_runs.pii_map'te).
@@ -262,7 +289,12 @@ def build_tools(s: Session, run_id=None) -> dict:
             # Olmasa transaction 'aborted' kalır; sonraki araçlar ve run kaydı da düşer
             # (12 Aralık: eval ile testler aynı DB'de çakışınca görüldü, GELISTIRME_GUNLUGU).
             with s.begin_nested():
-                return _call(tool, args)
+                out = _call(tool, args)
+            out = injection_guard.annotate(name, out)  # ham metin üzerinden, işaretlemeden önce
+            if name in UNTRUSTED:
+                source, paths = UNTRUSTED[name]
+                out = mark(out, paths, nonce, source)
+            return out
 
         def _call(tool: Tool, args) -> dict:
             try:
@@ -277,6 +309,7 @@ def build_tools(s: Session, run_id=None) -> dict:
         return fn
 
     tools = dict(TOOLS)
+    tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id))
     catalog = skills.load_all()
     if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
         tools["load_skill"] = _skill_tool(catalog)

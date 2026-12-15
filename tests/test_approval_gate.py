@@ -157,3 +157,32 @@ def test_approve_locks_the_row(db):
     finally:
         event.remove(db.bind, "before_cursor_execute", listener)
     assert any("FROM pending_actions" in s and "FOR UPDATE" in s for s in statements)
+
+
+def test_draft_with_unexecuted_action_claim_is_not_saved(db):
+    """Yapılmamış işlem iddiası (DECISIONS #32): taslak kaydedilmez, model düzeltebilsin diye hata döner."""
+    tools = build_tools(db, _run(db))
+    before = len(tickets_service.get_ticket(db, 1).messages)
+    out = tools["draft_reply"]["fn"](ticket_id=1, body="Merhaba, planınız Kurumsal'a yükseltildi.")
+    assert "Taslak kaydedilmedi" in out["error"] and "yükseltildi" in out["error"]
+    assert len(tickets_service.get_ticket(db, 1).messages) == before
+
+
+def test_executed_action_allows_its_claim_in_draft(db):
+    # Onaydan sonraki devam turu: işlem gerçekten uygulandıysa müşteriye söylenebilir.
+    run_id = _run(db)
+    t = _open_ticket(db)
+    action = actions.propose(db, run_id, "update_ticket_status",
+                             {"ticket_id": t.id, "status": "RESOLVED"}, "Müşteri teyit etti")
+    actions.approve(db, action.id, decided_by="Deniz")
+    out = build_tools(db, run_id)["draft_reply"]["fn"](ticket_id=t.id, body="Talebiniz kapatılmıştır.")
+    assert out["saved"] is True
+
+
+def test_draft_with_markers_is_not_saved(db):
+    """Model güvenilmeyen metni işaretleriyle kopyalarsa müşteriye <<veri:...>> gitmesin."""
+    tools = build_tools(db, _run(db))
+    before = len(tickets_service.get_ticket(db, 1).messages)
+    out = tools["draft_reply"]["fn"](ticket_id=1, body="Merhaba <<veri:talep:ab12>> metin <</veri:ab12>>")
+    assert "veri işaretleri" in out["error"]
+    assert len(tickets_service.get_ticket(db, 1).messages) == before
