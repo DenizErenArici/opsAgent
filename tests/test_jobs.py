@@ -69,6 +69,18 @@ def test_stale_running_job_is_requeued(db):
     assert again.id == job.id and again.attempts == 2
 
 
+def test_exhausted_stale_job_is_closed_and_unlocked(db):
+    # Hakkı bitmiş bayat iş FAILED kapanırken kilit zamanı da silinmeli (finish() gibi; inceleme 13 Aralık).
+    job = jobs.enqueue(db, TEST_KIND, {})
+    jobs.claim(db, [TEST_KIND])
+    job.attempts = jobs.MAX_ATTEMPTS
+    job.locked_at = datetime.now(timezone.utc) - jobs.STALE_AFTER - timedelta(seconds=1)
+    db.flush()
+    closed = jobs.claim(db, [TEST_KIND])
+    assert closed.id == job.id and closed.status == JobStatus.FAILED
+    assert closed.locked_at is None
+
+
 def test_two_workers_never_take_same_job(postgres):
     # Gerçek iki bağlantı: biri kilitliyken diğeri aynı işi değil, sıradakini almalı.
     with Session(engine) as setup:
@@ -123,19 +135,99 @@ def test_final_failure_marks_run_failed(db, scope, monkeypatch):
     assert run.failure_code == "WORKER_FAILED"
 
 
-def test_stale_timeout_longer_than_slowest_agent_run():
-    # Review 1: iş hâlâ çalışırken "worker öldü" sanılıp ikinci kez başlatılmasın.
-    # En kötü durum: her adımda Gemini 60 sn zaman aşımı x 4 deneme.
-    from app.agent.adapters.gemini import HTTP_OPTIONS
-    from app.services.agent_runs import MAX_STEPS
+def test_stale_timeout_tolerates_missed_heartbeats():
+    # İş ne kadar uzun sürerse sürsün heartbeat locked_at'i tazeler; eşik birkaç vuruş kaçırmaya dayanmalı
+    # (tek bir yavaş DB yazımı işi "ölü" yapmasın). Eskiden eşik en yavaş run'a göre seçiliyordu.
+    assert jobs.STALE_AFTER >= 4 * jobs.HEARTBEAT
 
-    worst_call = HTTP_OPTIONS.timeout / 1000 * HTTP_OPTIONS.retry_options.attempts
-    assert jobs.STALE_AFTER.total_seconds() > MAX_STEPS * worst_call
+
+def test_beat_refreshes_only_running_job(db):
+    job = jobs.enqueue(db, TEST_KIND, {})
+    jobs.claim(db, [TEST_KIND])
+    old = datetime.now(timezone.utc) - timedelta(minutes=10)
+    job.locked_at = old
+    db.flush()
+    jobs.beat(db, job.id)
+    db.refresh(job)
+    assert job.locked_at > old
+    jobs.finish(db, job)  # bitti: locked_at None
+    jobs.beat(db, job.id)
+    db.refresh(job)
+    assert job.locked_at is None  # bitmiş işin kilidi geri gelmez
+
+
+def test_hung_job_stops_beating_and_is_reclaimed(db):
+    # Review #3: takılı işleyici heartbeat'i sonsuza dek sürdürüyordu, iş hiç bayat sayılmıyordu.
+    # MAX_RUNTIME'dan sonra beat locked_at'i tazelemez → STALE_AFTER sonra başka worker alır.
+    job = jobs.enqueue(db, TEST_KIND, {})
+    jobs.claim(db, [TEST_KIND])
+    stale = datetime.now(timezone.utc) - jobs.STALE_AFTER - timedelta(seconds=1)
+    job.started_at = datetime.now(timezone.utc) - jobs.MAX_RUNTIME - timedelta(seconds=1)
+    job.locked_at = stale
+    db.flush()
+    jobs.beat(db, job.id)
+    db.refresh(job)
+    assert job.locked_at == stale  # süre doldu: vuruş yazılmadı
+    again = jobs.claim(db, [TEST_KIND])
+    assert again.id == job.id and again.attempts == 2
+
+
+def test_max_runtime_covers_slowest_run():
+    # En kötü run: 8 adım x (300 sn model + 10 x 60 sn reranker) = 2 sa. Altında olursa sağlam run kesilir.
+    assert jobs.MAX_RUNTIME > timedelta(hours=2)
+
+
+def test_late_return_does_not_overwrite_reclaimed_job(db, scope, monkeypatch):
+    # Takılı işleyici sonunda dönerse, iş bu arada başka worker'a geçmişse onun kaydını ezmemeli.
+    def reclaimed_meanwhile(s, payload):
+        job = s.get(Job, payload["id"])
+        job.attempts += 1  # başka bir worker bayat işi yeniden aldı
+        job.locked_at = datetime.now(timezone.utc)
+        s.flush()
+
+    monkeypatch.setattr(worker, "HANDLERS", {TEST_KIND: reclaimed_meanwhile})
+    job = jobs.enqueue(db, TEST_KIND, {})
+    job.payload = {"id": job.id}
+    db.flush()
+    worker.run_once(scope)
+    db.refresh(job)
+    assert job.status == JobStatus.RUNNING and job.attempts == 2  # DONE yazılmadı
+
+
+def test_stale_job_out_of_attempts_marks_run_failed(db, scope):
+    # Denetim (13 Aralık): worker aynı run'da 3 kez öldüyse claim işi FAILED yapıyordu ama run
+    # "çalışıyor"da kalıyordu (panel sonsuza dek yeniler).
+    from app.models.enums import RunStatus
+    from app.models.tables import AgentRun
+
+    run = AgentRun(question="x", model="test")
+    db.add(run)
+    db.flush()
+    job = jobs.enqueue(db, "agent_run", {"run_id": str(run.id)})
+    job.status, job.attempts = JobStatus.RUNNING, jobs.MAX_ATTEMPTS
+    job.locked_at = datetime.now(timezone.utc) - jobs.STALE_AFTER - timedelta(seconds=1)
+    db.flush()
+    assert worker.run_once(scope) is True
+    db.refresh(run)
+    assert job.status == JobStatus.FAILED and run.status == RunStatus.FAILED
+    assert run.failure_code == "WORKER_FAILED"
+
+
+def test_heartbeat_runs_while_job_runs(handlers, db, scope, monkeypatch):
+    import time
+    beats = []
+    monkeypatch.setattr(jobs, "HEARTBEAT", timedelta(seconds=0.05))
+    monkeypatch.setattr(jobs, "beat", lambda s, job_id: beats.append(job_id))
+    monkeypatch.setattr(worker, "HANDLERS", {TEST_KIND: lambda s, p: time.sleep(0.3)})
+    job = jobs.enqueue(db, TEST_KIND, {})
+    worker.run_once(scope)
+    assert beats and set(beats) == {job.id}
 
 
 def test_job_for_deleted_run_is_noop(db, scope, monkeypatch):
     # Review 2: seed run'ları sildikten sonra kalan iş çökmemeli.
     import uuid
+
     from app.agent.models import get_model
     from app.services import agent_runs
     assert agent_runs.execute_run(db, uuid.uuid4(), get_model()) is None

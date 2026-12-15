@@ -2,17 +2,24 @@
 aynı işi asla almaz ve birbirini beklemez (kilitli satırı atlayıp sıradakine geçer)."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, case, or_, select
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models.enums import JobStatus
 from app.models.tables import Job
 
 MAX_ATTEMPTS = 3
-# RUNNING bu kadar sürerse worker ölmüş sayılır. En yavaş meşru iş: 8 adım x (Gemini 60 sn x 4 deneme)
-# = 32 dk; daha kısa olursa iş hâlâ çalışırken ikinci kez başlatılır.
-# shortcut: süre sabit; işler uzarsa worker'ın locked_at'i düzenli güncellemesi (heartbeat) gerekir.
-STALE_AFTER = timedelta(minutes=45)
+# Heartbeat: iş sürerken worker locked_at'i HEARTBEAT'te bir günceller (app/worker.py::_heartbeat).
+# STALE_AFTER boyunca güncellenmezse worker ölmüş sayılır ve iş yeniden alınır. Eskiden sabit 45 dk
+# vardı; Ollama + reranker'ın en kötü süresi (8 adım x (300 sn model + 10 x 60 sn reranker)) bunu
+# geçebiliyordu: run hâlâ çalışırken ikinci kez başlatılırdı (denetim, 13 Aralık).
+HEARTBEAT = timedelta(seconds=60)
+STALE_AFTER = timedelta(minutes=5)
+# Takılı işleyici (inceleme #3, 15 Aralık): heartbeat ayrı thread'de olduğu için takılan iş de
+# "canlı" görünüyordu ve hiç bayat sayılmıyordu. MAX_RUNTIME'dan sonra beat yazmaz → iş STALE_AFTER
+# sonra yeniden alınır, MAX_ATTEMPTS bitince FAILED. En kötü run ~2 sa (yukarıdaki hesap); pay bırakıldı.
+# Sınır: Python thread'i öldüremez; takılı thread bir worker yuvasını tutmaya devam eder.
+MAX_RUNTIME = timedelta(hours=2, minutes=30)
 BACKOFF = timedelta(seconds=5)  # 1. hata 5 sn, 2. hata 10 sn sonra yeniden
 # Önce insanın beklediği işler (ajan); listede olmayan tür = arka plan (1).
 # Yaşlandırma: AGING'den uzun bekleyen arka plan işi de öne geçer. Faz B ölçümü: yaşlandırmasız
@@ -29,7 +36,10 @@ def enqueue(s: Session, kind: str, payload: dict) -> Job:
 
 
 def claim(s: Session, kinds: list[str]) -> Job | None:
-    """Sıradaki işi kilitleyip RUNNING yapar. Çağıran hemen commit etmeli (diğerleri görsün)."""
+    """Sıradaki işi kilitleyip RUNNING yapar. Çağıran hemen commit etmeli (diğerleri görsün).
+
+    Dönen iş FAILED ise: denemesi bitmiş bayat iş kapatıldı; çalıştırılmaz, çağıran sonucunu işler
+    (ör. bağlı run'ı FAILED yapar). None = alınacak iş yok."""
     now = datetime.now(timezone.utc)
     job = s.scalar(
         select(Job)
@@ -45,14 +55,23 @@ def claim(s: Session, kinds: list[str]) -> Job | None:
     if job is None:
         return None
     if job.attempts >= MAX_ATTEMPTS:  # bayat ve hakkı bitmiş: bir daha denenmez
-        job.status, job.finished_at = JobStatus.FAILED, now
+        job.status, job.finished_at, job.locked_at = JobStatus.FAILED, now, None
         job.error = job.error or "worker iş ortasında durdu"
         s.flush()
-        return None
+        return job
     job.status, job.locked_at, job.started_at = JobStatus.RUNNING, now, now
     job.attempts += 1
     s.flush()
     return job
+
+
+def beat(s: Session, job_id: int) -> None:
+    """Heartbeat: iş hâlâ çalışıyor. Sadece RUNNING işte (bitmiş işin kilidi geri gelmesin) ve
+    MAX_RUNTIME dolmadıysa (takılı iş sonsuza dek canlı görünmesin)."""
+    now = datetime.now(timezone.utc)
+    s.execute(update(Job).where(Job.id == job_id, Job.status == JobStatus.RUNNING,
+                                Job.started_at > now - MAX_RUNTIME)
+              .values(locked_at=now))
 
 
 def finish(s: Session, job: Job, error: str | None = None) -> None:

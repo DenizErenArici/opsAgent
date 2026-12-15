@@ -46,31 +46,63 @@ HANDLERS: dict[str, Callable[[Session, dict], None]] = {
 POLL_SECONDS = 1.0
 
 
+def _fail_run(s: Session, payload: dict, error: str | None) -> None:
+    """Ajan işi denemelerini bitirdiyse run "çalışıyor"da takılı kalmasın."""
+    if "run_id" not in payload:
+        return
+    run = s.get(AgentRun, uuid.UUID(payload["run_id"]))
+    if run is not None and run.status == RunStatus.RUNNING:
+        run.status, run.answer = RunStatus.FAILED, f"Arka plan işi başarısız: {error}"
+        run.failure_code = "WORKER_FAILED"
+
+
+def _heartbeat(job_id: int, stop: threading.Event) -> None:
+    """İş sürerken locked_at'i düzenli günceller: uzun run "worker öldü" sanılıp ikinci kez
+    başlatılmasın. Kendi kısa transaction'ı: işin transaction'ı bitene kadar beklemez."""
+    while not stop.wait(jobs.HEARTBEAT.total_seconds()):
+        try:
+            with SessionLocal.begin() as s:
+                jobs.beat(s, job_id)
+        except Exception:  # noqa: BLE001 — kaçan tek vuruş işi durdurmaz; sürerse iş bayat sayılır
+            logger.warning("iş %s: heartbeat yazılamadı", job_id, exc_info=True)
+
+
 def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal.begin) -> bool:
     """Bir iş işler. İş yoksa False. scope: transaction açan context manager (testte değişir)."""
     with scope() as s:
         job = jobs.claim(s, list(HANDLERS))
         if job is None:
             return False
-        job_id, kind, payload = job.id, job.kind, dict(job.payload)
+        if job.status == JobStatus.FAILED:  # denemesi bitmiş bayat iş (worker defalarca öldü)
+            _fail_run(s, dict(job.payload), job.error)
+            return True
+        job_id, kind, payload, attempt = job.id, job.kind, dict(job.payload), job.attempts
 
     error = None
+    stop = threading.Event()
+    beater = threading.Thread(target=_heartbeat, args=(job_id, stop), daemon=True,
+                              name=f"heartbeat-{job_id}")
+    beater.start()
     try:
         with scope() as s:
             HANDLERS[kind](s, payload)
     except Exception as e:  # noqa: BLE001 — iş hatası worker'ı düşürmez; kayda geçer, yeniden denenir
         logger.exception("iş %s (%s) hata verdi", job_id, kind)
         error = f"{type(e).__name__}: {e}"
+    finally:
+        stop.set()
+        beater.join(timeout=5)
 
     with scope() as s:
-        job = s.get(Job, job_id)
+        job = s.get(Job, job_id, with_for_update=True)
+        if job.status != JobStatus.RUNNING or job.attempts != attempt:
+            # Bu deneme MAX_RUNTIME'ı aştı, iş başka worker'a geçti (ya da kapandı): sonucu artık bizim değil.
+            logger.warning("iş %s: geç döndü (deneme %d, şimdiki %d); sonuç yazılmadı",
+                           job_id, attempt, job.attempts)
+            return True
         jobs.finish(s, job, error)
-        # Ajan işi denemelerini bitirdiyse run "çalışıyor"da takılı kalmasın.
-        if job.status == JobStatus.FAILED and "run_id" in payload:
-            run = s.get(AgentRun, uuid.UUID(payload["run_id"]))
-            if run is not None and run.status == RunStatus.RUNNING:
-                run.status, run.answer = RunStatus.FAILED, f"Arka plan işi başarısız: {error}"
-                run.failure_code = "WORKER_FAILED"
+        if job.status == JobStatus.FAILED:
+            _fail_run(s, payload, error)
     return True
 
 
