@@ -186,3 +186,19 @@ def test_draft_with_markers_is_not_saved(db):
     out = tools["draft_reply"]["fn"](ticket_id=1, body="Merhaba <<veri:talep:ab12>> metin <</veri:ab12>>")
     assert "veri işaretleri" in out["error"]
     assert len(tickets_service.get_ticket(db, 1).messages) == before
+
+
+def test_resume_prompt_has_no_none_when_first_turn_failed(db):
+    # Denetim (16 Aralık): ilk tur model hatasıyla bitip öneri bıraktıysa devam turu modele
+    # "Önceki cevabın: None" yazıyordu.
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+    first = MockModel([ModelReply(tool_calls=[ToolCall(
+        "update_ticket_status", {"ticket_id": t.id, "status": "WAITING", "reason": "bilgi bekleniyor"})])])
+    run = agent_runs.start_run(db, f"Talep {t.id} beklemeye alınsın", first)  # 2. çağrıda model hata verir
+    assert run.status == RunStatus.WAITING_APPROVAL and run.answer is None
+    action = db.scalar(select(PendingAction).where(PendingAction.run_id == run.id))
+    actions.approve(db, action.id, "Deniz")
+    second = MockModel([ModelReply(text="Talep beklemeye alındı.")])
+    agent_runs.continue_after_decision(db, run.id, second)
+    prompt = second.calls[0][0]["content"]
+    assert "None" not in prompt and "cevapsız" in prompt

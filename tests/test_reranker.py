@@ -136,3 +136,21 @@ def test_gate_off_without_reranker(indexed, monkeypatch):
 def test_gate_off_when_reranker_fails(indexed, monkeypatch):
     _gate(monkeypatch, Down(), 0.4)
     assert docs.search(indexed, "iade süresi", k=5)
+
+
+def test_search_survives_chunk_removed_between_queries(indexed, monkeypatch):
+    # Denetim (16 Aralık): worker makaleyi yeniden indeksleyip commit ederse, aramanın ilk sorgusunda
+    # bulunan parça son sorguda yoktur; rows[i] KeyError veriyordu. Silme RRF ile son sorgu arasına konur.
+    from sqlalchemy import delete
+
+    from app.models.tables import DocChunk
+    real_rrf = docs._rrf
+
+    def rrf_then_reindex(*rankings):
+        ids = real_rrf(*rankings)
+        indexed.execute(delete(DocChunk).where(DocChunk.id == ids[0]))
+        return ids
+
+    monkeypatch.setattr(docs, "_rrf", rrf_then_reindex)
+    results = docs.search(indexed, "iade süresi kaç gün")
+    assert results  # kalan parçalarla sonuç döner, hata yok

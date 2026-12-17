@@ -164,7 +164,8 @@ def continue_after_decision(s: Session, run_id: uuid.UUID, model,
              for a in decided]
     # shortcut: önceki konuşma yerine özet (soru + önceki cevap + kararlar) gönderiliyor;
     # sağlayıcıya özel ham mesajlar (Gemini thought signature) DB'de saklanmıyor.
-    prompt = (f"{run.question}\n\nÖnceki cevabın: {run.answer}\n\n{RESUME_MARK}\n"
+    previous = run.answer or "(önceki tur cevapsız bitti)"  # model hatası: "None" yazılmasın
+    prompt = (f"{run.question}\n\nÖnceki cevabın: {previous}\n\n{RESUME_MARK}\n"
               + "\n".join(lines)
               + "\n\nBu sonuçlara göre kullanıcıya son durumu kısaca bildir.")
     return _execute(s, run, prompt, model, max_steps)

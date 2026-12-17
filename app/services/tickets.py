@@ -48,8 +48,8 @@ def get_ticket(s: Session, ticket_id: int) -> Ticket:
     return ticket
 
 
-def _get_plain(s: Session, ticket_id: int) -> Ticket:
-    ticket = s.get(Ticket, ticket_id)
+def _get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
+    ticket = s.get(Ticket, ticket_id, with_for_update=lock)
     if ticket is None:
         raise NotFoundError(f"Talep {ticket_id} bulunamadı")
     return ticket
@@ -60,7 +60,9 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
     """Durum ve/veya öncelik günceller. Önce her şey kontrol edilir, sonra yazılır:
     geçersiz bir durum geçişi varsa öncelik de değişmez (yarım güncelleme olmaz).
     """
-    ticket = _get_plain(s, ticket_id)
+    # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
+    # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
+    ticket = _get_plain(s, ticket_id, lock=True)
     # Aynı duruma "geçiş" bir şey değiştirmez; hata saymıyoruz (aynı isteği iki kez göndermek güvenli).
     if status is not None and status != ticket.status:
         if not can_transition(TICKET_TRANSITIONS, ticket.status, status):

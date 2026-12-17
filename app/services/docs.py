@@ -132,6 +132,10 @@ def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
         select(DocChunk, Article).join(Article).where(DocChunk.id.in_(ids)))}
     results, stale_seen = [], set()
     for i in ids:
+        if i not in rows:
+            # Bu arada worker makaleyi yeniden indeksledi (parça silindi): atla, güncel hali sonraki
+            # aramada gelir. Her sorgu en son commit'i görür (READ COMMITTED). Denetim 16 Aralık.
+            continue
         c, a = rows[i]
         result = {"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "content": c.content,
                   "score": round(sim[i], 3) if i in sim else None,  # None: sadece kelimeyle geldi
