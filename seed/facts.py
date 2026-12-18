@@ -10,6 +10,9 @@ from decimal import Decimal
 from app.core.config import TODAY
 
 SEED = 42
+# Kiracı satırı (tenants tablosu). Migration aynı satırı yazar; seed TRUNCATE sonrası yeniden yazar.
+DEFTERIX_TENANT = {"id": 1, "slug": "defterix", "name": "Defterix",
+                   "description": "küçük işletmeler için bulut ön muhasebe"}
 N_CUSTOMERS = 200
 N_TICKETS = 300
 WINDOW_DAYS = 60  # talepler son 60 güne yayılır

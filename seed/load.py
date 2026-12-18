@@ -1,11 +1,12 @@
 """Üretilen veriyi dışarı yazar: veritabanına ve eval dosyasına."""
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
-from app.models.tables import Article, Customer, Plan, Subscription, Ticket, TicketMessage
+from app.models.tables import Article, Customer, Plan, Subscription, Tenant, Ticket, TicketMessage
 
 from .facts import Profile
 from .generate import SeedData
@@ -21,21 +22,39 @@ TABLES = [
 ]
 
 
-def load(session: Session, data: SeedData) -> dict[str, int]:
-    """Seed ve ajan tablolarını boşaltıp veriyi yazar. Commit etmez; karar çağıranın."""
+@dataclass
+class TenantSeed:
+    tenant: dict  # tenants satırı: id, slug, name, description
+    data: SeedData
+
+
+def load(session: Session, tenants: list[TenantSeed]) -> dict[str, dict[str, int]]:
+    """Kiracıları, seed ve ajan tablolarını boşaltıp veriyi yazar; kiracı slug'ı -> tablo -> satır sayısı.
+    Commit etmez; karar çağıranın. Sahip rolüyle çağrılır (TRUNCATE uygulama rolüne kapalı)."""
     # Ajan tabloları da: eski öneriler ("talep 298'i çözüldü yap") yeni veriye uygulanmasın.
-    names = ", ".join([name for name, _, _ in TABLES] + ["agent_steps", "pending_actions", "agent_runs", "jobs"])
+    names = ", ".join(["tenants"] + [name for name, _, _ in TABLES]
+                      + ["doc_chunks", "agent_steps", "pending_actions", "agent_runs", "jobs"])
     # RESTART IDENTITY: id sayaçlarını sıfırla. CASCADE: bu tablolara bağlı satırlar da gitsin.
     session.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    session.execute(insert(Tenant), [t.tenant for t in tenants])
+    session.execute(text("SELECT setval(pg_get_serial_sequence('tenants', 'id'), (SELECT max(id) FROM tenants))"))
 
-    counts = {}
     for name, model, attr in TABLES:
-        session.execute(insert(model), getattr(data, attr))
+        # tenant_id açıkça yazılır: varsayılan değer oturumun kiracı ayarından gelir, seed'de o
+        # ayar tek kiracıyı gösterir (ya da hiç yoktur).
+        rows = [{**row, "tenant_id": t.tenant["id"]} for t in tenants for row in getattr(t.data, attr)]
+        session.execute(insert(model), rows)
         # id'leri elle verdik; sayaç hâlâ 1'de. İleri almazsak panelden açılan ilk
-        # yeni talep id=1 alır ve mevcut kayıtla çakışır.
+        # yeni talep id=1 alır ve mevcut kayıtla çakışır. Sayaç kiracılar arasında ortak.
         session.execute(text(
             f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), (SELECT max(id) FROM {name}))"))
-        counts[name] = session.scalar(select(func.count()).select_from(model))
+
+    # Ham SQL ile sayım: ORM kiracı filtresi (oturumda kiracı varsa) sayıyı tek kiracıya indirmesin.
+    counts = {}
+    for t in tenants:
+        counts[t.tenant["slug"]] = {name: session.scalar(
+            text(f"SELECT count(*) FROM {name} WHERE tenant_id = :t"), {"t": t.tenant["id"]})
+            for name, _, _ in TABLES}
     return counts
 
 

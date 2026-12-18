@@ -13,10 +13,13 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Adres alembic.ini'de değil .env'de: şifre repoya girmesin, uygulama ile aynı yerden okunsun.
-from app.core.config import DATABASE_URL
+# Migration tablo sahibi rolüyle (ops) çalışır: uygulama rolü (DATABASE_URL) tablo kuramaz, RLS'e takılır.
+from app.core.config import OWNER_DATABASE_URL
 from app.models.tables import Base
 
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+if not OWNER_DATABASE_URL:
+    raise RuntimeError("OWNER_DATABASE_URL yok: migration tablo sahibi (ops) adresiyle çalışır.")
+config.set_main_option("sqlalchemy.url", OWNER_DATABASE_URL.replace("%", "%%"))
 
 # Autogenerate bu tablo tanımlarını gerçek veritabanıyla karşılaştırıp farkı migration'a yazar.
 target_metadata = Base.metadata

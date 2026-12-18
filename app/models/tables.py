@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
 from .enums import (
@@ -54,6 +54,33 @@ class Base(DeclarativeBase):
     pass
 
 
+# ---------- Kiracılar (Aşama 1a, DECISIONS #40) ----------
+
+# Kiracı kimliği oturum ayarından gelir (app/core/tenancy.py::set_tenant). Ayar yoksa NULL -> NOT NULL
+# hatası: kiracısız kayıt sessizce yanlış kiracıya yazılamaz. RLS politikası aynı ifadeyi okur.
+TENANT_DEFAULT = text("NULLIF(current_setting('app.tenant_id', true), '')::int")
+
+
+class Tenant(Base):
+    """Platform tablosu (RLS yok): uygulama rolü sadece okur."""
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)  # ajanın prompt'una giren "şirket ne yapar"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TenantScoped:
+    """Kiracıya ait tablo: tenant_id + RLS politikası (migration a1b2c3d4e5f6) + ORM filtresi
+    (app/core/tenancy.py). Python tarafı tenant_id'yi hiç yazmaz; veritabanı oturum ayarından doldurur."""
+
+    @declared_attr
+    def tenant_id(cls) -> Mapped[int]:
+        return mapped_column(ForeignKey("tenants.id"), server_default=TENANT_DEFAULT)
+
+
 def created_at_col() -> Mapped[datetime]:
     # server_default: zamanı Python değil veritabanı yazar; tüm kayıtlar aynı saatten gelir.
     return mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -61,33 +88,37 @@ def created_at_col() -> Mapped[datetime]:
 
 # ---------- Planlar ve müşteriler ----------
 
-class Plan(Base):
+class Plan(TenantScoped, Base):
     __tablename__ = "plans"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(32), unique=True)  # STARTER / PRO / ENTERPRISE
+    code: Mapped[str] = mapped_column(String(32))  # STARTER / PRO / ENTERPRISE (kiracı içinde tek)
     name: Mapped[str] = mapped_column(String(64))
     monthly_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # para = float değil Decimal
     invoice_limit: Mapped[int | None]  # None = sınırsız
     user_limit: Mapped[int | None]  # None = sınırsız
     perks: Mapped[str] = mapped_column(Text)
 
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_plans_tenant_code"),)
 
-class Customer(Base):
-    """Bir müşteri = Defterix kullanan bir işletme. İletişim alanları PII'dir."""
+
+class Customer(TenantScoped, Base):
+    """Bir müşteri = kiracının ürününü kullanan bir işletme. İletişim alanları PII'dir."""
     __tablename__ = "customers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_name: Mapped[str] = mapped_column(String(200))
     contact_name: Mapped[str] = mapped_column(String(100))
-    email: Mapped[str] = mapped_column(String(200), unique=True)
+    email: Mapped[str] = mapped_column(String(200))  # kiracı içinde tek: iki şirketin müşterisi aynı kişi olabilir
     phone: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = created_at_col()
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="customer")
 
+    __table_args__ = (UniqueConstraint("tenant_id", "email", name="uq_customers_tenant_email"),)
 
-class Subscription(Base):
+
+class Subscription(TenantScoped, Base):
     """Plan geçmişi. Plan değişince eski satır kapanır (ended_at), yeni satır açılır.
 
     Böylece 'kim, ne zaman, neden değiştirdi' bilgisi silinmez (case §3.2).
@@ -109,19 +140,19 @@ class Subscription(Base):
     __table_args__ = (
         # Bir müşterinin aynı anda tek aktif aboneliği olabilir. Kısmi (partial) unique index:
         # kural sadece ended_at IS NULL satırlara uygulanır; geçmiş satırlar serbest.
-        Index("uq_subscriptions_active", "customer_id", unique=True,
+        Index("uq_subscriptions_active", "tenant_id", "customer_id", unique=True,
               postgresql_where=text("ended_at IS NULL")),
     )
 
 
 # ---------- Destek talepleri ----------
 
-class Ticket(Base):
+class Ticket(TenantScoped, Base):
     __tablename__ = "tickets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Postgres foreign key kolonlarına otomatik index koymaz; join için elle koyuyoruz.
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
     subject: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)  # GÜVENİLMEYEN VERİ: talimat değil, içerik
     category: Mapped[TicketCategory] = mapped_column(enum_col(TicketCategory))
@@ -136,19 +167,21 @@ class Ticket(Base):
 
     __table_args__ = (
         # En sık sorgu: "açık ödeme talepleri" -> status + category birlikte filtrelenir.
-        Index("ix_tickets_status_category", "status", "category"),
+        # Kiracı her index'in ilk kolonu: her sorgu tek kiracıda (RLS + ORM filtresi).
+        Index("ix_tickets_status_category", "tenant_id", "status", "category"),
         # "Bu hafta açılanlar" -> tarih aralığı.
-        Index("ix_tickets_created_at", "created_at"),
+        Index("ix_tickets_created_at", "tenant_id", "created_at"),
+        Index("ix_tickets_customer_id", "tenant_id", "customer_id"),
     )
 
 
-class TicketMessage(Base):
+class TicketMessage(TenantScoped, Base):
     """Talebin mesaj geçmişi, iç notları ve cevap taslakları tek tabloda; türü kind söyler."""
     __tablename__ = "ticket_messages"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     ticket_id: Mapped[int] = mapped_column(
-        ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+        ForeignKey("tickets.id", ondelete="CASCADE"))
     kind: Mapped[MessageKind] = mapped_column(enum_col(MessageKind))
     author: Mapped[str] = mapped_column(String(100))
     body: Mapped[str] = mapped_column(Text)
@@ -156,14 +189,16 @@ class TicketMessage(Base):
 
     ticket: Mapped[Ticket] = relationship(back_populates="messages")
 
+    __table_args__ = (Index("ix_ticket_messages_ticket_id", "tenant_id", "ticket_id"),)
+
 
 # ---------- Yardım merkezi ----------
 
-class Article(Base):
+class Article(TenantScoped, Base):
     __tablename__ = "articles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    slug: Mapped[str] = mapped_column(String(100), unique=True)  # kaynak gösterirken kullanılır
+    slug: Mapped[str] = mapped_column(String(100))  # kaynak gösterirken kullanılır; kiracı içinde tek
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
     kind: Mapped[ArticleKind] = mapped_column(enum_col(ArticleKind))
@@ -172,8 +207,10 @@ class Article(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
+    __table_args__ = (UniqueConstraint("tenant_id", "slug", name="uq_articles_tenant_slug"),)
 
-class DocChunk(Base):
+
+class DocChunk(TenantScoped, Base):
     """Makale parçası + vektörü (RAG). Sadece yayındaki makaleler indekslenir.
     Boyut 1024 = Qwen3-Embedding-0.6B; model değişirse yeni migration gerekir."""
     __tablename__ = "doc_chunks"
@@ -196,7 +233,7 @@ class DocChunk(Base):
 
 # ---------- Ajan ----------
 
-class AgentRun(Base):
+class AgentRun(TenantScoped, Base):
     """Ajanın bir çalışması: bir soru, bir cevap, arada adımlar."""
     __tablename__ = "agent_runs"
 
@@ -215,27 +252,32 @@ class AgentRun(Base):
 
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.step_no")
 
+    __table_args__ = (Index("ix_agent_runs_created_at", "tenant_id", "created_at"),)  # son run'lar
 
-class PendingAction(Base):
+
+class PendingAction(TenantScoped, Base):
     """Ajanın önerdiği, insan onayı bekleyen yazma işlemi. Onaysız hiçbir kayıt değişmez."""
     __tablename__ = "pending_actions"
 
     # UUID: tahmin edilemez; /actions/1/approve gibi sırayla denenemez.
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id"), index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id"))
     tool_name: Mapped[str] = mapped_column(String(64))
     args: Mapped[dict] = mapped_column(JSONB)
     reason: Mapped[str] = mapped_column(Text)
     status: Mapped[ActionStatus] = mapped_column(
-        enum_col(ActionStatus), default=ActionStatus.PENDING, index=True)  # "bekleyenler" listesi
+        enum_col(ActionStatus), default=ActionStatus.PENDING)  # "bekleyenler" listesi (index aşağıda)
     decided_by: Mapped[str | None] = mapped_column(String(100))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Ret gerekçesi (insan yazar) ya da uygulama hatası (FAILED). Ajan bunu okuyup devam eder.
     decision_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
 
+    __table_args__ = (Index("ix_pending_actions_run_id", "tenant_id", "run_id"),
+                      Index("ix_pending_actions_status", "tenant_id", "status"))
 
-class AgentStep(Base):
+
+class AgentStep(TenantScoped, Base):
     """İzleme ve eval'in ham verisi. input/output maskelenmiş olarak yazılır."""
     __tablename__ = "agent_steps"
 
@@ -272,6 +314,9 @@ class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Platform kuyruğu: RLS yok (worker tüm kiracıların işini alır), ama iş kiracısını taşır; worker
+    # işleyiciyi bu kiracının bağlamında çalıştırır. Varsayılan: enqueue eden oturumun kiracısı.
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), server_default=TENANT_DEFAULT)
     kind: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict] = mapped_column(JSONB)
     status: Mapped[JobStatus] = mapped_column(enum_col(JobStatus), default=JobStatus.QUEUED)
@@ -288,3 +333,8 @@ class Job(Base):
         # Worker'ın sorgusu: "şu türlerde, vakti gelmiş, sıradaki iş".
         Index("ix_jobs_status_run_after", "status", "run_after"),
     )
+
+
+# Kiracıya ait tablolar: RLS politikası (migration a1b2c3d4e5f6) ve sızıntı testleri bu listeyi kullanır.
+TENANT_TABLES = [m.__tablename__ for m in (Plan, Customer, Subscription, Ticket, TicketMessage, Article,
+                                           DocChunk, AgentRun, PendingAction, AgentStep)]

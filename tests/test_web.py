@@ -227,7 +227,8 @@ def test_new_article(client):
     form = {"slug": "yeni-makale", "title": "Yeni", "body": "Metin", "kind": "HELP",
             "status": "DRAFT"}
     r = client.post("/articles/new", data=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/articles/36"
+    from seed.rezervix import ID_OFFSET  # id sayacı kiracılar arasında ortak
+    assert r.status_code == 303 and r.headers["location"] == f"/articles/{ID_OFFSET + 7}"
     assert client.get("/articles/new").status_code == 200
 
 

@@ -21,14 +21,19 @@ os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import psycopg  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.config import DATABASE_URL  # noqa: E402
-from app.core.db import engine  # noqa: E402
+from seed.facts import DEFTERIX_TENANT  # noqa: E402
 from seed.generate import generate  # noqa: E402
-from seed.load import load  # noqa: E402
+from seed.load import TenantSeed, load  # noqa: E402
+from seed.rezervix import REZERVIX_TENANT, generate_rezervix  # noqa: E402
 
-_DATA = generate()
+_DEFTERIX = generate()
+# İki kiracı: testler kiracı 1 (Defterix) olarak koşar; Rezervix verisi yalıtımın görünmemesi gereken tarafı.
+_DATA = [TenantSeed(DEFTERIX_TENANT, _DEFTERIX),
+         TenantSeed(REZERVIX_TENANT, generate_rezervix(42, _DEFTERIX.customers[0]["email"]))]
 
 
 @pytest.fixture(scope="session")
@@ -43,16 +48,54 @@ def postgres():
 
 
 @pytest.fixture
+def owner_conn(postgres):
+    """Tablo sahibi (ops) bağlantısı: katalog sorguları ve RLS'siz kontrol. Sonunda rollback."""
+    from app.core.db import require_owner_engine
+    conn = require_owner_engine().connect()
+    trans = conn.begin()
+    yield conn
+    trans.rollback()
+    conn.close()
+
+
+@pytest.fixture
+def owner_session(owner_conn):
+    """Sahip rolüyle ORM oturumu (RLS'siz): ORM filtresini tek başına sınamak için."""
+    session = Session(bind=owner_conn, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+
+
+@pytest.fixture
+def tenant2(postgres):
+    """İkinci örnek kiracı satırı (kalıcı; seed de aynı satırı yazar). Veri içermeyebilir."""
+    from sqlalchemy import text as _text
+
+    from app.core.db import require_owner_engine
+    with require_owner_engine().begin() as c:
+        c.execute(_text("INSERT INTO tenants (id, slug, name, description) VALUES (2, 'rezervix', "
+                        "'Rezervix', 'kuaför, klinik ve stüdyolar için online randevu yazılımı') "
+                        "ON CONFLICT (id) DO NOTHING"))
+    return 2
+
+
+@pytest.fixture
 def db(postgres):
-    conn = engine.connect()
+    from app.core.db import require_owner_engine
+    from app.core.tenancy import set_tenant
+    # Veri tablo sahibiyle yüklenir (TRUNCATE uygulama rolünde yok: RLS'i atlar), sonra aynı
+    # transaction'da uygulama rolüne geçilir: testin kendisi RLS altında, kiracı 1 olarak koşar.
+    conn = require_owner_engine().connect()
     trans = conn.begin()
     # create_savepoint: session.commit() dış transaction'ı değil, bir savepoint'i kapatır.
     # Böylece uygulamanın commit'i gerçek gibi çalışır ama testin sonunda hepsi geri alınır.
     session = Session(bind=conn, join_transaction_mode="create_savepoint")
+    set_tenant(session, 1)  # tenant_id varsayılanı bu ayardan dolar
     load(session, _DATA)
     # Yüklemeyi kalıcılaştır (dış transaction içinde). Commit etmezsek bir istek hata verip
     # rollback yaptığında seed de geri alınır ve test geliştirme DB'sindeki veriyle sürer.
     session.commit()
+    conn.execute(text("SET LOCAL ROLE opsagent_app"))  # dış transaction bitince düşer
     yield session
     session.close()
     trans.rollback()

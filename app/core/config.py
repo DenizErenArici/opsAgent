@@ -18,6 +18,15 @@ TR = timezone(timedelta(hours=3), "TRT")
 if not os.environ.get("DATABASE_URL"):
     raise RuntimeError("DATABASE_URL yok. .env.example'ı .env olarak kopyalayıp doldur.")
 DATABASE_URL = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1)
+# Kiracı yalıtımı (Aşama 1a, DECISIONS #40): DATABASE_URL uygulama rolü (opsagent_app, RLS'e takılır);
+# OWNER_DATABASE_URL tablo sahibi (ops): sadece migration, seed ve testlerin veri yüklemesi. Uygulama
+# (panel, API, worker, MCP) sahip rolünü hiç kullanmaz; o yüzden burada zorunlu değil.
+OWNER_DATABASE_URL = (os.environ.get("OWNER_DATABASE_URL", "").strip()
+                      .replace("postgresql://", "postgresql+psycopg://", 1)) or None
+TENANT_SETTING = "app.tenant_id"  # Postgres oturum ayarı: RLS politikası ve tenant_id varsayılanı okur
+# 1a'da panel/API bu kiracıyla çalışır (giriş yok). 1b'de giriş yapan kullanıcının kiracısı yerini alır.
+DEFAULT_TENANT = os.environ.get("DEFAULT_TENANT", "defterix").strip()
+MCP_TENANT = os.environ.get("MCP_TENANT", "").strip()
 
 
 # OLLAMA_NUM_GPU: GPU'ya konacak katman sayısı (boş = Ollama karar verir, hepsi GPU'da). Dizüstü

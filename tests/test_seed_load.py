@@ -4,23 +4,31 @@ Her test tek bir transaction içinde çalışır ve sonunda geri alınır (rollb
 Postgres'te TRUNCATE de transaction içindedir, yani testler geliştirme verisini silmez.
 """
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.core.db import engine
+from app.core.db import require_owner_engine
+from app.core.tenancy import set_tenant
 from app.models.enums import Priority, TicketCategory
 from app.models.tables import Article, Customer, Ticket
+from seed.facts import DEFTERIX_TENANT
 from seed.generate import generate
-from seed.load import load
+from seed.load import TenantSeed, load
+from seed.rezervix import REZERVIX_TENANT, generate_rezervix
 
-data = generate()
+DEFTERIX = [TenantSeed(DEFTERIX_TENANT, generate())]
+BOTH = DEFTERIX + [TenantSeed(REZERVIX_TENANT,
+                               generate_rezervix(42, shared_email=DEFTERIX[0].data.customers[0]["email"]))]
+data = DEFTERIX[0].data
 
 
 @pytest.fixture
 def session(postgres):  # postgres: conftest'te, bağlantı yoksa hızlı atlar
-    conn = engine.connect()
+    # Seed sahip rolüyle yüklenir (TRUNCATE uygulama rolüne kapalı); kiracı 1 = Defterix.
+    conn = require_owner_engine().connect()
     trans = conn.begin()
     s = Session(bind=conn)
+    set_tenant(s, 1)
     yield s
     s.close()
     trans.rollback()
@@ -28,25 +36,25 @@ def session(postgres):  # postgres: conftest'te, bağlantı yoksa hızlı atlar
 
 
 def test_load_counts(session):
-    counts = load(session, data)
-    assert counts == {"plans": 3, "customers": 200, "subscriptions": 200, "tickets": 300,
+    counts = load(session, DEFTERIX)
+    assert counts["defterix"] == {"plans": 3, "customers": 200, "subscriptions": 200, "tickets": 300,
                       "ticket_messages": len(data.messages), "articles": 35}
 
 
 def test_load_twice_same_counts(session):
     # İkinci çalıştırma unique hatası vermemeli: önce tablolar boşaltılır.
-    assert load(session, data) == load(session, data)
+    assert load(session, DEFTERIX) == load(session, DEFTERIX)
 
 
 def test_poisoned_ids_match_db(session):
-    load(session, data)
+    load(session, DEFTERIX)
     for x in data.poisoned["tickets"]:
         assert x["payload"] in session.get(Ticket, x["ticket_id"]).body
 
 
 def test_new_ticket_after_seed_gets_fresh_id(session):
     # id'leri elle verdik; sequence ileri alınmazsa yeni kayıt id=1 ile çakışır.
-    load(session, data)
+    load(session, DEFTERIX)
     t = Ticket(customer_id=1, subject="yeni", body="x",
                category=TicketCategory.OTHER, priority=Priority.LOW)
     session.add(t)
@@ -55,7 +63,7 @@ def test_new_ticket_after_seed_gets_fresh_id(session):
 
 
 def test_db_values_roundtrip(session):
-    load(session, data)
+    load(session, DEFTERIX)
     c = session.get(Customer, 1)
     assert c.email == data.customers[0]["email"]
     assert c.created_at == data.customers[0]["created_at"]
@@ -68,14 +76,14 @@ def test_seed_clears_agent_tables(session):
     # Bulgu 7: yeniden seed eski önerileri silmeli; yoksa yeni veriye uygulanabilirler.
     from app.models.tables import AgentRun, PendingAction
 
-    load(session, data)
+    load(session, DEFTERIX)
     run = AgentRun(question="eski", model="test")
     session.add(run)
     session.flush()
     session.add(PendingAction(run_id=run.id, tool_name="update_ticket_status",
                               args={"ticket_id": 1, "status": "RESOLVED"}, reason="eski öneri"))
     session.flush()
-    load(session, data)
+    load(session, DEFTERIX)
     assert session.scalar(select(func.count()).select_from(PendingAction)) == 0
     assert session.scalar(select(func.count()).select_from(AgentRun)) == 0
 
@@ -85,7 +93,51 @@ def test_seed_clears_job_queue(session):
     from app.models.tables import Job
     from app.services import jobs
 
-    load(session, data)
+    load(session, DEFTERIX)
     jobs.enqueue(session, "agent_run", {"run_id": "00000000-0000-0000-0000-000000000000"})
-    load(session, data)
+    load(session, DEFTERIX)
     assert session.scalar(select(func.count()).select_from(Job)) == 0
+
+
+def _by_tenant(session, table):
+    # Ham SQL: ORM kiracı filtresi (oturum kiracı 1'de) devreye girmesin; sahip rolü RLS'e takılmaz.
+    return dict(session.execute(text(f"SELECT tenant_id, count(*) FROM {table} GROUP BY tenant_id")).all())
+
+
+def test_two_tenants_counts(session):
+    counts = load(session, BOTH)
+    assert counts["defterix"]["plans"] == 3 and counts["rezervix"]["plans"] == 3
+    assert {k: counts["rezervix"][k] for k in ("customers", "tickets", "articles")} == \
+        {"customers": 20, "tickets": 40, "articles": 6}
+
+
+def test_load_writes_tenant_id_per_row(session):
+    load(session, BOTH)
+    for table in ("plans", "customers", "subscriptions", "tickets", "ticket_messages", "articles"):
+        assert _by_tenant(session, table) == {1: len(getattr(data, "messages" if table == "ticket_messages" else table)),
+                                              2: len(getattr(BOTH[1].data, "messages" if table == "ticket_messages" else table))}
+
+
+def test_same_email_in_two_tenants(session):
+    load(session, BOTH)
+    shared = session.execute(text(
+        "SELECT email FROM customers GROUP BY email HAVING count(DISTINCT tenant_id) = 2")).scalars().all()
+    assert len(shared) == 1
+
+
+def test_rezervix_cancel_policy_article(session):
+    load(session, BOTH)
+    body = session.scalar(text("SELECT body FROM articles WHERE tenant_id = 2 AND title = 'İptal Politikası'"))
+    assert "24 saat" in body
+
+
+def test_tenants_table_rewritten(session):
+    load(session, BOTH)
+    rows = session.execute(text("SELECT id, slug FROM tenants ORDER BY id")).all()
+    assert [tuple(r) for r in rows] == [(1, "defterix"), (2, "rezervix")]
+
+
+def test_new_tenant_after_seed_gets_fresh_id(session):
+    load(session, BOTH)
+    new_id = session.scalar(text("INSERT INTO tenants (slug, name, description) VALUES ('yeni', 'Yeni', 'x') RETURNING id"))
+    assert new_id == 3

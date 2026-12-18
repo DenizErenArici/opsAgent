@@ -32,7 +32,10 @@ def test_get_article_404(client):
 def test_create_article_201(client):
     r = client.post("/api/v1/articles", json=NEW)
     assert r.status_code == 201
-    assert r.json()["data"]["id"] == 36  # seed id'leri elle verdi; sayaç ileri alınmış olmalı
+    from seed.rezervix import ID_OFFSET
+    # Seed id'leri elle verdi; sayaç ileri alınmış olmalı. Sayaç kiracılar arasında ortak: en büyük
+    # seed id'si Rezervix'in 6. makalesi.
+    assert r.json()["data"]["id"] == ID_OFFSET + 7
 
 
 def test_create_duplicate_slug_409(client):
