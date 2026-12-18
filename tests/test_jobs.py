@@ -3,10 +3,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete
-from sqlalchemy.orm import Session
 
 from app import worker
-from app.core.db import engine
+from app.core.db import tenant_session
 from app.models.enums import JobStatus
 from app.models.tables import Job
 from app.services import jobs
@@ -83,18 +82,18 @@ def test_exhausted_stale_job_is_closed_and_unlocked(db):
 
 def test_two_workers_never_take_same_job(postgres):
     # Gerçek iki bağlantı: biri kilitliyken diğeri aynı işi değil, sıradakini almalı.
-    with Session(engine) as setup:
+    with tenant_session(1) as setup:
         ids = [jobs.enqueue(setup, TEST_KIND, {"n": i}).id for i in range(2)]
         setup.commit()
     try:
-        with Session(engine) as w1, Session(engine) as w2:
+        with tenant_session(1) as w1, tenant_session(1) as w2:
             a = jobs.claim(w1, [TEST_KIND])  # w1 commit etmedi: satır kilitli
             b = jobs.claim(w2, [TEST_KIND])
             assert a and b and a.id != b.id
             w1.rollback()
             w2.rollback()
     finally:
-        with Session(engine) as cleanup:
+        with tenant_session(1) as cleanup:
             cleanup.execute(delete(Job).where(Job.id.in_(ids)))
             cleanup.commit()
 
@@ -277,3 +276,49 @@ def test_serve_runs_parallel_loops_and_stops(monkeypatch):
     for th in threads:
         th.join(timeout=2)
     assert peak == 3 and not any(th.is_alive() for th in threads)
+
+
+def test_worker_switches_tenant_per_job(db, scope, monkeypatch):
+    # Review Focus 4: worker kiracısız uyanır, her işi o işin kiracısıyla çalıştırır.
+    from sqlalchemy import text
+
+    from app.core.tenancy import set_tenant
+
+    seen = []
+    monkeypatch.setattr(worker, "HANDLERS", {TEST_KIND: lambda s, p: seen.append(
+        s.scalar(text("SELECT current_setting('app.tenant_id', true)")))})
+    for tenant in (1, 2):
+        set_tenant(db, tenant)  # iş, enqueue anındaki kiracıyı tenant_id olarak alır
+        jobs.enqueue(db, TEST_KIND, {})
+    db.commit()
+    set_tenant(db, 1)  # worker'ın oturumu başka kiracıda olsa bile işin kiracısına geçmeli
+    worker.run_once(scope)
+    worker.run_once(scope)
+    assert seen == ["1", "2"]
+
+
+def test_failed_job_marks_run_of_its_own_tenant(db, scope, monkeypatch):
+    # Denemesi biten ajan işi, run'ı kendi kiracısında FAILED yapmalı (oturum başka kiracıdayken de).
+    import uuid as _uuid
+
+    from app.core.tenancy import set_tenant
+    from app.models.enums import RunStatus
+    from app.models.tables import AgentRun
+
+    def boom(s, p):
+        raise RuntimeError("hep hata")
+
+    monkeypatch.setattr(worker, "HANDLERS", {"agent_run": boom})
+    monkeypatch.setattr(jobs, "MAX_ATTEMPTS", 1)
+    set_tenant(db, 2)
+    run = AgentRun(question="rezervix sorusu", model="test")
+    db.add(run)
+    db.flush()
+    jobs.enqueue(db, "agent_run", {"run_id": str(run.id)})
+    db.commit()
+    run_id = run.id
+    set_tenant(db, 1)
+    worker.run_once(scope)
+    set_tenant(db, 2)
+    db.expire_all()
+    assert db.get(AgentRun, _uuid.UUID(str(run_id))).status == RunStatus.FAILED

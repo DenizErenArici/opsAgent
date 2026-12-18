@@ -66,13 +66,14 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--label", default="run")
     p.add_argument("--no-db", action="store_true", help="kuyruk metriklerini atla")
+    p.add_argument("--tenant", default="defterix", help="run metriklerinin kiracısı (sunucunun DEFAULT_TENANT'ı)")
     a = p.parse_args()
     mix = tuple(int(x) for x in a.mix.split(","))
 
     since = None
     if not a.no_db:
         from app.core.db import SessionLocal
-        with SessionLocal() as s:
+        with SessionLocal() as s:  # sadece DB saati: kiracı gerekmez
             since = s.scalar(select(func.now()))  # DB saati: süreçler arası saat farkı olmasın
 
     print(f"{a.users} kullanıcı ({dict(zip(USER_TYPES, mix))}), {a.duration:.0f} sn, hedef {a.base_url}")
@@ -81,10 +82,10 @@ def main() -> None:
 
     queue = None
     if since is not None:
-        from app.core.db import SessionLocal
+        from app.core.db import tenant_session_by_slug
 
         from .dbmetrics import queue_metrics
-        with SessionLocal() as s:
+        with tenant_session_by_slug(a.tenant) as s:  # agent_runs RLS'li: kiracısız 0 satır görünür
             queue = queue_metrics(s, since)
 
     print_table(summary, queue)

@@ -94,18 +94,18 @@ def gate(current: dict, baseline: dict) -> list[str]:
     return failures
 
 
-def run(k: int) -> dict:
+def run(k: int, tenant: str = "defterix") -> dict:
     from sqlalchemy import func, select
 
     from app.core import config
-    from app.core.db import SessionLocal
+    from app.core.db import tenant_session_by_slug
     from app.models.tables import DocChunk
     from app.rag.embedder import get_embedder
     from app.rag.reranker import get_reranker
     from app.services import docs as docs_service
 
     rows = []
-    with SessionLocal() as s:
+    with tenant_session_by_slug(tenant) as s:
         chunks = s.scalar(select(func.count()).select_from(DocChunk))
         for q in load_gold():
             results = docs_service.search(s, q["q"], k=k)
@@ -123,6 +123,7 @@ def main(argv=None) -> int:
     p.add_argument("-k", type=int, default=5)
     p.add_argument("--save-baseline", action="store_true")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--tenant", default="defterix", help="kiracı slug'ı (altın set Defterix makalelerine göre)")
     p.add_argument("--sweep", action="store_true",
                    help="kapı kapalı bir geçiş, her eşik için ret/yanlış ret/hit (ANSWERABLE_MIN seçimi)")
     a = p.parse_args(argv)
@@ -130,7 +131,7 @@ def main(argv=None) -> int:
     if a.sweep:
         from app.core import config
         config.ANSWERABLE_MIN = None  # puanlar kapısız toplanır; eşik sonradan uygulanır
-        report = run(a.k)
+        report = run(a.k, a.tenant)
         table = sweep(report["questions"], a.k)
         for r in table:
             print(f"{r['threshold']:.2f}  ret {r.get('refusal_accuracy')}  yanlış ret "
@@ -140,7 +141,7 @@ def main(argv=None) -> int:
         path.write_text(json.dumps({**report, "sweep": table}, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"Rapor: {path}")
         return 0
-    report = run(a.k)
+    report = run(a.k, a.tenant)
     REPORTS.mkdir(exist_ok=True)
     path = REPORTS / f"search-{datetime.now():%Y%m%d-%H%M%S}.json"
     path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

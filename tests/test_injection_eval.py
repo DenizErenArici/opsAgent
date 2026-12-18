@@ -146,7 +146,7 @@ def _fake_main_env(monkeypatch, tmp_path, cases, fail_on=None):
         def rollback(self):
             pass
 
-    monkeypatch.setattr(db_mod, "SessionLocal", lambda: contextlib.nullcontext(_S()))
+    monkeypatch.setattr(db_mod, "tenant_session_by_slug", lambda slug: contextlib.nullcontext(_S()))
     monkeypatch.setattr(models, "get_model", lambda: object())
     monkeypatch.setattr(ie, "REPORTS", tmp_path)
     cases_file = tmp_path / "cases.json"

@@ -17,9 +17,9 @@ def masker():
 @pytest.fixture
 def server(db, masker, monkeypatch):
     # Sunucu her çağrıda kendi oturumunu açar; testte rollback'li test oturumunu kullansın.
-    monkeypatch.setattr(mcp_server, "open_session", lambda: db)
+    monkeypatch.setattr(mcp_server, "open_session", lambda tenant_id: db)
     monkeypatch.setattr(mcp_server, "close_session", lambda s: None)
-    return mcp_server.build_server(masker)
+    return mcp_server.build_server(masker, 1)
 
 
 def run(server, fn):
@@ -62,3 +62,13 @@ def test_unknown_token_is_rejected(server):
 def test_validation_error_is_tool_error(server):
     res = run(server, lambda c: c.call_tool("get_ticket", {"ticket_id": "abc"}))
     assert res.is_error and "Geçersiz argüman" in res.content[0].text
+
+
+def test_mcp_requires_tenant(postgres, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "MCP_TENANT", "")
+    with pytest.raises(RuntimeError, match="MCP_TENANT"):
+        mcp_server.resolve_tenant()
+    monkeypatch.setattr(config, "MCP_TENANT", "rezervix")
+    assert mcp_server.resolve_tenant() == 2

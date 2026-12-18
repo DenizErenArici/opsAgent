@@ -13,7 +13,7 @@ from app.web.routes import router as web_router
 
 app = FastAPI(
     title="OpsAgent",
-    description="Defterix operasyon paneli ve onay kapılı AI ajanı",
+    description="Çok kiracılı destek operasyon paneli ve onay kapılı AI ajanı",
     version="0.1.0",
 )
 register_error_handlers(app)

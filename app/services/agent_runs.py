@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 from app.agent.adapters.base import model_name as _model_name
 from app.agent.adapters.scenario import RESUME_MARK
 from app.agent.masking import MaskedModel, Masker
+from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
 from app.agent.tools import build_tools
+from app.core.tenancy import current_tenant
 from app.models.enums import ActionStatus, RunStatus, StepType
-from app.models.tables import AgentRun, AgentStep, PendingAction
+from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant
 from app.services import jobs
 
 log = logging.getLogger("opsagent.agent")
@@ -60,7 +62,18 @@ def _pending_count(s: Session, run_id: uuid.UUID) -> int:
         PendingAction.run_id == run_id, PendingAction.status == ActionStatus.PENDING))
 
 
+def company_line(s: Session) -> str:
+    """Görevin ilk satırı: oturumun kiracısı (şirket adı + ne iş yaptığı). Model hangi şirket
+    adına konuştuğunu buradan öğrenir; sistem talimatı bütün kiracılarda aynıdır."""
+    tenant_id = current_tenant(s)
+    if tenant_id is None:  # kiracısız oturumda ajan zaten hiçbir veri göremez: açık hata
+        raise RuntimeError("ajan kiracısız oturumda çalıştırıldı (set_tenant çağrılmadı)")
+    tenant = s.get(Tenant, tenant_id)
+    return f"{COMPANY_PREFIX}{tenant.name} ({tenant.description})."
+
+
 def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> AgentRun:
+    prompt = f"{company_line(s)}\n{prompt}"  # ilk tur ve onay sonrası tur aynı yoldan geçer
     first_no = s.scalar(select(func.count()).select_from(AgentStep)
                         .where(AgentStep.run_id == run.id))
     # Modele ve kayda giden her metin bundan geçer. Run'ın önceki etiketleri geri yüklenir:

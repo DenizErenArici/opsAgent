@@ -7,6 +7,8 @@ import os
 import re
 import time
 
+from app.agent.prompts import COMPANY_PREFIX
+
 from .base import ModelReply, ToolCall
 
 RESUME_MARK = "[ONAY SONUCU]"  # app/services/agent_runs.py devam mesajına koyar
@@ -28,6 +30,9 @@ class ScenarioModel:
         if self.latency_ms:
             time.sleep(self.latency_ms / 1000)
         task = messages[0]["content"]
+        # İlk satır kiracının şirket bilgisi (agent_runs.company_line): görev değil, sorguya karışmasın.
+        if task.startswith(COMPANY_PREFIX):
+            task = task.split("\n", 1)[1] if "\n" in task else ""
         low = task.lower()
         turn = sum(1 for m in messages if m["role"] == "assistant")
         results = [m["content"] for m in messages if m["role"] == "tool"]

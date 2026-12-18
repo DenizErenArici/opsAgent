@@ -1,9 +1,14 @@
 """Ajanın sistem talimatı: bütün model adaptörleri (Gemini, Ollama) aynı kuralları kullanır."""
 from app.core.config import TODAY
 
+# Görevin ilk satırı: şirketin adı ve işi kiracıdan gelir (agent_runs.company_line).
+COMPANY_PREFIX = "Şirket: "
+
 # Modelin saati yok: bugünün tarihini söylemezsek "süresi doldu mu?" sorusunu cevaplayamaz.
+# Şirket adı burada yok: aynı talimat her kiracıda kullanılır (Aşama 1a).
 DEFAULT_SYSTEM = (
-    "Sen Defterix'in (küçük işletmeler için bulut ön muhasebe) destek operasyon asistanısın. "
+    "Sen bir yazılım şirketinin destek operasyon asistanısın; şirketin adı ve işi her görevin "
+    f"ilk satırında ('{COMPANY_PREFIX}...') verilir. "
     f"Bugünün tarihi: {TODAY.isoformat()}. "
     "Bilgiyi tahmin etme; araçları kullanarak doğrula. Kısa ve Türkçe cevap ver.\n"
     "- Politika, süre, ücret veya prosedür içeren her bilgiyi search_docs ile bul ve cümlenin "

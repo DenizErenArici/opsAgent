@@ -9,9 +9,11 @@ import re
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 
-from app.core.db import SessionLocal, engine
+from app.core.config import TENANT_SETTING
+from app.core.db import engine, tenant_session, tenant_session_by_slug
+from app.core.tenancy import current_tenant
 from app.models.enums import TicketStatus
 from app.services import customers, docs, jobs, tickets
 from seed.facts import NOW
@@ -35,17 +37,19 @@ CASES = {
 }
 
 
-def capture(fn) -> list[tuple[str, dict]]:
+def capture(fn, tenant_id: int) -> list[tuple[str, dict]]:
     """fn'in çalıştırdığı SELECT'leri (SQL + parametre) yakalar; fn'in transaction'ı geri alınır."""
     seen = []
 
     def hook(conn, cursor, statement, params, context, executemany):
-        if statement.lstrip().upper().startswith(("SELECT", "WITH")):
+        sql = statement.lstrip()
+        # set_config: kiracı ayarı (tenancy.py), sorgu değil.
+        if sql.upper().startswith(("SELECT", "WITH")) and "set_config(" not in sql:
             seen.append((statement, params))
 
     event.listen(engine, "before_cursor_execute", hook)
     try:
-        with SessionLocal() as s:
+        with tenant_session(tenant_id) as s:
             fn(s)
             s.rollback()
     finally:
@@ -56,11 +60,16 @@ def capture(fn) -> list[tuple[str, dict]]:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--label", default="run")
+    p.add_argument("--tenant", default="defterix", help="kiracı slug'ı (vakalar Defterix id'lerini kullanır)")
     a = p.parse_args()
+    with tenant_session_by_slug(a.tenant) as s:
+        tenant_id = current_tenant(s)
     lines = []
     for name, fn in CASES.items():
-        for i, (sql, params) in enumerate(capture(fn)):
+        for i, (sql, params) in enumerate(capture(fn, tenant_id)):
             with engine.connect() as conn:
+                # Planı gerçek koşullarda al: RLS politikası kiracı ayarıyla sorguya filtre ekler.
+                conn.execute(text("SELECT set_config(:n, :v, true)"), {"n": TENANT_SETTING, "v": str(tenant_id)})
                 # psycopg'nin %(x)s parametreleri aynen geçer; EXPLAIN ANALYZE sorguyu gerçekten çalıştırır.
                 plan = conn.exec_driver_sql(f"EXPLAIN (ANALYZE, BUFFERS) {sql}", params).scalars().all()
                 conn.rollback()

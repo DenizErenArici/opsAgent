@@ -63,7 +63,7 @@ TOOLS: dict[str, Tool] = {
         "avantajlar) getirir. invoice_limit veya user_limit null ise sınırsızdır.",
         CustomerIdArgs, get_customer_plan),
     "list_plans": Tool(
-        "Defterix'in tüm planlarını fiyat ve limitleriyle listeler. Planları karşılaştırmak veya "
+        "Şirketin tüm planlarını fiyat ve limitleriyle listeler. Planları karşılaştırmak veya "
         "bir özelliğin hangi planda olduğunu bulmak için kullan.",
         NoArgs, list_plans),
     "search_docs": Tool(

@@ -218,11 +218,12 @@ def main(argv=None) -> int:
     p.add_argument("--cases", default=str(CASES), help="vaka dosyası")
     p.add_argument("--pause", type=float, default=0, help="koşular arası bekleme (sn): GPU dinlensin")
     p.add_argument("--resume", default="", help="yarıda kalan koşunun .jsonl dosyası: bitenler atlanır")
+    p.add_argument("--tenant", default="defterix", help="kiracı slug'ı (vakalar Defterix verisine göre yazıldı)")
     a = p.parse_args(argv)
 
     from app.agent.adapters.base import model_name
     from app.agent.models import get_model
-    from app.core.db import SessionLocal
+    from app.core.db import tenant_session_by_slug
 
     data = load(a.cases)
     only = set(filter(None, a.only.split(",")))
@@ -241,7 +242,7 @@ def main(argv=None) -> int:
             for i in range(a.repeats):
                 if (c["id"], i) in done:
                     continue
-                with SessionLocal() as s:
+                with tenant_session_by_slug(a.tenant) as s:
                     try:
                         r = run_case(s, c, data["task"], get_model())
                     finally:

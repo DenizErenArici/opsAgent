@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.agent.adapters.base import model_name
 from app.agent.models import get_model
 from app.core.db import SessionLocal
+from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import AgentRun, Article, Job
 from app.services import agent_runs, docs, jobs
@@ -68,15 +69,20 @@ def _heartbeat(job_id: int, stop: threading.Event) -> None:
 
 
 def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal.begin) -> bool:
-    """Bir iş işler. İş yoksa False. scope: transaction açan context manager (testte değişir)."""
+    """Bir iş işler. İş yoksa False. scope: transaction açan context manager (testte değişir).
+
+    Kiracı: kuyruk platform tablosu (RLS yok), iş kiracısız alınır. Sonra her transaction işin
+    kendi kiracısına geçer; bir önceki işin kiracısı asla taşınmaz."""
     with scope() as s:
         job = jobs.claim(s, list(HANDLERS))
         if job is None:
             return False
+        job_id, kind, payload, attempt, tenant_id = (job.id, job.kind, dict(job.payload),
+                                                     job.attempts, job.tenant_id)
         if job.status == JobStatus.FAILED:  # denemesi bitmiş bayat iş (worker defalarca öldü)
-            _fail_run(s, dict(job.payload), job.error)
+            set_tenant(s, tenant_id)
+            _fail_run(s, payload, job.error)
             return True
-        job_id, kind, payload, attempt = job.id, job.kind, dict(job.payload), job.attempts
 
     error = None
     stop = threading.Event()
@@ -85,6 +91,7 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
     beater.start()
     try:
         with scope() as s:
+            set_tenant(s, tenant_id)
             HANDLERS[kind](s, payload)
     except Exception as e:  # noqa: BLE001 — iş hatası worker'ı düşürmez; kayda geçer, yeniden denenir
         logger.exception("iş %s (%s) hata verdi", job_id, kind)
@@ -102,6 +109,7 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
             return True
         jobs.finish(s, job, error)
         if job.status == JobStatus.FAILED:
+            set_tenant(s, tenant_id)
             _fail_run(s, payload, error)
     return True
 
