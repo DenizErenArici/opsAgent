@@ -3,13 +3,29 @@
 İki rol (Aşama 1a): `engine` uygulama rolü (RLS'e takılır), `owner_engine` tablo sahibi (migration,
 seed, test verisi yükleme). Uygulama kodu sahip motorunu kullanmaz.
 """
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from .config import DATABASE_URL, OWNER_DATABASE_URL
 from .tenancy import set_tenant, tenant_id_by_slug  # olay dinleyicileri (kiracı bağlamı) burada kaydolur
 
+
+
+def _reset_tenant(dbapi_connection, connection_record, reset_state) -> None:
+    """Havuza dönen bağlantıda kiracı ayarını sıfırla (1a inceleme #4). set_tenant transaction'a
+    özel yazar (SET LOCAL); biri oturum düzeyinde yazarsa ayar bağlantıda kalır ve sonraki kiracısız
+    oturum 0 satır yerine o kiracıyı görürdü. RESET'ten sonra commit: rollback onu geri alırdı."""
+    dbapi_connection.rollback()  # varsayılan sıfırlamanın yaptığı (açık transaction kapanır)
+    dbapi_connection.execute("RESET app.tenant_id")
+    dbapi_connection.commit()
+
+
+def install_pool_reset(e) -> None:
+    event.listen(e, "reset", _reset_tenant)
+
+
 engine = create_engine(DATABASE_URL)
+install_pool_reset(engine)
 # Session = bir iş birimi: içindeki değişiklikler commit'te birlikte yazılır ya da hiç yazılmaz.
 SessionLocal = sessionmaker(engine)
 owner_engine = create_engine(OWNER_DATABASE_URL) if OWNER_DATABASE_URL else None

@@ -22,6 +22,10 @@ from .pii import fake_phone
 ID_OFFSET = 1_000_000
 REZERVIX_TENANT = {"id": 2, "slug": "rezervix", "name": "Rezervix",
                    "description": "kuaför, klinik ve stüdyolar için online randevu yazılımı"}
+REZERVIX_MEMBERS = [
+    ("sahip.rezervix@example.com", "Rana Rezervix", "OWNER"),
+    ("danisman@example.com", "Deniz Danışman", "VIEWER"),  # Defterix'te AGENT: tek hesap, iki şirket
+]
 N_CUSTOMERS = 20
 N_TICKETS = 40
 CANCEL_HOURS = 24  # İptal Politikası makalesindeki tek doğruluk kaynağı

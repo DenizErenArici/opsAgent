@@ -94,3 +94,14 @@ ACTION_TRANSITIONS: dict[ActionStatus, set[ActionStatus]] = {
 
 def can_transition(transitions: dict, current, target) -> bool:
     return target in transitions[current]
+
+
+class Role(StrEnum):
+    """Şirket içi rol (Aşama 1b). Hiyerarşik: üst rol alttakinin her yetkisine sahip (ROLE_RANK)."""
+    VIEWER = "VIEWER"  # izleyici: sadece okur
+    AGENT = "AGENT"  # temsilci: talep günceller, not yazar, makale düzenler, ajan görevi başlatır
+    APPROVER = "APPROVER"  # onaylayan: ajanın önerilerini onaylar/reddeder
+    OWNER = "OWNER"  # sahip: şirketin her şeyi (üye ve anahtar yönetimi sonraki aşamada panelde)
+
+
+ROLE_RANK = {Role.VIEWER: 0, Role.AGENT: 1, Role.APPROVER: 2, Role.OWNER: 3}

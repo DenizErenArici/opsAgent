@@ -27,6 +27,7 @@ from .enums import (
     JobStatus,
     MessageKind,
     Priority,
+    Role,
     RunStatus,
     StepType,
     TicketCategory,
@@ -333,6 +334,94 @@ class Job(Base):
         # Worker'ın sorgusu: "şu türlerde, vakti gelmiş, sıradaki iş".
         Index("ix_jobs_status_run_after", "status", "run_after"),
     )
+
+
+# ---------- Kimlik (Aşama 1b, DECISIONS #41) ----------
+# Hepsi platform tablosu: kiracı bilinmeden okunur (girişte kullanıcının şirketleri, API anahtarının
+# şirketi), bu yüzden RLS yok. Uygulama rolü en az yetkiyle erişir (migration b2c3d4e5f6a7);
+# kullanıcı, üyelik ve anahtar sadece sahip rolüyle (seed, python -m app.admin) oluşur.
+
+
+class User(Base):
+    """Bir kişi. Tek hesap, çok şirket: şirket ve rol Membership'te."""
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))  # küçük harfe çevrilmiş (services/auth.normalize_email)
+    name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = created_at_col()
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Büyük/küçük harf farkı ayrı hesap açtırmasın: unique lower(email) üzerinde.
+    __table_args__ = (Index("uq_users_email_lower", func.lower(email), unique=True),)
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    role: Mapped[Role] = mapped_column(enum_col(Role))
+    created_at: Mapped[datetime] = created_at_col()
+
+    __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_memberships_user_tenant"),)
+
+
+class LoginCode(Base):
+    """E-posta giriş kodu. Kodun kendisi değil, SECRET_KEY ile HMAC özeti saklanır."""
+    __tablename__ = "login_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+    __table_args__ = (Index("ix_login_codes_email_created", "email", "created_at"),)
+
+
+class AuthSession(Base):
+    """Panel oturumu. Çerezde rastgele token, burada sadece sha256 özeti (DB sızsa da çerez üretilemez)."""
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))  # seçilen şirket
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = created_at_col()
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # mutlak süre sınırı
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(200))
+
+
+class ApiKey(Base):
+    """Kiracı başına API anahtarı: oa_<prefix>_<secret>. Önek görünür (hangi anahtar), secret'ın özeti saklanır."""
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    prefix: Mapped[str] = mapped_column(String(16), unique=True)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    role: Mapped[Role] = mapped_column(enum_col(Role))
+    created_at: Mapped[datetime] = created_at_col()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RateLimit(Base):
+    """Sabit pencereli sayaç (app/core/ratelimit.py::PostgresRateLimiter)."""
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    count: Mapped[int]
 
 
 # Kiracıya ait tablolar: RLS politikası (migration a1b2c3d4e5f6) ve sızıntı testleri bu listeyi kullanır.

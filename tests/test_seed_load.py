@@ -11,14 +11,14 @@ from app.core.db import require_owner_engine
 from app.core.tenancy import set_tenant
 from app.models.enums import Priority, TicketCategory
 from app.models.tables import Article, Customer, Ticket
-from seed.facts import DEFTERIX_TENANT
+from seed.facts import DEFTERIX_MEMBERS, DEFTERIX_TENANT
 from seed.generate import generate
 from seed.load import TenantSeed, load
-from seed.rezervix import REZERVIX_TENANT, generate_rezervix
+from seed.rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix
 
-DEFTERIX = [TenantSeed(DEFTERIX_TENANT, generate())]
+DEFTERIX = [TenantSeed(DEFTERIX_TENANT, generate(), DEFTERIX_MEMBERS)]
 BOTH = DEFTERIX + [TenantSeed(REZERVIX_TENANT,
-                               generate_rezervix(42, shared_email=DEFTERIX[0].data.customers[0]["email"]))]
+                               generate_rezervix(42, shared_email=DEFTERIX[0].data.customers[0]["email"]), REZERVIX_MEMBERS)]
 data = DEFTERIX[0].data
 
 
@@ -38,7 +38,8 @@ def session(postgres):  # postgres: conftest'te, bağlantı yoksa hızlı atlar
 def test_load_counts(session):
     counts = load(session, DEFTERIX)
     assert counts["defterix"] == {"plans": 3, "customers": 200, "subscriptions": 200, "tickets": 300,
-                      "ticket_messages": len(data.messages), "articles": 35}
+                      "ticket_messages": len(data.messages), "articles": 35,
+                                  "memberships": 5}
 
 
 def test_load_twice_same_counts(session):
@@ -141,3 +142,15 @@ def test_new_tenant_after_seed_gets_fresh_id(session):
     load(session, BOTH)
     new_id = session.scalar(text("INSERT INTO tenants (slug, name, description) VALUES ('yeni', 'Yeni', 'x') RETURNING id"))
     assert new_id == 3
+
+
+def test_seed_users_and_memberships(session):
+    load(session, BOTH)
+    rows = session.execute(text(
+        "SELECT u.email, m.tenant_id, m.role FROM memberships m JOIN users u ON u.id = m.user_id")).all()
+    by_email = {}
+    for email, tenant, role in rows:
+        by_email.setdefault(email, set()).add((tenant, role))
+    assert by_email["danisman@example.com"] == {(1, "AGENT"), (2, "VIEWER")}
+    assert {role for t, role in sum(map(list, by_email.values()), []) if t == 1} >= {"OWNER", "APPROVER", "AGENT", "VIEWER"}
+    assert session.scalar(text("SELECT count(*) FROM users WHERE email = 'danisman@example.com'")) == 1

@@ -16,6 +16,8 @@ os.environ["RERANK_MODEL"] = ""  # .env'de açık olsa da testler Ollama'ya gitm
 os.environ["INJECTION_MODEL"] = ""  # injection sınıflandırıcı da aynı sebeple kapalı
 os.environ["NAME_NER_MODEL"] = ""  # ad bulucu model katmanı kapalı (kural katmanı açık)
 os.environ["ANSWERABLE_MIN"] = ""  # kapı testlerde açıkça monkeypatch ile açılır
+os.environ.setdefault("SECRET_KEY", "test-secret-key")  # giriş kodu HMAC anahtarı (CI'da .env yok)
+os.environ["MAILER"] = "fake"  # giriş kodu testlerde app.core.mailer._fake listesine düşer
 os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde yüklenmez
 
 import pytest  # noqa: E402
@@ -25,15 +27,15 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.config import DATABASE_URL  # noqa: E402
-from seed.facts import DEFTERIX_TENANT  # noqa: E402
+from seed.facts import DEFTERIX_MEMBERS, DEFTERIX_TENANT  # noqa: E402
 from seed.generate import generate  # noqa: E402
 from seed.load import TenantSeed, load  # noqa: E402
-from seed.rezervix import REZERVIX_TENANT, generate_rezervix  # noqa: E402
+from seed.rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix  # noqa: E402
 
 _DEFTERIX = generate()
 # İki kiracı: testler kiracı 1 (Defterix) olarak koşar; Rezervix verisi yalıtımın görünmemesi gereken tarafı.
-_DATA = [TenantSeed(DEFTERIX_TENANT, _DEFTERIX),
-         TenantSeed(REZERVIX_TENANT, generate_rezervix(42, _DEFTERIX.customers[0]["email"]))]
+_DATA = [TenantSeed(DEFTERIX_TENANT, _DEFTERIX, DEFTERIX_MEMBERS),
+         TenantSeed(REZERVIX_TENANT, generate_rezervix(42, _DEFTERIX.customers[0]["email"]), REZERVIX_MEMBERS)]
 
 
 @pytest.fixture(scope="session")
@@ -102,24 +104,54 @@ def db(postgres):
     conn.close()
 
 
+_ROLE_EMAIL = {"OWNER": "sahip@example.com", "APPROVER": "onay@example.com",
+               "AGENT": "temsilci@example.com", "VIEWER": "izleyici@example.com"}
+
+
+def _principal_override(db):
+    """Girişi atlar: seed kullanıcısı, kiracı 1. Rol test istemcisinin X-Test-Role başlığından
+    (as_role); yoksa OWNER. Kiracı burada kurulmaz: db zaten kiracı 1, bazı testler bilerek değiştirir."""
+    from fastapi import Request
+
+    from app.core.auth import Principal
+    from app.models.enums import Role
+
+    def test_session(request: Request):
+        role = Role(request.headers.get("x-test-role", "OWNER"))
+        email = _ROLE_EMAIL[role]
+        user_id = db.scalar(text("SELECT id FROM users WHERE email = :e"), {"e": email})
+        request.state.principal = Principal(1, role, user_id, None, email, None, "Defterix")
+        yield from _db_session_override(db)()
+    return test_session
+
+
 @pytest.fixture
 def client(db):
-    from app.api.deps import get_session
+    from app.api.deps import check_csrf, get_session
     from app.main import app
 
-    def test_session():
-        # Gerçek get_session ile aynı davranış: başarıda commit, hatada rollback.
-        try:
-            yield db
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-
-    app.dependency_overrides[get_session] = test_session
+    app.dependency_overrides[get_session] = _principal_override(db)
+    # CSRF ayrı test edilir (test_web_security, gerçek oturumla); buradaki testler panel davranışına bakar.
+    app.dependency_overrides[check_csrf] = lambda: None
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def as_role(client):
+    """as_role(Role.VIEWER) -> o rolle istek atan istemci (kiracı 1, seed kullanıcısı)."""
+    from app.main import app
+
+    clients = []
+
+    def make(role):
+        c = TestClient(app, headers={"x-test-role": str(role)})
+        clients.append(c)
+        return c
+    yield make
+    for c in clients:
+        c.close()
 
 
 @pytest.fixture
@@ -147,3 +179,57 @@ def drain(scope):
             n += 1
         return n
     return _drain
+
+
+def _db_session_override(db):
+    def test_session():
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    return test_session
+
+
+@pytest.fixture
+def anon_client(db):
+    """Giriş yapmamış tarayıcı. https: oturum çerezi Secure (httpx onu http'de göndermez)."""
+    from fastapi import Request
+
+    from app.api.deps import get_public_session, get_session
+    from app.core.auth import bind_principal
+    from app.main import app
+
+    app.dependency_overrides[get_public_session] = _db_session_override(db)
+
+    def real_auth(request: Request):  # gerçek kimlik çözümü, test transaction'ında
+        bind_principal(db, request)
+        yield from _db_session_override(db)()
+    app.dependency_overrides[get_session] = real_auth
+    with TestClient(app, base_url="https://testserver") as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def mailer():
+    """Sahte göndericinin kutusu (MAILER=fake); her test boş başlar."""
+    from app.core import mailer as mailer_mod
+
+    mailer_mod._fake.sent.clear()
+    return mailer_mod._fake
+
+
+@pytest.fixture
+def as_owner(db):
+    """Test içinde kısa süre tablo sahibi olarak yazmak için (uygulama rolünün yetkisi olmayan
+    users/memberships). Aynı transaction: test sonunda yine geri alınır."""
+    @contextmanager
+    def _owner():
+        db.execute(text("RESET ROLE"))
+        try:
+            yield db
+        finally:
+            db.execute(text("SET LOCAL ROLE opsagent_app"))
+    return _owner

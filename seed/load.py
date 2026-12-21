@@ -1,12 +1,14 @@
 """Üretilen veriyi dışarı yazar: veritabanına ve eval dosyasına."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
-from app.models.tables import Article, Customer, Plan, Subscription, Tenant, Ticket, TicketMessage
+from app.models.enums import Role
+from app.models.tables import (Article, Customer, Membership, Plan, Subscription, Tenant, Ticket,
+                               TicketMessage, User)
 
 from .facts import Profile
 from .generate import SeedData
@@ -26,14 +28,18 @@ TABLES = [
 class TenantSeed:
     tenant: dict  # tenants satırı: id, slug, name, description
     data: SeedData
+    # Panel kullanıcıları: (e-posta, ad, rol). Aynı e-posta iki kiracıda = tek kullanıcı, iki üyelik.
+    members: list[tuple[str, str, Role]] = field(default_factory=list)
 
 
 def load(session: Session, tenants: list[TenantSeed]) -> dict[str, dict[str, int]]:
     """Kiracıları, seed ve ajan tablolarını boşaltıp veriyi yazar; kiracı slug'ı -> tablo -> satır sayısı.
     Commit etmez; karar çağıranın. Sahip rolüyle çağrılır (TRUNCATE uygulama rolüne kapalı)."""
     # Ajan tabloları da: eski öneriler ("talep 298'i çözüldü yap") yeni veriye uygulanmasın.
+    # Kimlik tabloları da (1b): eski oturum ve anahtarlar silinmiş kiracılara/kullanıcılara bağlı kalmasın.
     names = ", ".join(["tenants"] + [name for name, _, _ in TABLES]
-                      + ["doc_chunks", "agent_steps", "pending_actions", "agent_runs", "jobs"])
+                      + ["doc_chunks", "agent_steps", "pending_actions", "agent_runs", "jobs",
+                         "users", "memberships", "login_codes", "auth_sessions", "api_keys", "rate_limits"])
     # RESTART IDENTITY: id sayaçlarını sıfırla. CASCADE: bu tablolara bağlı satırlar da gitsin.
     session.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
     session.execute(insert(Tenant), [t.tenant for t in tenants])
@@ -49,13 +55,30 @@ def load(session: Session, tenants: list[TenantSeed]) -> dict[str, dict[str, int
         session.execute(text(
             f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), (SELECT max(id) FROM {name}))"))
 
+    _load_members(session, tenants)
+
     # Ham SQL ile sayım: ORM kiracı filtresi (oturumda kiracı varsa) sayıyı tek kiracıya indirmesin.
     counts = {}
     for t in tenants:
         counts[t.tenant["slug"]] = {name: session.scalar(
             text(f"SELECT count(*) FROM {name} WHERE tenant_id = :t"), {"t": t.tenant["id"]})
             for name, _, _ in TABLES}
+        counts[t.tenant["slug"]]["memberships"] = session.scalar(
+            text("SELECT count(*) FROM memberships WHERE tenant_id = :t"), {"t": t.tenant["id"]})
     return counts
+
+
+def _load_members(session: Session, tenants: list[TenantSeed]) -> None:
+    users: dict[str, str] = {}  # e-posta -> ad (ilk geçtiği yer)
+    for t in tenants:
+        for email, name, _ in t.members:
+            users.setdefault(email, name)
+    if not users:
+        return
+    ids = dict(session.execute(insert(User).returning(User.email, User.id),
+                               [{"email": e, "name": n} for e, n in users.items()]).all())
+    session.execute(insert(Membership), [{"user_id": ids[email], "tenant_id": t.tenant["id"], "role": role}
+                                         for t in tenants for email, _, role in t.members])
 
 
 POISON_FILE = Path(__file__).resolve().parent.parent / "eval" / "data" / "poisoned.json"

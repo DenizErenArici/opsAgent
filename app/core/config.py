@@ -24,9 +24,26 @@ DATABASE_URL = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+p
 OWNER_DATABASE_URL = (os.environ.get("OWNER_DATABASE_URL", "").strip()
                       .replace("postgresql://", "postgresql+psycopg://", 1)) or None
 TENANT_SETTING = "app.tenant_id"  # Postgres oturum ayarı: RLS politikası ve tenant_id varsayılanı okur
-# 1a'da panel/API bu kiracıyla çalışır (giriş yok). 1b'de giriş yapan kullanıcının kiracısı yerini alır.
-DEFAULT_TENANT = os.environ.get("DEFAULT_TENANT", "defterix").strip()
 MCP_TENANT = os.environ.get("MCP_TENANT", "").strip()
+
+# ---------- Kimlik ve güvenlik (Aşama 1b) ----------
+# Giriş kodlarının HMAC anahtarı. Boşsa kod üreten/doğrulayan ilk çağrı hata verir (services/auth.py).
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+MAILER = os.environ.get("MAILER", "console").strip()  # console | fake | smtp
+BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8010").strip().rstrip("/")
+# Host başlığı bu listede değilse 400 (Host header injection). E-postadaki adres BASE_URL'den.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
+# X-Forwarded-For / CF-Connecting-IP sadece bu adreslerden gelen istekte okunur (app/core/netsec.py).
+TRUSTED_PROXIES = {h.strip() for h in os.environ.get("TRUSTED_PROXIES", "").split(",") if h.strip()}
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or 587)
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+MAIL_FROM = os.environ.get("MAIL_FROM", "").strip()
+CODE_TTL = timedelta(minutes=10)
+CODE_MAX_ATTEMPTS = 5
+SESSION_IDLE = timedelta(hours=2)  # hareketsizlik (seçim, Claude: spec süre vermiyor)
+SESSION_ABSOLUTE = timedelta(hours=12)  # girişten sonra en fazla
 
 
 # OLLAMA_NUM_GPU: GPU'ya konacak katman sayısı (boş = Ollama karar verir, hepsi GPU'da). Dizüstü

@@ -13,6 +13,15 @@ SEED = 42
 # Kiracı satırı (tenants tablosu). Migration aynı satırı yazar; seed TRUNCATE sonrası yeniden yazar.
 DEFTERIX_TENANT = {"id": 1, "slug": "defterix", "name": "Defterix",
                    "description": "küçük işletmeler için bulut ön muhasebe"}
+# Panel kullanıcıları (Aşama 1b). example.com: gerçek posta kutusuna gitmez (RFC 2606).
+# danisman@ iki şirkette üye: "tek hesap, çok şirket" örneği (Rezervix tarafı seed/rezervix.py).
+DEFTERIX_MEMBERS = [
+    ("sahip@example.com", "Selin Sahip", "OWNER"),
+    ("onay@example.com", "Onur Onaylayan", "APPROVER"),
+    ("temsilci@example.com", "Tamer Temsilci", "AGENT"),
+    ("izleyici@example.com", "İpek İzleyici", "VIEWER"),
+    ("danisman@example.com", "Deniz Danışman", "AGENT"),
+]
 N_CUSTOMERS = 200
 N_TICKETS = 300
 WINDOW_DAYS = 60  # talepler son 60 güne yayılır

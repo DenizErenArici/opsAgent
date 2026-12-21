@@ -80,3 +80,31 @@ def test_tenant_session_by_slug(tenant2):
 
     with tenant_session_by_slug("rezervix") as s:
         assert s.scalar(text("SELECT current_setting('app.tenant_id', true)")) == "2"
+
+
+def test_pool_reset_clears_session_level_tenant(postgres):
+    # 1a inceleme #4: biri oturum düzeyinde (is_local=false) kiracı yazarsa ayar havuzdaki bağlantıda
+    # kalır, sonraki kiracısız oturum 0 satır yerine o kiracıyı görür. Havuza dönüşte sıfırlanmalı.
+    from sqlalchemy import create_engine
+
+    from app.core.config import DATABASE_URL
+    from app.core.db import install_pool_reset
+
+    e = create_engine(DATABASE_URL, pool_size=1, max_overflow=0)
+    install_pool_reset(e)
+    try:
+        with e.connect() as c:
+            c.execute(text("SELECT set_config('app.tenant_id', '2', false)"))
+            c.commit()
+        with e.connect() as c:
+            assert c.scalar(text("SELECT current_setting('app.tenant_id', true)")) in ("", None)
+    finally:
+        e.dispose()
+
+
+def test_app_engine_has_pool_reset(postgres):
+    from sqlalchemy import event
+
+    from app.core.db import _reset_tenant, engine
+
+    assert event.contains(engine, "reset", _reset_tenant)

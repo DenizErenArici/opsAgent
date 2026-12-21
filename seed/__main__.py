@@ -12,10 +12,10 @@ from app.core.db import require_owner_engine
 from app.core.tenancy import set_tenant
 from app.services import docs
 
-from .facts import DEFTERIX_TENANT, PROFILES, SEED
+from .facts import DEFTERIX_MEMBERS, DEFTERIX_TENANT, PROFILES, SEED
 from .generate import generate
 from .load import TenantSeed, load, poison_file_for, write_poison_file
-from .rezervix import REZERVIX_TENANT, generate_rezervix
+from .rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix
 
 
 def main() -> None:
@@ -29,8 +29,8 @@ def main() -> None:
     started = time.perf_counter()
     data = generate(args.seed, profile)
     # Rezervix'in ilk müşterisi Defterix'in ilk müşterisiyle aynı e-postayı taşır (kiracı bazlı unique).
-    tenants = [TenantSeed(DEFTERIX_TENANT, data),
-               TenantSeed(REZERVIX_TENANT, generate_rezervix(args.seed, data.customers[0]["email"]))]
+    tenants = [TenantSeed(DEFTERIX_TENANT, data, DEFTERIX_MEMBERS),
+               TenantSeed(REZERVIX_TENANT, generate_rezervix(args.seed, data.customers[0]["email"]), REZERVIX_MEMBERS)]
     print(f"Üretildi ({profile.name}): {time.perf_counter() - started:.1f} sn", flush=True)
     with Session(require_owner_engine()) as session, session.begin():  # hata olursa hiçbir şey yazılmaz
         counts = load(session, tenants)
