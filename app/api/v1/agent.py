@@ -1,18 +1,23 @@
 import uuid
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import SessionDep
+from app.api.deps import SessionDep, require
+from app.core.auth import Principal
 from app.core.errors import NotFoundError
 from app.models.tables import AgentRun, PendingAction
-from app.schemas.agent import ActionOut, ApproveIn, RejectIn, RunCreate, RunOut, StepOut
+from app.models.enums import Role
+from app.schemas.agent import ActionOut, RejectIn, RunCreate, RunOut, StepOut
 from app.schemas.common import ApiResponse, ok
 from app.services import actions
 from app.services import agent_runs
 
 router = APIRouter(prefix="/agent", tags=["agent"])
+Approver = Annotated[Principal, Depends(require(Role.APPROVER))]
 
 
 def action_out(s: Session, a: PendingAction) -> ActionOut:
@@ -53,7 +58,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   pending_actions=[action_out(s, a) for a in pending])
 
 
-@router.post("/runs", response_model=ApiResponse[RunOut])
+@router.post("/runs", response_model=ApiResponse[RunOut], dependencies=[Depends(require(Role.AGENT))])
 def create_run(payload: RunCreate, s: SessionDep):
     return ok(run_out(s, agent_runs.create_run(s, payload.question)))
 
@@ -72,14 +77,14 @@ def list_pending(s: SessionDep):
 
 
 @router.post("/pending-actions/{action_id}/approve", response_model=ApiResponse[ActionOut])
-def approve(action_id: uuid.UUID, payload: ApproveIn, s: SessionDep):
-    action = actions.approve(s, action_id, payload.decided_by)
+def approve(action_id: uuid.UUID, s: SessionDep, who: Approver):
+    action = actions.approve(s, action_id, who.display)
     agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))
 
 
 @router.post("/pending-actions/{action_id}/reject", response_model=ApiResponse[ActionOut])
-def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep):
-    action = actions.reject(s, action_id, payload.decided_by, payload.note)
+def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep, who: Approver):
+    action = actions.reject(s, action_id, who.display, payload.note)
     agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))

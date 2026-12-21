@@ -1,7 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api.deps import SessionDep
-from app.models.enums import ArticleKind, ArticleStatus
+from app.api.deps import SessionDep, require
+from app.models.enums import ArticleKind, ArticleStatus, Role
 from app.schemas.article import ArticleIn, ArticleOut
 from app.schemas.common import ApiResponse, ok
 from app.services import articles as service
@@ -21,11 +21,11 @@ def get_article(article_id: int, s: SessionDep):
     return ok(ArticleOut.model_validate(service.get_article(s, article_id)))
 
 
-@router.post("", status_code=201, response_model=ApiResponse[ArticleOut])
+@router.post("", status_code=201, response_model=ApiResponse[ArticleOut], dependencies=[Depends(require(Role.AGENT))])
 def create_article(payload: ArticleIn, s: SessionDep):
     return ok(ArticleOut.model_validate(service.create_article(s, payload)))
 
 
-@router.put("/{article_id}", response_model=ApiResponse[ArticleOut])
+@router.put("/{article_id}", response_model=ApiResponse[ArticleOut], dependencies=[Depends(require(Role.AGENT))])
 def update_article(article_id: int, payload: ArticleIn, s: SessionDep):
     return ok(ArticleOut.model_validate(service.update_article(s, article_id, payload)))

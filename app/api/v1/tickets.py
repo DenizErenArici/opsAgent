@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import SessionDep
-from app.models.enums import MessageKind, Priority, TicketCategory, TicketStatus
+from app.api.deps import SessionDep, require
+from app.models.enums import MessageKind, Priority, Role, TicketCategory, TicketStatus
 from app.schemas.common import ApiResponse, ok
 from app.schemas.ticket import (
     MessageCreate,
@@ -48,13 +48,14 @@ def get_ticket(ticket_id: int, s: SessionDep):
     return ok(_detail(s, ticket_id))
 
 
-@router.patch("/{ticket_id}", response_model=ApiResponse[TicketDetail])
+@router.patch("/{ticket_id}", response_model=ApiResponse[TicketDetail], dependencies=[Depends(require(Role.AGENT))])
 def update_ticket(ticket_id: int, payload: TicketUpdate, s: SessionDep):
     service.update_ticket(s, ticket_id, status=payload.status, priority=payload.priority)
     return ok(_detail(s, ticket_id))
 
 
-@router.post("/{ticket_id}/messages", status_code=201, response_model=ApiResponse[MessageOut])
+@router.post("/{ticket_id}/messages", status_code=201, response_model=ApiResponse[MessageOut],
+             dependencies=[Depends(require(Role.AGENT))])
 def add_message(ticket_id: int, payload: MessageCreate, s: SessionDep):
     message = service.add_message(s, ticket_id, kind=MessageKind(payload.kind),
                                   author=payload.author, body=payload.body)

@@ -6,6 +6,7 @@ Sunucu (uvicorn) ve worker ayrı terminallerde açık olmalı; model senaryolu m
 import argparse
 import asyncio
 import json
+import os
 import random
 import time
 from datetime import datetime
@@ -30,12 +31,14 @@ def assign(users: int, mix: tuple[int, int, int]) -> list[str]:
 
 async def run(base_url: str, users: int, duration_s: float, ramp_s: float,
               mix: tuple[int, int, int], seed: int = 1,
-              transport: httpx.AsyncBaseTransport | None = None) -> tuple[Recorder, float]:
+              transport: httpx.AsyncBaseTransport | None = None,
+              api_key: str | None = None) -> tuple[Recorder, float]:
     rec = Recorder()
     kinds = assign(users, mix)
     limits = httpx.Limits(max_connections=users, max_keepalive_connections=users)
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
     async with httpx.AsyncClient(base_url=base_url, timeout=30, limits=limits,
-                                 transport=transport) as client:
+                                 transport=transport, headers=headers) as client:
         started = time.monotonic()
         deadline = started + duration_s
 
@@ -66,8 +69,14 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--label", default="run")
     p.add_argument("--no-db", action="store_true", help="kuyruk metriklerini atla")
-    p.add_argument("--tenant", default="defterix", help="run metriklerinin kiracısı (sunucunun DEFAULT_TENANT'ı)")
+    p.add_argument("--tenant", default="defterix", help="run metriklerinin kiracısı (anahtarın kiracısı)")
+    p.add_argument("--api-key", default=os.environ.get("OPSAGENT_API_KEY"),
+                   help="API anahtarı (ya da env OPSAGENT_API_KEY). Ajan kullanıcısı için rol AGENT+ onay için "
+                        "APPROVER+; sunucuda AGENT_RUNS_PER_HOUR yük testine göre yükseltilmeli (varsayılan 60)")
     a = p.parse_args()
+    if not a.api_key:
+        p.error("API anahtarı yok: python -m app.admin api-key create --tenant defterix --name loadtest "
+                "--role APPROVER ile üret, --api-key ya da OPSAGENT_API_KEY ile ver")
     mix = tuple(int(x) for x in a.mix.split(","))
 
     since = None
@@ -77,7 +86,7 @@ def main() -> None:
             since = s.scalar(select(func.now()))  # DB saati: süreçler arası saat farkı olmasın
 
     print(f"{a.users} kullanıcı ({dict(zip(USER_TYPES, mix))}), {a.duration:.0f} sn, hedef {a.base_url}")
-    rec, took = asyncio.run(run(a.base_url, a.users, a.duration, a.ramp, mix, a.seed))
+    rec, took = asyncio.run(run(a.base_url, a.users, a.duration, a.ramp, mix, a.seed, api_key=a.api_key))
     summary = rec.summary(took)
 
     queue = None

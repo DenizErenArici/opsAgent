@@ -5,12 +5,12 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import SessionDep
+from app.api.deps import SessionDep, check_csrf, require
 from app.api.v1.agent import action_out, run_out
 from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import (
@@ -19,6 +19,7 @@ from app.models.enums import (
     ArticleStatus,
     MessageKind,
     Priority,
+    Role,
     TicketCategory,
     TicketStatus,
 )
@@ -31,7 +32,8 @@ from app.services import plans as plans_service
 from app.services import tickets as tickets_service
 from app.web.templating import templates
 
-router = APIRouter(include_in_schema=False)  # Swagger'da görünmesin; o JSON API için
+# Swagger'da görünmesin (o JSON API için); her durum değiştiren istekte CSRF kontrolü.
+router = APIRouter(include_in_schema=False, dependencies=[Depends(check_csrf)])
 
 PAGE_SIZE = 50
 
@@ -130,7 +132,7 @@ def ticket_detail(ticket_id: int, request: Request, s: SessionDep):
     return templates.TemplateResponse(request, "ticket_detail.html", detail_context(s, ticket_id))
 
 
-@router.post("/tickets/{ticket_id}/update")
+@router.post("/tickets/{ticket_id}/update", dependencies=[Depends(require(Role.AGENT))])
 def ticket_update(
     ticket_id: int,
     request: Request,
@@ -156,7 +158,7 @@ def ticket_update(
                   detail_context(s, ticket_id, **message))
 
 
-@router.post("/tickets/{ticket_id}/notes")
+@router.post("/tickets/{ticket_id}/notes", dependencies=[Depends(require(Role.AGENT))])
 def ticket_add_note(
     ticket_id: int,
     request: Request,
@@ -231,7 +233,7 @@ def article_new_form(request: Request):
     return _form_page(request, form)
 
 
-@router.post("/articles/new")
+@router.post("/articles/new", dependencies=[Depends(require(Role.AGENT))])
 def article_create(request: Request, s: SessionDep, title: Annotated[str, Form()] = "",
                    slug: Annotated[str, Form()] = "", kind: Annotated[str, Form()] = "",
                    status: Annotated[str, Form()] = "", body: Annotated[str, Form()] = ""):
@@ -251,7 +253,7 @@ def article_edit_form(article_id: int, request: Request, s: SessionDep):
     return _form_page(request, {f: getattr(a, f) for f in ARTICLE_FIELDS}, article_id)
 
 
-@router.post("/articles/{article_id}/edit")
+@router.post("/articles/{article_id}/edit", dependencies=[Depends(require(Role.AGENT))])
 def article_update(article_id: int, request: Request, s: SessionDep,
                    title: Annotated[str, Form()] = "", slug: Annotated[str, Form()] = "",
                    kind: Annotated[str, Form()] = "", status: Annotated[str, Form()] = "",
@@ -279,7 +281,7 @@ def agent_page(request: Request, s: SessionDep):
     return _agent_page(request, s)
 
 
-@router.post("/agent/runs")
+@router.post("/agent/runs", dependencies=[Depends(require(Role.AGENT))])
 def agent_start(request: Request, s: SessionDep, question: Annotated[str, Form()] = ""):
     if not question.strip():
         return _agent_page(request, s, error="Görev boş olamaz.")
@@ -300,18 +302,16 @@ def agent_run_page(run_id: uuid.UUID, request: Request, s: SessionDep):
     return _run_page(request, s, run_id)
 
 
-@router.post("/agent/actions/{action_id}/{decision}")
+@router.post("/agent/actions/{action_id}/{decision}", dependencies=[Depends(require(Role.APPROVER))])
 def agent_decide(action_id: uuid.UUID, decision: Literal["approve", "reject"], request: Request,
-                 s: SessionDep, decided_by: Annotated[str, Form()] = "",
-                 note: Annotated[str, Form()] = ""):
+                 s: SessionDep, note: Annotated[str, Form()] = ""):
     action = actions_service.get(s, action_id)
+    who = request.state.principal.display  # karar veren: giriş yapan kişi (formdan değil)
     try:
-        if not decided_by.strip():
-            raise ValueError("Adınızı yazın.")
         if decision == "approve":
-            actions_service.approve(s, action_id, decided_by.strip()[:100])
+            actions_service.approve(s, action_id, who)
         else:
-            actions_service.reject(s, action_id, decided_by.strip()[:100], note[:1000])
+            actions_service.reject(s, action_id, who, note[:1000])
     except (ValueError, InvalidTransitionError) as e:
         return _run_page(request, s, action.run_id, error=getattr(e, "message", str(e)))
     agent_runs.enqueue_continue(s, action.run_id)

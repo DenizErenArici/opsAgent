@@ -20,11 +20,18 @@
 
   <section class="panel">
     <h2>Cevap</h2>
-    <p class="body-text">{{ run.answer or "Cevap yok (run başarısız)." }}</p>
+    {% if run.answer %}
+      <p class="body-text">{{ run.answer }}</p>
+    {% elif run.status == "RUNNING" %}
+      {# Worker henüz almadı ya da çalışıyor: sayfa 2 sn'de bir yenilenir (head'deki meta). #}
+      <p class="loading" role="status"><span class="spinner" aria-hidden="true"></span> Çalışıyor…</p>
+    {% else %}
+      <p class="body-text">Cevap yok (run başarısız).</p>
+    {% endif %}
   </section>
 
   {% for a in run.pending_actions %}
-    <section class="panel approval" id="action-{{ a.id }}" style="margin-top:16px">
+    <section class="panel approval mt-16" id="action-{{ a.id }}">
       <h2>{{ "Onay bekliyor" if a.status == "PENDING" else "İşlem: " ~ a.status }}</h2>
       <dl>
         <dt>Hedef</dt><dd>{{ a.target }}</dd>
@@ -34,13 +41,13 @@
         {% if a.decision_note %}<dt>Not</dt><dd>{{ a.decision_note }}</dd>{% endif %}
       </dl>
       {% if a.status == "PENDING" %}
-        <div class="row" style="margin-top:12px; align-items:start">
+        <div class="row mt-12 items-start">
           <form method="post" action="/agent/actions/{{ a.id }}/approve" class="stack">
-            <label>Adınız <input name="decided_by" required maxlength="100"></label>
+            <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
             <button type="submit">Onayla</button>
           </form>
           <form method="post" action="/agent/actions/{{ a.id }}/reject" class="stack">
-            <label>Adınız <input name="decided_by" required maxlength="100"></label>
+            <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
             <label>Ret gerekçesi (ajan bunu görür) <input name="note" required maxlength="1000"></label>
             <button type="submit" class="secondary">Reddet</button>
           </form>
@@ -49,7 +56,7 @@
     </section>
   {% endfor %}
 
-  <h2 style="margin-top:24px">Adımlar</h2>
+  <h2 class="mt-24">Adımlar</h2>
   <div class="table-wrap"><table>
     <thead><tr><th>#</th><th>Tür</th><th>Araç</th><th>Girdi</th><th>Çıktı</th><th>Model</th><th>Token</th><th>Süre</th></tr></thead>
     <tbody>

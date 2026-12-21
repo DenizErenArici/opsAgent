@@ -76,7 +76,7 @@ def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) ->
     if not can_transition(ACTION_TRANSITIONS, action.status, target):
         raise InvalidTransitionError(f"İşlem zaten {action.status}")
     action.status = target
-    action.decided_by = who
+    action.decided_by = who[:100]
     action.decided_at = datetime.now(timezone.utc)
     return action
 

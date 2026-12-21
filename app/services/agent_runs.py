@@ -17,6 +17,9 @@ from app.agent.masking import MaskedModel, Masker
 from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
 from app.agent.tools import build_tools
+from app.core import ratelimit
+from app.core.errors import TooManyRequestsError
+from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant
 from app.models.enums import ActionStatus, RunStatus, StepType
 from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant
@@ -134,6 +137,9 @@ def create_run(s: Session, question: str) -> AgentRun:
     İş, run ile aynı transaction'da eklenir: ya ikisi birden yazılır ya hiçbiri
     (Redis'te bunun için outbox gerekirdi). Model adını worker yazar.
     """
+    # Kiracı başına saatlik sınır: ajan model çağırır (kota/GPU); tek kiracı kuyruğu dolduramasın.
+    if not PostgresRateLimiter(s).hit(f"agent:{current_tenant(s)}", *ratelimit.AGENT_RUNS_PER_TENANT):
+        raise TooManyRequestsError("Saatlik ajan görevi sınırı doldu. Biraz sonra tekrar deneyin.")
     run = _new_run(s, question, model_name="(kuyrukta)")
     jobs.enqueue(s, "agent_run", {"run_id": str(run.id)})
     return run

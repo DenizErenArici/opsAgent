@@ -49,7 +49,7 @@ def test_approve_executes_and_agent_continues(client, db, ask, drain):
     action_id = run["pending_actions"][0]["id"]
 
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/approve",
-                    json={"decided_by": "Deniz"})
+                    json={})
     assert r.status_code == 200 and r.json()["data"]["status"] == "EXECUTED"
     drain()  # devam turu kuyrukta
     db.expire_all()
@@ -67,7 +67,7 @@ def test_reject_tells_agent_the_reason(client, db, ask, drain):
     action_id = run["pending_actions"][0]["id"]
 
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/reject",
-                    json={"decided_by": "Deniz", "note": "Müşteri hâlâ bekliyor"})
+                    json={"note": "Müşteri hâlâ bekliyor"})
     assert r.status_code == 200 and r.json()["data"]["status"] == "REJECTED"
     drain()
     after = client.get(f"/api/v1/agent/runs/{run['id']}").json()["data"]
@@ -79,7 +79,7 @@ def test_reject_without_note_422(client, db, ask):
     run = ask(f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
     r = client.post(f"/api/v1/agent/pending-actions/{action_id}/reject",
-                    json={"decided_by": "Deniz", "note": ""})
+                    json={"note": ""})
     assert r.status_code == 422
 
 
@@ -87,16 +87,16 @@ def test_decide_twice_409(client, db, ask):
     run = ask(f"Talep {_open_ticket(db).id} durumunu çözüldü yap")
     action_id = run["pending_actions"][0]["id"]
     url = f"/api/v1/agent/pending-actions/{action_id}"
-    client.post(f"{url}/approve", json={"decided_by": "Deniz"})
-    r = client.post(f"{url}/reject", json={"decided_by": "Deniz", "note": "geç kaldım"})
+    client.post(f"{url}/approve", json={})
+    r = client.post(f"{url}/reject", json={"note": "geç kaldım"})
     assert r.status_code == 409
 
 
 def test_unknown_or_bad_action_id(client):
     r = client.post("/api/v1/agent/pending-actions/00000000-0000-0000-0000-000000000000/approve",
-                    json={"decided_by": "Deniz"})
+                    json={})
     assert r.status_code == 404
-    r = client.post("/api/v1/agent/pending-actions/1/approve", json={"decided_by": "Deniz"})
+    r = client.post("/api/v1/agent/pending-actions/1/approve", json={})
     assert r.status_code == 422  # UUID değil: sırayla id denenemez
 
 

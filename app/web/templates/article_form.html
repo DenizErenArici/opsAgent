@@ -8,6 +8,7 @@
 
   <form method="post" class="panel stack"
         action="{{ '/articles/%d/edit' % article_id if article_id else '/articles/new' }}">
+    <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
     <label>Başlık <input name="title" value="{{ form.title }}" maxlength="200" required></label>
     <label>Slug (küçük harf, rakam ve tire; kaynak gösterirken kullanılır)
       <input name="slug" value="{{ form.slug }}" maxlength="100" required pattern="[a-z0-9-]{3,100}">

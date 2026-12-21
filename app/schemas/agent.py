@@ -74,11 +74,7 @@ class RunOut(BaseModel):
     pending_actions: list[ActionOut]
 
 
-class ApproveIn(BaseModel):
-    decided_by: str = Field(min_length=1, max_length=100)
-
-
-class RejectIn(ApproveIn):
+class RejectIn(BaseModel):
     note: str = Field(min_length=1, max_length=1000)
 
     @field_validator("note")

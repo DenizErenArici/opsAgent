@@ -6,8 +6,8 @@
     her işlem önce onayınıza düşer.</p>
 
   {% if error %}<p class="error-text">{{ error }}</p>{% endif %}
-  <form method="post" action="/agent/runs" class="panel stack"
-        onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Çalışıyor…'">
+  <form method="post" action="/agent/runs" class="panel stack" data-busy-text="Çalışıyor…">
+    <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
     <label>Görev
       <textarea name="question" rows="3" maxlength="2000" required
                 placeholder="Örn: Açık talepleri listele · Talep 12 durumunu çözüldü yap · Müşteri 5 planı ne">{{ question or '' }}</textarea>
@@ -15,7 +15,7 @@
     <div><button type="submit">Çalıştır</button></div>
   </form>
 
-  <h2 style="margin-top:24px">Onay bekleyenler ({{ pending | length }})</h2>
+  <h2 class="mt-24">Onay bekleyenler ({{ pending | length }})</h2>
   {% if pending %}
     <div class="table-wrap"><table>
       <thead><tr><th>Hedef</th><th>Değişiklik</th><th>Gerekçe</th><th></th></tr></thead>
@@ -34,7 +34,7 @@
     <p class="empty">Onay bekleyen işlem yok.</p>
   {% endif %}
 
-  <h2 style="margin-top:24px">Son çalışmalar</h2>
+  <h2 class="mt-24">Son çalışmalar</h2>
   {% if runs %}
     <div class="table-wrap"><table>
       <thead><tr><th>Görev</th><th>Durum</th><th>Model</th><th>Zaman</th></tr></thead>

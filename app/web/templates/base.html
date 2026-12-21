@@ -3,14 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}OpsAgent{% endblock %} · Defterix</title>
+  {# HTMX varsayılanda satır içi <style> ekler; CSP (style-src 'self') bunu engeller. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <title>{% block title %}OpsAgent{% endblock %}{% if principal %} · {{ principal.tenant_name }}{% endif %}</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body>
+{# HTMX her isteğe oturumun CSRF token'ını başlık olarak ekler. Jinja kaçışı açık; |safe yok. #}
+<body{% if principal %} hx-headers='{"X-CSRF-Token": "{{ principal.csrf_token }}"}'{% endif %}>
   <header class="topbar">
-    <a class="brand" href="/tickets">OpsAgent <span>Defterix</span></a>
+    <a class="brand" href="/tickets">OpsAgent{% if principal %} <span>{{ principal.tenant_name }}</span>{% endif %}</a>
+    {% block nav %}
     <nav>
       {% set nav = [("/tickets", "Talepler"), ("/plans", "Planlar"), ("/articles", "Makaleler"), ("/agent", "Ajan")] %}
       {% for href, text in nav %}
@@ -19,27 +24,24 @@
       {# Sonraki bölümlerde gelecek sayfalar için yer #}
       <span class="soon" title="Bölüm 8'de">İzleme</span>
     </nav>
+    {% if principal %}
+      <div class="who">
+        <span>{{ principal.display }}</span>
+        <a href="/select-tenant">Şirket değiştir</a>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
+          <button type="submit" class="link-button">Çıkış</button>
+        </form>
+      </div>
+    {% endif %}
+    {% endblock %}
   </header>
 
-  {# HTMX isteği sunucuya ulaşamazsa ya da 5xx dönerse burada mesaj çıkar. #}
+  {# HTMX isteği sunucuya ulaşamazsa ya da 5xx dönerse burada mesaj çıkar (static/app.js). #}
   <div id="flash" class="flash error" hidden></div>
 
   <main>
     {% block content %}{% endblock %}
   </main>
-
-  <script>
-    document.addEventListener("htmx:responseError", function () {
-      showFlash("Sunucu hatası oluştu. Sayfayı yenileyip tekrar deneyin.");
-    });
-    document.addEventListener("htmx:sendError", function () {
-      showFlash("Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.");
-    });
-    function showFlash(text) {
-      var el = document.getElementById("flash");
-      el.textContent = text;
-      el.hidden = false;
-    }
-  </script>
 </body>
 </html>

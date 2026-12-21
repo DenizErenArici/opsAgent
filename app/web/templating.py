@@ -9,7 +9,12 @@ from fastapi.templating import Jinja2Templates
 
 from app.core.config import TR
 
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+def _principal(request: Request) -> dict:
+    """Her şablonda `principal`: giriş yapan kişi (üst çubuk, CSRF alanı). Giriş sayfalarında None."""
+    return {"principal": getattr(request.state, "principal", None)}
+
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates", context_processors=[_principal])
 
 
 def tl(value: Decimal | int | None) -> str:

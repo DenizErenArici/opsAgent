@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Giriş kodu{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+  <section class="auth">
+    <h1>Kodu girin</h1>
+    {# Adres kayıtlı olsun olmasın metin aynı: sayfa e-postanın varlığını ele vermez. #}
+    <p>Bu adres kayıtlıysa {{ email }} adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli.</p>
+    {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+    <form method="post" action="/login/verify">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="email" value="{{ email }}">
+      <label>Kod <input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus></label>
+      <button type="submit">Giriş yap</button>
+    </form>
+    <p><a href="/login">Yeni kod iste</a></p>
+  </section>
+{% endblock %}

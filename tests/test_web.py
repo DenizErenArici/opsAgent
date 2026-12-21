@@ -1,5 +1,6 @@
 """Panel arayüzü (HTML sayfaları). Sayfalar servisleri doğrudan çağırır."""
 import re
+import uuid
 
 import pytest
 
@@ -282,11 +283,13 @@ def test_approval_box_and_approve(client, db, agent_run, drain):
     action_id = re.search(r"/agent/actions/([0-9a-f-]{36})/approve", html).group(1)
     assert action_id in client.get("/agent").text  # bekleyenler listesinde
 
-    r = client.post(f"/agent/actions/{action_id}/approve", data={"decided_by": "Deniz"},
+    r = client.post(f"/agent/actions/{action_id}/approve", data={},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == url
     db.expire_all()
     assert db.get(Ticket, t.id).status == TicketStatus.RESOLVED
+    from app.models.tables import PendingAction
+    assert db.get(PendingAction, uuid.UUID(action_id)).decided_by == "sahip@example.com"  # formdan değil, oturumdan
     drain()  # devam turu kuyrukta
     assert "Onay sonucu" in client.get(url).text
 
@@ -294,7 +297,7 @@ def test_approval_box_and_approve(client, db, agent_run, drain):
 def test_reject_without_note_shows_error(client, db, agent_run):
     url = agent_run(f"Talep {_first(db, TicketStatus.OPEN).id} durumunu çözüldü yap")
     action_id = re.search(r"/agent/actions/([0-9a-f-]{36})/reject", client.get(url).text).group(1)
-    r = client.post(f"/agent/actions/{action_id}/reject", data={"decided_by": "Deniz", "note": ""})
+    r = client.post(f"/agent/actions/{action_id}/reject", data={"note": ""})
     assert r.status_code == 200 and "gerekçe" in r.text.lower() and "error-text" in r.text
 
 
@@ -318,3 +321,10 @@ def test_run_page_refreshes_while_running_and_stops_when_done(client, drain):
     assert 'http-equiv="refresh"' in client.get(url).text  # worker henüz çalışmadı
     drain()
     assert 'http-equiv="refresh"' not in client.get(url).text
+
+
+def test_running_run_shows_spinner_not_failed(client):
+    # Worker henüz almadıysa cevap boş ama run başarısız değil (21 Aralık, kullanıcı elle gördü).
+    r = client.post("/agent/runs", data={"question": "Açık talepleri listele"}, follow_redirects=False)
+    html = client.get(r.headers["location"]).text
+    assert 'class="spinner"' in html and "Çalışıyor" in html and "başarısız" not in html

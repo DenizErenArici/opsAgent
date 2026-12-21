@@ -91,8 +91,7 @@ async def _wait(client, rec, run: dict, rng) -> dict | None:
             for a in run["pending_actions"]:
                 if a["status"] == "PENDING":
                     await timed(rec, "POST /pending-actions/{id}/approve", client, "POST",
-                                f"{API}/agent/pending-actions/{a['id']}/approve",
-                                json={"decided_by": "loadtest"})
+                                f"{API}/agent/pending-actions/{a['id']}/approve")
         elif run["status"] in ("DONE", "FAILED"):
             return run
     return None

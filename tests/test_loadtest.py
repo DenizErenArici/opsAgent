@@ -40,7 +40,7 @@ def test_connection_errors_are_counted():
 
 def test_smoke_against_app(client):
     # client fixture'ı: uygulama test DB'sinde (rollback). Tek kullanıcı: oturum paylaşılıyor.
-    rec, took = asyncio.run(run("http://test", 1, 2.0, 0, (100, 0, 0),
+    rec, took = asyncio.run(run("http://testserver", 1, 2.0, 0, (100, 0, 0),
                                 transport=httpx.ASGITransport(app=app)))
     s = rec.summary(took)
     assert s["GET /tickets"]["count"] >= 1 and s["GET /tickets"]["errors"] == 0

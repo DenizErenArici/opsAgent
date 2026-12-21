@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Giriş{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+  <section class="auth">
+    <h1>Giriş</h1>
+    <p>E-posta adresinizi yazın; size tek kullanımlık bir giriş kodu gönderelim.</p>
+    {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>E-posta <input type="email" name="email" required maxlength="254" autocomplete="email" autofocus></label>
+      <button type="submit">Kod gönder</button>
+    </form>
+  </section>
+{% endblock %}

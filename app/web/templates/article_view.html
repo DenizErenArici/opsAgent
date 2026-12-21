@@ -2,7 +2,7 @@
 {% block title %}{{ a.title }}{% endblock %}
 {% block content %}
   <p><a href="/articles">← Makaleler</a></p>
-  <div class="row" style="justify-content:space-between">
+  <div class="row row-between">
     <h1>{{ a.title }}</h1>
     <a class="button secondary" href="/articles/{{ a.id }}/edit">Düzenle</a>
   </div>

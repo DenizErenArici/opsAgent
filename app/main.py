@@ -6,9 +6,14 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.errors import register_error_handlers
 from app.api.v1 import api_router
+from app.core import config
+from app.core.netsec import install_log_redaction
+from app.core.security_headers import security_headers
+from app.web.auth_routes import router as auth_router
 from app.web.routes import router as web_router
 
 app = FastAPI(
@@ -16,8 +21,15 @@ app = FastAPI(
     description="Çok kiracılı destek operasyon paneli ve onay kapılı AI ajanı",
     version="0.1.0",
 )
+# uvicorn log ayarını uygulamayı yüklemeden önce yapar; handler'lar burada hazır.
+install_log_redaction()
 register_error_handlers(app)
+# Sıra: en son eklenen en dışta çalışır. Host kontrolü en dışta: yanlış Host başlığı hiçbir koda ulaşmaz
+# (Host başlığıyla üretilen adreslere zehirli alan adı girmesin).
+app.middleware("http")(security_headers)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*config.ALLOWED_HOSTS, "testserver"])
 app.include_router(api_router, prefix="/api/v1")
+app.include_router(auth_router)
 app.include_router(web_router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"),
           name="static")

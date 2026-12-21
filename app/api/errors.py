@@ -7,10 +7,10 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.errors import AppError
+from app.core.errors import AppError, AuthRequired
 from app.schemas.common import fail
 
 log = logging.getLogger(__name__)
@@ -27,6 +27,16 @@ def _respond(request: Request, status: int, code: str, message: str):
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AuthRequired)
+    async def auth_required(request: Request, exc: AuthRequired):
+        if request.url.path.startswith("/api"):
+            return JSONResponse(status_code=401, content=fail(exc.code, exc.message),
+                                headers={"WWW-Authenticate": "Bearer"})
+        if request.headers.get("HX-Request") == "true":
+            # HTMX 303'ü sessizce izler ve giriş sayfasını parçanın içine gömer; tam sayfa geçişi iste.
+            return Response(status_code=200, headers={"HX-Redirect": exc.location})
+        return RedirectResponse(exc.location, status_code=303)
+
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError):
         return _respond(request, exc.status, exc.code, exc.message)

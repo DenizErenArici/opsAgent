@@ -29,3 +29,26 @@ class ConflictError(AppError):
     """Benzersiz olması gereken bir değer zaten var (örn. makale slug'ı)."""
     code = "CONFLICT"
     status = 409
+
+
+class ForbiddenError(AppError):
+    """Kimlik var ama izin yok: CSRF token tutmadı ya da rol yetmiyor."""
+    code = "FORBIDDEN"
+    status = 403
+
+
+class AuthRequired(AppError):
+    """Kimlik yok ya da geçersiz. API: 401; panel: giriş sayfasına yönlendirme (location)."""
+    code = "UNAUTHORIZED"
+    status = 401
+    location = "/login"
+
+
+class TenantRequired(AuthRequired):
+    """Oturum var ama şirket seçilmemiş (birden fazla üyelik)."""
+    location = "/select-tenant"
+
+
+class TooManyRequestsError(AppError):
+    code = "RATE_LIMITED"
+    status = 429

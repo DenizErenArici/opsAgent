@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Şirket seçin{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+  <section class="auth">
+    <h1>Şirket seçin</h1>
+    <p>Hesabınız birden fazla şirkette. Hangisiyle devam etmek istiyorsunuz?</p>
+    {% for t in tenants %}
+      <form method="post" action="/select-tenant">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="tenant_id" value="{{ t.id }}">
+        <button type="submit">{{ t.name }}</button>
+      </form>
+    {% endfor %}
+  </section>
+{% endblock %}
