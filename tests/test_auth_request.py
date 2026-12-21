@@ -1,10 +1,9 @@
 """Her istekte kimlik (Aşama 1b Task 4): panel çerezi, API anahtarı, roller, ajan hız sınırı."""
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from app import admin
 from app.models.enums import Role
-from app.models.tables import User
 from app.services import auth
 
 COOKIE = "__Host-opsagent_session"
@@ -12,7 +11,7 @@ ID_OFFSET = 1_000_000
 
 
 def _session_cookie(db, email="temsilci@example.com") -> dict:
-    user = db.scalar(select(User).where(User.email == email))
+    user = auth.active_user(db, email)
     token, _ = auth.create_session(db, user, "127.0.0.1", "pytest")
     return {COOKIE: token}
 

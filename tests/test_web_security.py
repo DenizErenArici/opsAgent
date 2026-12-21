@@ -3,9 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
 
-from app.models.tables import User
 from app.services import auth
 
 TEMPLATES = Path(__file__).parent.parent / "app" / "web" / "templates"
@@ -15,7 +13,7 @@ COOKIE = "__Host-opsagent_session"
 @pytest.fixture
 def logged_in(anon_client, db):
     """Gerçek oturum çereziyle panel istemcisi (temsilci, Defterix); csrf değeri .csrf'de."""
-    user = db.scalar(select(User).where(User.email == "temsilci@example.com"))
+    user = auth.active_user(db, "temsilci@example.com")
     token, session = auth.create_session(db, user, "127.0.0.1", "pytest")
     anon_client.cookies.set(COOKIE, token)
     anon_client.csrf = session.csrf_token

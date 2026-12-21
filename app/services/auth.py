@@ -5,6 +5,8 @@ Akış: e-posta -> 6 haneli kod (e-postayla) -> kod elle girilir -> DB'de oturum
 - Kod hiçbir HTTP cevabına, URL'ye, log'a girmez (gönderici konsol ya da SMTP).
 - Kayıtlı olmayan e-postaya kod gitmez ama çağıran farkı göremez (request_code hep None döner).
 - Oturum token'ı da DB'de sha256 özeti; çerezi çalan yoksa DB'den çerez üretilemez.
+- users/memberships'te RLS (DECISIONS #42): okumadan önce kimin adına okunduğu kurulur
+  (girişte e-posta, oturumda kullanıcı id); uygulama rolü başka kullanıcının satırını görmez.
 """
 import hashlib
 import hmac
@@ -12,7 +14,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import exists, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core import config
@@ -21,6 +23,17 @@ from app.models.tables import AuthSession, LoginCode, Membership, User
 
 LAST_SEEN_STEP = timedelta(minutes=1)  # her istekte yazma olmasın
 log = logging.getLogger(__name__)
+
+
+_SET = text("SELECT set_config(:n, :v, true)")  # SET LOCAL: transaction bitince düşer
+
+
+def _as_login(s: Session, email: str) -> None:
+    s.execute(_SET, {"n": "app.login_email", "v": email})
+
+
+def _as_user(s: Session, user_id: int) -> None:
+    s.execute(_SET, {"n": "app.user_id", "v": str(user_id)})
 
 
 def _now() -> datetime:
@@ -43,6 +56,7 @@ def sha256_hex(value: str) -> str:
 
 def active_user(s: Session, email: str) -> User | None:
     """Girebilecek kullanıcı: devre dışı değil ve en az bir şirkette üye."""
+    _as_login(s, email)
     return s.scalar(select(User).where(
         func.lower(User.email) == email, User.disabled_at.is_(None),
         exists().where(Membership.user_id == User.id)))
@@ -95,6 +109,7 @@ def verify_code(s: Session, email: str, code: str) -> User | None:
 
 
 def memberships_of(s: Session, user_id: int) -> list[Membership]:
+    _as_user(s, user_id)
     return list(s.scalars(select(Membership).where(Membership.user_id == user_id)
                           .order_by(Membership.tenant_id)))
 
@@ -121,6 +136,7 @@ def load_session(s: Session, token: str | None) -> AuthSession | None:
     if (session is None or session.revoked_at is not None or session.expires_at <= now
             or session.last_seen_at + config.SESSION_IDLE <= now):
         return None
+    _as_user(s, session.user_id)  # bundan sonra bu kullanıcının users/memberships satırları görünür
     if s.scalar(select(User.disabled_at).where(User.id == session.user_id)) is not None:
         return None
     if session.last_seen_at + LAST_SEEN_STEP <= now:

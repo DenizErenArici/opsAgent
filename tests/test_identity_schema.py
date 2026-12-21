@@ -6,10 +6,40 @@ from sqlalchemy.exc import IntegrityError
 IDENTITY_TABLES = ("users", "memberships", "login_codes", "auth_sessions", "api_keys", "rate_limits")
 
 
-def test_identity_tables_have_no_rls(owner_conn):
-    # Kiracı bilinmeden okunmaları gerekir (giriş anında kullanıcının şirketleri, API anahtarının şirketi).
+def test_rls_only_on_users_and_memberships(owner_conn):
+    # Kiracı bilinmeden okunurlar (giriş anı, API anahtarı): kiracı RLS'i yok. users/memberships'te
+    # "kendi satırın" RLS'i var (DECISIONS #42); diğerleri gizli token/özetle bulunur.
     for t in IDENTITY_TABLES:
-        assert owner_conn.scalar(text("SELECT relrowsecurity FROM pg_class WHERE relname = :t"), {"t": t}) is False, t
+        rls = owner_conn.scalar(text("SELECT relrowsecurity FROM pg_class WHERE relname = :t"), {"t": t})
+        assert rls is (t in ("users", "memberships")), t
+
+
+def _set(db, name, value):
+    db.execute(text("SELECT set_config(:n, :v, true)"), {"n": name, "v": value})
+
+
+def _emails(db):
+    return set(db.scalars(text("SELECT email FROM users")))
+
+
+def test_app_role_sees_no_user_without_identity(db):
+    assert _emails(db) == set() and db.scalar(text("SELECT count(*) FROM memberships")) == 0
+
+
+def test_login_email_shows_only_that_user(db):
+    _set(db, "app.login_email", "temsilci@example.com")
+    assert _emails(db) == {"temsilci@example.com"}
+    # Girişte üyeliği de görünür (active_user "en az bir şirkette üye" diye bakar).
+    assert db.scalar(text("SELECT count(*) FROM memberships")) == 1
+
+
+def test_user_id_shows_only_own_rows(db, as_owner):
+    with as_owner() as s:
+        uid = s.scalar(text("SELECT id FROM users WHERE email = 'danisman@example.com'"))
+    _set(db, "app.user_id", str(uid))
+    assert _emails(db) == {"danisman@example.com"}
+    assert set(db.scalars(text("SELECT user_id FROM memberships"))) == {uid}
+    assert db.scalar(text("SELECT count(*) FROM memberships")) == 2  # iki şirket
 
 
 def test_app_role_least_privilege(owner_conn):

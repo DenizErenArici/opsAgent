@@ -119,7 +119,8 @@ def _principal_override(db):
     def test_session(request: Request):
         role = Role(request.headers.get("x-test-role", "OWNER"))
         email = _ROLE_EMAIL[role]
-        user_id = db.scalar(text("SELECT id FROM users WHERE email = :e"), {"e": email})
+        from app.services.auth import active_user
+        user_id = active_user(db, email).id  # users RLS altında: servis kimliği kurar
         request.state.principal = Principal(1, role, user_id, None, email, None, "Defterix")
         yield from _db_session_override(db)()
     return test_session
