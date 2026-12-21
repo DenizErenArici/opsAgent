@@ -1,0 +1,88 @@
+"""Yol yol kimlik ve rol matrisi (Aşama 1b Task 6).
+
+Her yol ya herkese açık (PUBLIC) ya da MIN_ROLE'de rolü yazılı. Yeni bir yol rolü belirlenmeden
+eklenirse test_every_route_has_min_role kırmızı olur: "unutulmuş açık uç" kalmaz.
+"""
+import re
+import uuid
+
+import pytest
+from fastapi.routing import APIRoute
+
+from app.api.v1 import agent, articles, customers, plans, tickets
+from app.main import app
+from app.models.enums import ROLE_RANK, Role
+from app.web.auth_routes import router as auth_router
+from app.web.routes import router as web_router
+
+V, AG, AP = Role.VIEWER, Role.AGENT, Role.APPROVER
+
+
+def _routes(router, prefix=""):
+    return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
+
+
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, customers, plans, tickets)))
+          | _routes(web_router) | _routes(auth_router))
+PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify")}
+MIN_ROLE = {
+    ("GET", "/api/v1/plans"): V, ("GET", "/api/v1/customers/{customer_id}"): V,
+    ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
+    ("PATCH", "/api/v1/tickets/{ticket_id}"): AG, ("POST", "/api/v1/tickets/{ticket_id}/messages"): AG,
+    ("GET", "/api/v1/articles"): V, ("GET", "/api/v1/articles/{article_id}"): V,
+    ("POST", "/api/v1/articles"): AG, ("PUT", "/api/v1/articles/{article_id}"): AG,
+    ("POST", "/api/v1/agent/runs"): AG, ("GET", "/api/v1/agent/runs/{run_id}"): V,
+    ("GET", "/api/v1/agent/pending-actions"): V,
+    ("POST", "/api/v1/agent/pending-actions/{action_id}/approve"): AP,
+    ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
+    ("GET", "/"): V, ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
+    ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
+    ("GET", "/articles"): V, ("GET", "/articles/new"): V, ("GET", "/articles/{article_id}"): V,
+    ("GET", "/articles/{article_id}/edit"): V,
+    ("POST", "/articles/new"): AG, ("POST", "/articles/{article_id}/edit"): AG,
+    ("GET", "/agent"): V, ("POST", "/agent/runs"): AG, ("GET", "/agent/runs/{run_id}"): V,
+    ("POST", "/agent/actions/{action_id}/{decision}"): AP,
+    # Oturum ister ama rol değil (şirket seçimi, çıkış): her üye.
+    ("GET", "/select-tenant"): V, ("POST", "/select-tenant"): V, ("POST", "/logout"): V,
+}
+
+
+def _url(path: str) -> str:
+    def fill(m):
+        name = m.group(1)
+        return {"run_id": str(uuid.uuid4()), "action_id": str(uuid.uuid4()), "decision": "approve"}.get(name, "1")
+    return re.sub(r"\{([^}]+)\}", fill, path)
+
+
+def _send(c, method, path):
+    url = _url(path)
+    if path.startswith("/api/"):
+        return c.request(method, url, json={}, follow_redirects=False)
+    return c.request(method, url, data={"csrf_token": "x", "tenant_id": "1"}, follow_redirects=False)
+
+
+def test_every_route_has_min_role():
+    assert ROUTES - PUBLIC == set(MIN_ROLE)
+
+
+def test_route_list_is_complete():
+    # API yolları openapi'de de var: modül listesi eksik kalırsa burada yakalanır.
+    api = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
+    assert api == {r for r in ROUTES if r[1].startswith("/api/")}
+    # Panel router'ları şemada yok; uygulamaya üçten fazla router eklenirse (api, auth, web) matris eksik kalır.
+    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 3
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(set(MIN_ROLE)))
+def test_every_route_requires_auth(anon_client, method, path):
+    r = _send(anon_client, method, path)
+    if path.startswith("/api/"):
+        assert r.status_code == 401
+    else:
+        assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(k for k, v in MIN_ROLE.items() if v != V))
+def test_role_below_min_forbidden(as_role, method, path):
+    below = next(r for r, rank in ROLE_RANK.items() if rank == ROLE_RANK[MIN_ROLE[(method, path)]] - 1)
+    assert _send(as_role(below), method, path).status_code == 403
