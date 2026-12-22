@@ -34,15 +34,22 @@
     <p class="empty">Onay bekleyen işlem yok.</p>
   {% endif %}
 
-  <h2 class="mt-24">Son çalışmalar</h2>
+  <div class="row-between mt-24">
+    <h2>{{ "Benim görevlerim" if mine else "Son çalışmalar" }}</h2>
+    {% if mine %}<a href="/agent">Tümü</a>{% else %}<a href="/agent?mine=1">Benim görevlerim</a>{% endif %}
+  </div>
   {% if runs %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Görev</th><th>Durum</th><th>Model</th><th>Zaman</th></tr></thead>
+      <thead><tr><th>Görev</th><th>Durum</th><th>Başlatan</th><th>Kararlar</th><th>Model</th><th>Zaman</th></tr></thead>
       <tbody>
-        {% for r in runs %}
+        {% for r, decisions in runs %}
           <tr>
             <td><a href="/agent/runs/{{ r.id }}">{{ r.question | truncate(80) }}</a></td>
             <td><span class="badge {{ r.status }}">{{ r.status | label }}</span></td>
+            <td class="muted">{{ r.started_by or "—" }}</td>
+            <td class="muted">
+              {% for a in decisions %}{{ a.decided_by }} {{ "reddetti" if a.status == "REJECTED" else "onayladı" }} {{ a.decided_at | dt }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}
+            </td>
             <td class="muted">{{ r.model }}</td>
             <td class="muted">{{ r.created_at | dt }}</td>
           </tr>

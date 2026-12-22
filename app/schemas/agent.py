@@ -66,6 +66,7 @@ class RunOut(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     failure_code: str | None
+    started_by: str | None  # e-posta ya da "api:<ad>"; 1c öncesi run'larda boş
     # Adımların toplamı; hiçbir adımda bilgi yoksa None (mock ya da fiyatı bilinmeyen model).
     input_tokens: int | None
     output_tokens: int | None

@@ -2,7 +2,7 @@ import uuid
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                         .order_by(PendingAction.created_at)).all()
     return RunOut(id=run.id, question=run.question, model=run.model, status=run.status,
                   answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
+                  started_by=run.started_by,
                   failure_code=run.failure_code,
                   input_tokens=_total(st.input_tokens for st in run.steps),
                   output_tokens=_total(st.output_tokens for st in run.steps),
@@ -59,8 +60,9 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
 
 
 @router.post("/runs", response_model=ApiResponse[RunOut], dependencies=[Depends(require(Role.AGENT))])
-def create_run(payload: RunCreate, s: SessionDep):
-    return ok(run_out(s, agent_runs.create_run(s, payload.question)))
+def create_run(payload: RunCreate, request: Request, s: SessionDep):
+    p = request.state.principal
+    return ok(run_out(s, agent_runs.create_run(s, payload.question, p.display, p.user_id)))
 
 
 @router.get("/runs/{run_id}", response_model=ApiResponse[RunOut])

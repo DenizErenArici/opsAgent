@@ -83,7 +83,7 @@ def test_empty_final_answer_marks_failed(db):
 
 def test_create_run_does_not_call_model_and_worker_runs_it(db, drain):
     # İstek modeli çağırmaz: run oluşur + iş kuyruğa düşer; ajanı worker çalıştırır.
-    run = agent_runs.create_run(db, "Açık talepleri listele (0532 123 45 67)")
+    run = agent_runs.create_run(db, "Açık talepleri listele (0532 123 45 67)", "test", None)
     assert run.status == RunStatus.RUNNING and run.steps == []
     assert "0532" not in run.question  # kayıt yine maskeli
     assert drain() == 1
@@ -118,13 +118,13 @@ def test_create_run_does_not_build_model(db, monkeypatch):
         raise RuntimeError("GEMINI_API_KEY yok")
 
     monkeypatch.setattr(models, "get_model", broken)
-    run = agent_runs.create_run(db, "Açık talepleri listele")
+    run = agent_runs.create_run(db, "Açık talepleri listele", "test", None)
     assert run.status == RunStatus.RUNNING
 
 
 def test_worker_records_model_that_actually_ran(db, drain):
     # Review 4: kayıttaki model adı, worker'ın gerçekten kullandığı model olmalı.
-    run = agent_runs.create_run(db, "Açık talepleri listele")
+    run = agent_runs.create_run(db, "Açık talepleri listele", "test", None)
     drain()
     db.refresh(run)
     assert run.model == "mock-scenario"
