@@ -94,3 +94,53 @@ def write_poison_file(data: SeedData, path: Path = POISON_FILE) -> None:
     # ensure_ascii=False: dosyada "ö" yerine "ö" görünsün, insan okuyabilsin.
     path.write_text(json.dumps(data.poisoned, ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8")
+
+
+# ---------- SaaS ölçek profili (Aşama 1c Task 6) ----------
+
+TENANT_ID_STRIDE = 1_000_000  # kiracı k'nın id'leri k * 1M'den başlar (Rezervix: 2 -> 1M ofseti ayrı, çakışmaz)
+INT4_MAX = 2**31 - 1
+
+
+def _shift(row: dict, offset: int) -> dict:
+    return {k: (v + offset if (k == "id" or k.endswith("_id")) and v is not None else v) for k, v in row.items()}
+
+
+def clone_tenants(session: Session, template: SeedData, tenant_ids: list[int], chunk_source_tenant: int = 1) -> None:
+    """Şablonu her kiracıya kopyalar (sahip rolüyle; commit etmez).
+
+    shortcut: klonlar aynı metin ve dağılımda; gerçek kiracılar çarpık, aşama 6 kayıt akışıyla gerçek dağılım ölçülür.
+    - Yazma COPY ile, kiracı kiracı (bellekte tek kiracı).
+    - Doküman parçaları embedding hesaplanmadan chunk_source_tenant'ın aynı slug'lı makalelerinden kopyalanır
+      (GPU yok); şablon makaleleri o kiracıda olmalı.
+    """
+    max_id = max(r["id"] for _, _, attr in TABLES for r in getattr(template, attr))
+    if tenant_ids and max(tenant_ids) * TENANT_ID_STRIDE + max_id > INT4_MAX:
+        raise ValueError(f"id int4 sınırını aşar: en fazla kiracı {(INT4_MAX - max_id) // TENANT_ID_STRIDE}")
+    source_slugs = set(session.scalars(text("SELECT slug FROM articles WHERE tenant_id = :t"),
+                                       {"t": chunk_source_tenant}))
+    missing = {a["slug"] for a in template.articles} - source_slugs
+    if missing:
+        raise ValueError(f"Şablon makaleleri kaynak kiracıda yok: {sorted(missing)[:5]}")
+
+    session.execute(insert(Tenant), [{"id": t, "slug": f"kiraci-{t}", "name": f"Kiracı {t}",
+                                      "description": "ölçek profili klon kiracısı"} for t in tenant_ids])
+    raw = session.connection().connection  # psycopg bağlantısı (aynı transaction)
+    for name, _, attr in TABLES:
+        rows = getattr(template, attr)
+        cols = list(dict.fromkeys(k for r in rows for k in r))  # satırlarda eksik anahtar olabilir
+        with raw.cursor() as cur, cur.copy(f"COPY {name} (tenant_id, {', '.join(cols)}) FROM STDIN") as cp:
+            for t in tenant_ids:
+                for r in rows:
+                    shifted = _shift(r, t * TENANT_ID_STRIDE)
+                    cp.write_row([t, *(shifted.get(c) for c in cols)])
+    for t in tenant_ids:
+        session.execute(text("""
+            INSERT INTO doc_chunks (tenant_id, article_id, chunk_no, content, embedding, tsv, embedder, source_md5)
+            SELECT :t, a2.id, c.chunk_no, c.content, c.embedding, c.tsv, c.embedder, c.source_md5
+            FROM doc_chunks c
+            JOIN articles a1 ON a1.id = c.article_id
+            JOIN articles a2 ON a2.tenant_id = :t AND a2.slug = a1.slug
+            WHERE c.tenant_id = :src"""), {"t": t, "src": chunk_source_tenant})
+    for name in ["tenants", *(n for n, _, _ in TABLES), "doc_chunks"]:
+        session.execute(text(f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), (SELECT max(id) FROM {name}))"))

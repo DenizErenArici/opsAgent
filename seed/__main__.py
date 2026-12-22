@@ -1,7 +1,7 @@
-"""Tek komutla seed: python -m seed [--seed N] [--profile small|large]
+"""Tek komutla seed: python -m seed [--seed N] [--profile small|large|saas]
 
 İki örnek kiracıyı (Defterix: profil boyutunda, Rezervix: küçük) boşaltıp yeniden doldurur ve
-eval/data/poisoned.json'u yazar. Tablo sahibi rolüyle çalışır (.env OWNER_DATABASE_URL).
+eval/data/poisoned.json'u yazar. saas = large + 998 klon kiracı (≈1M talep, Aşama 1c ölçümü). Tablo sahibi rolüyle çalışır (.env OWNER_DATABASE_URL).
 """
 import argparse
 import time
@@ -14,17 +14,19 @@ from app.services import docs
 
 from .facts import DEFTERIX_MEMBERS, DEFTERIX_TENANT, PROFILES, SEED
 from .generate import generate
-from .load import TenantSeed, load, poison_file_for, write_poison_file
+from .load import TenantSeed, clone_tenants, load, poison_file_for, write_poison_file
 from .rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Örnek kiracıların (Defterix, Rezervix) sentetik verisini yükler.")
     parser.add_argument("--seed", type=int, default=SEED)
-    parser.add_argument("--profile", choices=PROFILES, default="small",
-                        help="small: geliştirme/test; large: ölçek ölçümü (10k müşteri, 100k talep)")
+    parser.add_argument("--profile", choices=["small", "large", "saas"], default="small",
+                        help="small: geliştirme/test; large: ölçek ölçümü (10k müşteri, 100k talep); "
+                             "saas: large + 998 klon kiracı (~1M talep)")
+    parser.add_argument("--tenants", type=int, default=1000, help="saas: toplam kiracı sayısı")
     args = parser.parse_args()
-    profile = PROFILES[args.profile]
+    profile = PROFILES["large" if args.profile == "saas" else args.profile]
 
     started = time.perf_counter()
     data = generate(args.seed, profile)
@@ -39,6 +41,11 @@ def main() -> None:
             # Kiracı ayarı: ORM yalnız bu kiracının makalelerini okur, parçalar onun tenant_id'sini alır.
             set_tenant(session, t.tenant["id"])
             counts[t.tenant["slug"]]["doc_chunks"] = docs.reindex_all(session)
+        if args.profile == "saas":
+            clone_ids = list(range(3, args.tenants + 1))
+            print(f"{len(clone_ids)} klon kiracı yazılıyor (COPY)...", flush=True)
+            clone_tenants(session, generate(args.seed, PROFILES["tenant"]), clone_ids)
+            counts["klonlar"] = {"kiracı": len(clone_ids)}
     write_poison_file(data, poison_file_for(profile))
     print(f"Toplam: {time.perf_counter() - started:.1f} sn")
 

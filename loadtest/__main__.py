@@ -29,24 +29,33 @@ def assign(users: int, mix: tuple[int, int, int]) -> list[str]:
     return [n for n, c in zip(names, counts) for _ in range(max(c, 0))]
 
 
+def keys_for_users(keys: list[str], users: int) -> list[str | None]:
+    """Kullanıcı i -> anahtar i mod n (her anahtar bir kiracı: trafik kiracılara dağılır)."""
+    return [keys[i % len(keys)] if keys else None for i in range(users)]
+
+
 async def run(base_url: str, users: int, duration_s: float, ramp_s: float,
               mix: tuple[int, int, int], seed: int = 1,
               transport: httpx.AsyncBaseTransport | None = None,
-              api_key: str | None = None) -> tuple[Recorder, float]:
+              api_keys: list[str] | None = None) -> tuple[Recorder, float]:
     rec = Recorder()
     kinds = assign(users, mix)
     limits = httpx.Limits(max_connections=users, max_keepalive_connections=users)
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
-    async with httpx.AsyncClient(base_url=base_url, timeout=30, limits=limits,
-                                 transport=transport, headers=headers) as client:
-        started = time.monotonic()
-        deadline = started + duration_s
-
+    user_keys = keys_for_users(api_keys or [], len(kinds))
+    clients = {k: httpx.AsyncClient(base_url=base_url, timeout=30, limits=limits, transport=transport,
+                                    headers={"Authorization": f"Bearer {k}"} if k else None)
+               for k in dict.fromkeys(user_keys)}
+    started = time.monotonic()
+    deadline = started + duration_s
+    try:
         async def one(i: int, kind: str):
             await asyncio.sleep(ramp_s * i / max(1, len(kinds)))  # kullanıcılar kademeli gelir
-            await USER_TYPES[kind](client, rec, random.Random(seed + i), deadline)
+            await USER_TYPES[kind](clients[user_keys[i]], rec, random.Random(seed + i), deadline)
 
         await asyncio.gather(*(one(i, k) for i, k in enumerate(kinds)))
+    finally:
+        for c in clients.values():
+            await c.aclose()
     return rec, time.monotonic() - started
 
 
@@ -71,7 +80,7 @@ def main() -> None:
     p.add_argument("--no-db", action="store_true", help="kuyruk metriklerini atla")
     p.add_argument("--tenant", default="defterix", help="run metriklerinin kiracısı (anahtarın kiracısı)")
     p.add_argument("--api-key", default=os.environ.get("OPSAGENT_API_KEY"),
-                   help="API anahtarı (ya da env OPSAGENT_API_KEY). Ajan kullanıcısı için rol AGENT+ onay için "
+                   help="API anahtarı ya da virgüllü liste (kiracı başına bir anahtar; env OPSAGENT_API_KEY). Ajan kullanıcısı için rol AGENT+ onay için "
                         "APPROVER+; sunucuda AGENT_RUNS_PER_HOUR yük testine göre yükseltilmeli (varsayılan 60)")
     a = p.parse_args()
     if not a.api_key:
@@ -86,7 +95,8 @@ def main() -> None:
             since = s.scalar(select(func.now()))  # DB saati: süreçler arası saat farkı olmasın
 
     print(f"{a.users} kullanıcı ({dict(zip(USER_TYPES, mix))}), {a.duration:.0f} sn, hedef {a.base_url}")
-    rec, took = asyncio.run(run(a.base_url, a.users, a.duration, a.ramp, mix, a.seed, api_key=a.api_key))
+    rec, took = asyncio.run(run(a.base_url, a.users, a.duration, a.ramp, mix, a.seed,
+                                 api_keys=[k.strip() for k in a.api_key.split(",") if k.strip()]))
     summary = rec.summary(took)
 
     queue = None
@@ -102,7 +112,8 @@ def main() -> None:
     out = REPORTS / f"load-{datetime.now():%Y%m%d-%H%M}-{a.label}.json"
     out.write_text(json.dumps({"meta": {"label": a.label, "users": a.users, "duration_s": round(took, 1),
                                         "mix": mix, "base_url": a.base_url,
-                                        "note": "üreteç ve sunucu aynı makinede"},
+                                        "note": "üreteç ve sunucu aynı makinede",
+                                        "keys": len(a.api_key.split(","))},
                                "endpoints": summary, "queue": queue},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nrapor: {out}")

@@ -64,3 +64,30 @@ def test_compare():
     a = {"endpoints": {"GET /t": {"p95": 200, "error_rate": 0.1}}}
     b = {"endpoints": {"GET /t": {"p95": 100, "error_rate": 0.0}}}
     assert compare(a, b) == [("GET /t", 200, 100, -50.0, 0.1, 0.0)]
+
+
+def test_keys_round_robin():
+    from loadtest.__main__ import keys_for_users
+    assert keys_for_users(["a", "b", "c"], 6) == ["a", "b", "c", "a", "b", "c"]
+    assert keys_for_users([], 2) == [None, None]
+
+
+def test_multiple_api_keys_used():
+    seen = set()
+
+    def handler(request):
+        seen.add(request.headers.get("authorization"))
+        return httpx.Response(200, json={"success": True, "data": []})
+    asyncio.run(run("http://x", 3, 0.3, 0, (100, 0, 0), transport=httpx.MockTransport(handler),
+                    api_keys=["k1", "k2", "k3"]))
+    assert seen == {"Bearer k1", "Bearer k2", "Bearer k3"}
+
+
+def test_case_ids_from_tenant(db):
+    from app.core.tenancy import set_tenant
+    from loadtest.explain import case_ids
+    set_tenant(db, 2)
+    ids = case_ids(db)
+    assert ids["ticket"] > 1_000_000 and ids["customer"] > 1_000_000
+    set_tenant(db, 1)
+    assert case_ids(db)["ticket"] < 1_000_000

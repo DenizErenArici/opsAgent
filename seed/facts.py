@@ -72,6 +72,8 @@ PROFILES = {
     "small": Profile("small", N_CUSTOMERS, N_TICKETS, WINDOW_DAYS, 0),
     # 60 gün yerine 365: yoksa günde ~1600 talep düşer, gerçekçi değil.
     "large": Profile("large", 10_000, 100_000, 365, 465),
+    # SaaS ölçek profilinde klon kiracı başına (Aşama 1c): 998 × 900 + Defterix large ≈ 1M talep.
+    "tenant": Profile("tenant", 90, 900, 365, 0),
 }
 
 # Case'te yok, biz seçtik (plan onayında kabul edildi).

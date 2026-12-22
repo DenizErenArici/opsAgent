@@ -183,3 +183,17 @@ def test_search_docs_tool_marks_stale_results(db):
     out = build_tools(db)["search_docs"]["fn"](query="İade Politikası iade talep")
     stale = [r for r in out["results"] if r.get("stale")]
     assert stale and "güncel" in out["note"]
+
+
+def test_small_tenant_vector_search_not_empty(db):  # 1c Review Focus 5
+    """Kiracı filtresiyle arama, büyük kiracının parçaları arasında küçük kiracıyı boş döndürmemeli
+    (HNSW + filtre tuzağı; ölçekteki davranış loadtest.explain raporunda)."""
+    from app.core.tenancy import set_tenant
+    set_tenant(db, 2)
+    docs.reindex_all(db)
+    results = docs.search(db, "randevu iptal ön ödeme")
+    own = set(db.scalars(select(Article.slug)))
+    set_tenant(db, 1)
+    assert results and {r["slug"] for r in results} <= own  # sadece Rezervix makaleleri
+    # Vektör ayağı da sonuç getirmeli (tam metin tek başına testi geçirmesin): score yalnız vektör adayında dolu.
+    assert any(r["score"] is not None for r in results)

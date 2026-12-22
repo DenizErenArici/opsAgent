@@ -154,3 +154,37 @@ def test_seed_users_and_memberships(session):
     assert by_email["danisman@example.com"] == {(1, "AGENT"), (2, "VIEWER")}
     assert {role for t, role in sum(map(list, by_email.values()), []) if t == 1} >= {"OWNER", "APPROVER", "AGENT", "VIEWER"}
     assert session.scalar(text("SELECT count(*) FROM users WHERE email = 'danisman@example.com'")) == 1
+
+
+def test_clone_tenants(db, as_owner):
+    """SaaS ölçek profili (1c Task 6): klonlar COPY ile, id'ler kiracı ofsetli, embedding kopya."""
+    from seed.facts import PROFILES
+    from seed.load import clone_tenants
+
+    template = generate(7, PROFILES["tenant"])
+    with as_owner() as s:
+        art = s.scalar(text("SELECT id FROM articles WHERE tenant_id = 1 AND status = 'PUBLISHED' ORDER BY id LIMIT 1"))
+        s.execute(text("INSERT INTO doc_chunks (tenant_id, article_id, chunk_no, content, embedding, embedder, source_md5) "
+                       "VALUES (1, :a, 1, 'parça', array_fill(0.5, ARRAY[1024])::vector, 'test', 'md5')"), {"a": art})
+        clone_tenants(s, template, [3, 4])
+        for t in (3, 4):
+            n = {tbl: s.scalar(text(f"SELECT count(*) FROM {tbl} WHERE tenant_id = :t"), {"t": t})
+                 for tbl in ("customers", "tickets", "ticket_messages", "articles")}
+            assert n == {"customers": 90, "tickets": 900, "ticket_messages": len(template.messages), "articles": 35}
+        assert s.scalar(text("SELECT min(id) FROM tickets WHERE tenant_id = 3")) == 3_000_001
+        assert s.scalar(text("SELECT slug FROM tenants WHERE id = 4")) == "kiraci-4"
+        copied = s.scalar(text("SELECT embedding = array_fill(0.5, ARRAY[1024])::vector FROM doc_chunks "
+                               "WHERE tenant_id = 3"))
+        assert copied is True
+        # Sequence klonların üstünde: yeni talep çakışmaz.
+        assert s.scalar(text("SELECT nextval(pg_get_serial_sequence('tickets', 'id'))")) > 4_000_000
+    set_tenant(db, 3)
+    assert db.scalar(text("SELECT count(*) FROM tickets")) == 900  # uygulama rolü + RLS: sadece kendi
+    set_tenant(db, 1)
+
+
+def test_clone_rejects_int4_overflow(db, as_owner):
+    from seed.facts import PROFILES
+    from seed.load import clone_tenants
+    with as_owner() as s, pytest.raises(ValueError, match="int4"):
+        clone_tenants(s, generate(7, PROFILES["tenant"]), [2200])
