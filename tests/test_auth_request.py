@@ -120,3 +120,16 @@ def test_agent_runs_rate_limited_per_tenant(as_role, monkeypatch):
     c = as_role(Role.AGENT)
     codes = [c.post("/api/v1/agent/runs", json={"question": "açık talepler"}).status_code for _ in range(3)]
     assert codes[2] == 429 and codes[:2] != [429, 429]
+
+
+def test_removed_from_current_tenant_goes_to_select(anon_client, db, as_owner):
+    """İki şirketli kullanıcı birinden çıkarılınca girişe değil şirket seçimine düşer."""
+    user = auth.active_user(db, "danisman@example.com")
+    token, session = auth.create_session(db, user, "127.0.0.1", "pytest")
+    session.tenant_id = 1
+    anon_client.cookies.set(COOKIE, token)
+    assert anon_client.get("/tickets").status_code == 200
+    with as_owner() as s:
+        s.execute(text("DELETE FROM memberships WHERE tenant_id = 1 AND user_id = :u"), {"u": user.id})
+    r = anon_client.get("/tickets", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/select-tenant"

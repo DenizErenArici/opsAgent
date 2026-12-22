@@ -1,4 +1,5 @@
 """Panel girişi (Aşama 1b, spec §6.3): e-posta kodu, DB oturumu, şirket seçimi, çıkış."""
+import logging
 import re
 from datetime import timedelta
 
@@ -43,6 +44,7 @@ def test_login_flow_single_tenant(anon_client, mailer):
 
 
 def test_code_never_leaves_server(anon_client, mailer, caplog):  # Review Focus 1
+    caplog.set_level(logging.DEBUG)  # INFO/DEBUG loglarına da sızmasın
     r1 = _request_code(anon_client, "temsilci@example.com")
     code = _code(mailer)
     wrong = "000000" if code != "000000" else "111111"

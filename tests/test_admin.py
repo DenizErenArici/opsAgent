@@ -52,3 +52,16 @@ def test_unknown_tenant_exit_nonzero(as_owner, capsys):
     with as_owner() as s:
         assert admin.main(["api-key", "create", "--tenant", "yok-boyle", "--name", "x", "--role", "VIEWER"], s) != 0
     assert "yok-boyle" in capsys.readouterr().err
+
+
+def test_admin_remove_without_membership_errors(as_owner, capsys):
+    with as_owner() as s:
+        assert admin.main(["user", "remove", "--email", "temsilci@example.com", "--tenant", "rezervix"], s) == 1
+    assert "üyeliği yok" in capsys.readouterr().err
+
+
+def test_admin_add_updates_name(as_owner):
+    with as_owner() as s:
+        admin.main(["user", "add", "--email", "temsilci@example.com", "--name", "Yeni Ad", "--tenant", "defterix",
+                    "--role", "AGENT"], s)
+        assert s.scalar(select(User.name).where(User.email == "temsilci@example.com")) == "Yeni Ad"

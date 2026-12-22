@@ -27,3 +27,26 @@ def test_purge_expired(db):
     db.execute(text("UPDATE rate_limits SET window_start = now() - interval '2 days' WHERE key = 't:old'"))
     assert purge_expired(db, timedelta(days=1)) == 1
     assert db.scalar(text("SELECT count(*) FROM rate_limits WHERE key LIKE 't:%'")) == 1
+
+
+def test_housekeeping_purges_old_rate_limits(db):
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text
+
+    from app import worker
+    db.execute(text("INSERT INTO rate_limits (key, window_start, count) VALUES "
+                    "('eski', now() - interval '2 days', 1), ('yeni', now(), 1)"))
+    assert worker.housekeeping(db, datetime.now(timezone.utc)) == 1
+    assert set(db.scalars(text("SELECT key FROM rate_limits WHERE key IN ('eski', 'yeni')"))) == {"yeni"}
+
+
+def test_housekeeping_runs_at_most_hourly():
+    from datetime import datetime, timedelta, timezone
+
+    from app import worker
+    calls = []
+    t0 = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    worker._last_housekeeping = None
+    assert worker.housekeeping_due(t0) and not worker.housekeeping_due(t0 + timedelta(minutes=59))
+    assert worker.housekeeping_due(t0 + timedelta(minutes=61))

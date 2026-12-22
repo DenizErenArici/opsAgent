@@ -34,6 +34,8 @@ BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8010").strip().rstrip("/
 # Host başlığı bu listede değilse 400 (Host header injection). E-postadaki adres BASE_URL'den.
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 # X-Forwarded-For / CF-Connecting-IP sadece bu adreslerden gelen istekte okunur (app/core/netsec.py).
+# Kiracı başına saatlik ajan görevi sınırı (yük testinde yükselt).
+AGENT_RUNS_PER_HOUR = int(os.environ.get("AGENT_RUNS_PER_HOUR", "60") or 60)
 TRUSTED_PROXIES = {h.strip() for h in os.environ.get("TRUSTED_PROXIES", "").split(",") if h.strip()}
 SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or 587)

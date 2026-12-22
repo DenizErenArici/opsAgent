@@ -75,3 +75,14 @@ def test_every_state_changing_form_has_csrf_field():
     for f in TEMPLATES.glob("*.html"):
         for form in re.findall(r"<form[^>]*method=\"post\".*?</form>", f.read_text("utf-8"), re.S):
             assert 'name="csrf_token"' in form, f
+
+
+def test_testserver_not_hardcoded_in_app():
+    """Üretim kodu test host'una bağlı olmasın: testler ALLOWED_HOSTS'u env ile verir."""
+    from pathlib import Path
+    assert "testserver" not in (Path(__file__).parent.parent / "app" / "main.py").read_text(encoding="utf-8")
+
+
+def test_agent_runs_limit_from_config():
+    from app.core import config, ratelimit
+    assert ratelimit.AGENT_RUNS_PER_TENANT[0] == config.AGENT_RUNS_PER_HOUR

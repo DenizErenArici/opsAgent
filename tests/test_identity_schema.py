@@ -50,7 +50,7 @@ def test_app_role_least_privilege(owner_conn):
     assert not has("users", "INSERT") and not has("memberships", "INSERT") and not has("api_keys", "INSERT")
     assert not has("memberships", "UPDATE") and not has("users", "DELETE")
     assert not has("auth_sessions", "DELETE")  # oturum silinmez, iptal edilir (revoked_at)
-    assert has("users", "SELECT") and has("memberships", "SELECT") and has("api_keys", "UPDATE")
+    assert has("users", "SELECT") and has("memberships", "SELECT")  # api_keys: kolon düzeyi (ayrı test)
     assert has("login_codes", "UPDATE") and has("auth_sessions", "INSERT") and has("rate_limits", "DELETE")
 
 
@@ -77,3 +77,10 @@ def test_email_unique_case_insensitive(owner_session):
     _user(owner_session, "Ayni@Example.com")
     with pytest.raises(IntegrityError):
         _user(owner_session, "ayni@example.com")
+
+
+def test_api_key_only_last_used_updatable(owner_conn):
+    def col(c):
+        return owner_conn.scalar(text("SELECT has_column_privilege('opsagent_app', 'api_keys', :c, 'UPDATE')"),
+                                 {"c": c})
+    assert col("last_used_at") and not col("revoked_at") and not col("role") and not col("key_hash")

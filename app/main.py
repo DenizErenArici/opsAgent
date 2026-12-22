@@ -27,7 +27,7 @@ register_error_handlers(app)
 # Sıra: en son eklenen en dışta çalışır. Host kontrolü en dışta: yanlış Host başlığı hiçbir koda ulaşmaz
 # (Host başlığıyla üretilen adreslere zehirli alan adı girmesin).
 app.middleware("http")(security_headers)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*config.ALLOWED_HOSTS, "testserver"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(auth_router)
 app.include_router(web_router)

@@ -5,12 +5,13 @@ Arayüz tek fonksiyon: hit(anahtar, sınır, pencere) -> izin var mı. Şimdilik
 "yok" kararıyla (Faz A) uyumlu, birden çok süreç aynı sayacı görür. Redis uygulaması aynı arayüzle
 yol haritasında planlı (CLAUDE.md): istek başına IP sınırı gerekirse, ölçümden sonra.
 """
-import os
 from datetime import timedelta
 from typing import Protocol
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from app.core import config
 
 # (sınır, pencere). Değerler seçim (Claude): spec rakam vermiyor.
 CODE_PER_EMAIL = (5, timedelta(minutes=15))
@@ -18,7 +19,7 @@ CODE_PER_IP = (20, timedelta(minutes=15))
 VERIFY_PER_IP = (30, timedelta(minutes=15))
 # Çok IP'li kaba kuvvete karşı: 6 hane, e-posta başına saatte 10 deneme (kurbanı kilitleyebilir: KNOWN_GAPS).
 VERIFY_PER_EMAIL = (10, timedelta(hours=1))
-AGENT_RUNS_PER_TENANT = (int(os.environ.get("AGENT_RUNS_PER_HOUR", "60") or 60), timedelta(hours=1))
+AGENT_RUNS_PER_TENANT = (config.AGENT_RUNS_PER_HOUR, timedelta(hours=1))
 
 
 class RateLimiter(Protocol):
@@ -46,5 +47,5 @@ class PostgresRateLimiter:
 
 
 def purge_expired(s: Session, older_than: timedelta) -> int:
-    """Pencereleri çoktan bitmiş satırları siler (tablo sonsuz büyümesin). Çağrı yeri: seed, 1c'de günlük iş."""
+    """Pencereleri çoktan bitmiş satırları siler (tablo sonsuz büyümesin). Çağrı yeri: worker.housekeeping (saatlik)."""
     return s.execute(text("DELETE FROM rate_limits WHERE window_start < now() - :w"), {"w": older_than}).rowcount
