@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, can_transition
 from app.models.tables import PendingAction
+from app.services import audit
 from app.services import customers as customers_service
 from app.services import tickets as tickets_service
 
@@ -93,6 +94,8 @@ def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
         action.status = ActionStatus.FAILED
         action.decision_note = getattr(e, "message", str(e))
     s.flush()
+    audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"},
+                 {"status": str(action.status), "note": action.decision_note})
     return action
 
 
@@ -102,6 +105,8 @@ def reject(s: Session, action_id: uuid.UUID, decided_by: str, note: str) -> Pend
     action = _decide(s, action_id, ActionStatus.REJECTED, decided_by)
     action.decision_note = note.strip()
     s.flush()
+    audit.record(s, audit.ACTION_REJECTED, "action", action.id, {"status": "PENDING"},
+                 {"status": str(action.status), "note": action.decision_note})
     return action
 
 

@@ -122,6 +122,7 @@ def detail_context(s: Session, ticket_id: int, **extra) -> dict:
         "plan": plan,
         # Formda sadece izinli hedefler gösterilir; kuralın kendisi serviste.
         "allowed_statuses": sorted(TICKET_TRANSITIONS[ticket.status]),
+        "history": tickets_service.message_history(s, ticket),  # taslak sürümleri ve onaylayan
         "priorities": list(Priority),
         **extra,
     }
@@ -163,17 +164,50 @@ def ticket_add_note(
     ticket_id: int,
     request: Request,
     s: SessionDep,
-    author: Annotated[str, Form()] = "",
     body: Annotated[str, Form()] = "",
 ):
-    extra: dict = {"note_author": author.strip()}
-    if not author.strip() or not body.strip():
-        extra["note_error"] = "Ad ve not boş olamaz."
+    extra: dict = {}
+    if not body.strip():
+        extra["note_error"] = "Not boş olamaz."
     else:
+        # Yazar formdan değil oturumdan: başkası adına not yazılamaz.
         tickets_service.add_message(s, ticket_id, kind=MessageKind.INTERNAL_NOTE,
-                                    author=author.strip()[:100], body=body.strip())
+                                    author=request.state.principal.display, body=body.strip())
     return render(request, "ticket_detail.html", "_messages.html",
                   detail_context(s, ticket_id, **extra))
+
+
+@router.post("/tickets/{ticket_id}/drafts/{message_id}/edit", dependencies=[Depends(require(Role.AGENT))])
+def draft_edit(ticket_id: int, message_id: int, request: Request, s: SessionDep,
+               body: Annotated[str, Form()] = ""):
+    extra: dict = {}
+    try:
+        tickets_service.edit_draft(s, ticket_id, message_id, body)
+    except ValueError as e:
+        extra["draft_error"] = str(e)
+    except InvalidTransitionError as e:
+        extra["draft_error"] = e.message
+    return _after_draft(request, s, ticket_id, extra)
+
+
+@router.post("/tickets/{ticket_id}/drafts/{message_id}/approve", dependencies=[Depends(require(Role.APPROVER))])
+def draft_approve(ticket_id: int, message_id: int, request: Request, s: SessionDep,
+                  body: Annotated[str, Form()] = "", shown_md5: Annotated[str, Form()] = ""):
+    extra: dict = {}
+    try:
+        # Formdaki metin ve gösterilen sürüm: onaylayan gördüğünü (ve düzelttiğini) onaylar.
+        tickets_service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
+                                      body=body or None, shown_md5=shown_md5 or None)
+    except InvalidTransitionError as e:
+        extra["draft_error"] = e.message
+    return _after_draft(request, s, ticket_id, extra)
+
+
+def _after_draft(request: Request, s: Session, ticket_id: int, extra: dict):
+    # HTMX: hata da 200 ile parçada gösterilir (HTMX 4xx cevabı varsayılan olarak yerleştirmez).
+    if not is_partial(request) and not extra:
+        return RedirectResponse(f"/tickets/{ticket_id}", status_code=303)
+    return render(request, "ticket_detail.html", "_messages.html", detail_context(s, ticket_id, **extra))
 
 
 # ---------- Makaleler ----------
@@ -266,9 +300,13 @@ def article_update(article_id: int, request: Request, s: SessionDep,
 # ---------- Ajan ----------
 
 
-def _agent_page(request: Request, s: Session, error: str | None = None, question: str = ""):
+def _agent_page(request: Request, s: Session, error: str | None = None, question: str = "",
+                mine: bool = False):
+    user_id = request.state.principal.user_id
     return templates.TemplateResponse(request, "agent.html", {
-        "runs": agent_runs.recent_runs(s),
+        # API anahtarının kullanıcısı yok: "benim" listesi boş (-1 hiçbir run'a eşleşmez).
+        "runs": agent_runs.recent_runs(s, user_id=(user_id if user_id is not None else -1) if mine else None),
+        "mine": mine,
         "pending": [action_out(s, a) for a in actions_service.list_pending(s)],
         # Sadece ad gösteriliyor: modeli kurmak (anahtar kontrolü) sayfayı düşürmesin.
         "model_name": os.environ.get("AGENT_MODEL", "mock"),
@@ -277,15 +315,16 @@ def _agent_page(request: Request, s: Session, error: str | None = None, question
 
 
 @router.get("/agent")
-def agent_page(request: Request, s: SessionDep):
-    return _agent_page(request, s)
+def agent_page(request: Request, s: SessionDep, mine: bool = False):
+    return _agent_page(request, s, mine=mine)
 
 
 @router.post("/agent/runs", dependencies=[Depends(require(Role.AGENT))])
 def agent_start(request: Request, s: SessionDep, question: Annotated[str, Form()] = ""):
     if not question.strip():
         return _agent_page(request, s, error="Görev boş olamaz.")
-    run = agent_runs.create_run(s, question.strip()[:2000])
+    p = request.state.principal
+    run = agent_runs.create_run(s, question.strip()[:2000], p.display, p.user_id)
     return RedirectResponse(f"/agent/runs/{run.id}", status_code=303)
 
 

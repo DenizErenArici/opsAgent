@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import SessionDep, require
 from app.models.enums import MessageKind, Priority, Role, TicketCategory, TicketStatus
@@ -56,7 +56,8 @@ def update_ticket(ticket_id: int, payload: TicketUpdate, s: SessionDep):
 
 @router.post("/{ticket_id}/messages", status_code=201, response_model=ApiResponse[MessageOut],
              dependencies=[Depends(require(Role.AGENT))])
-def add_message(ticket_id: int, payload: MessageCreate, s: SessionDep):
+def add_message(ticket_id: int, payload: MessageCreate, request: Request, s: SessionDep):
+    # Yazar anahtarın adından (api:<ad>); gövdedeki eski 'author' alanı yok sayılır.
     message = service.add_message(s, ticket_id, kind=MessageKind(payload.kind),
-                                  author=payload.author, body=payload.body)
+                                  author=request.state.principal.display, body=payload.body)
     return ok(MessageOut.model_validate(message))

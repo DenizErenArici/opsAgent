@@ -6,7 +6,7 @@ from app.models.enums import ArticleKind, ArticleStatus
 from app.models.tables import Article
 from app.repositories import articles as repo
 from app.schemas.article import ArticleIn
-from app.services import jobs
+from app.services import audit, jobs
 
 
 def list_articles(s: Session, *, status: ArticleStatus | None = None,
@@ -29,12 +29,17 @@ def _ensure_slug_free(s: Session, slug: str, own_id: int | None = None) -> None:
         raise ConflictError(f"'{slug}' slug'ı başka bir makalede kullanılıyor")
 
 
+def _snapshot(a: Article) -> dict:
+    return {"title": a.title, "slug": a.slug, "status": str(a.status), "body": a.body}
+
+
 def create_article(s: Session, data: ArticleIn) -> Article:
     _ensure_slug_free(s, data.slug)
     article = Article(**data.model_dump())
     s.add(article)
     s.flush()
     s.refresh(article)  # updated_at veritabanında atanır
+    audit.record(s, audit.ARTICLE_CREATED, "article", article.id, after=_snapshot(article))
     # İndeksleme kuyrukta: embedding modeli yavaş ya da bozuksa bile makale hemen kaydolur.
     jobs.enqueue(s, "reindex_article", {"article_id": article.id})
     return article
@@ -43,10 +48,12 @@ def create_article(s: Session, data: ArticleIn) -> Article:
 def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
     article = get_article(s, article_id)
     _ensure_slug_free(s, data.slug, own_id=article_id)
+    before = _snapshot(article)
     for field, value in data.model_dump().items():
         setattr(article, field, value)
     s.flush()
     s.refresh(article)
+    audit.record(s, audit.ARTICLE_UPDATED, "article", article.id, before, _snapshot(article))
     # Sadece bu makalenin parçaları yenilenir (worker'da).
     jobs.enqueue(s, "reindex_article", {"article_id": article.id})
     return article

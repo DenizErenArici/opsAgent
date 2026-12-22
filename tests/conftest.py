@@ -12,6 +12,7 @@ from contextlib import contextmanager
 # load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
 os.environ["AGENT_MODEL"] = "mock"
 os.environ["SKILLS_DIR"] = os.path.join(os.path.dirname(__file__), "_no_skills")  # skills/ git dışı: testler ona bağlı olmasın
+os.environ["ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"  # TestClient host'u; üretim kodunda yok
 os.environ["RERANK_MODEL"] = ""  # .env'de açık olsa da testler Ollama'ya gitmez
 os.environ["INJECTION_MODEL"] = ""  # injection sınıflandırıcı da aynı sebeple kapalı
 os.environ["NAME_NER_MODEL"] = ""  # ad bulucu model katmanı kapalı (kural katmanı açık)
@@ -122,6 +123,8 @@ def _principal_override(db):
         from app.services.auth import active_user
         user_id = active_user(db, email).id  # users RLS altında: servis kimliği kurar
         request.state.principal = Principal(1, role, user_id, None, email, None, "Defterix")
+        from app.services.audit import set_actor
+        set_actor(db, email, user_id)  # gerçek bind_principal gibi: denetim kaydının "kim"i
         yield from _db_session_override(db)()
     return test_session
 

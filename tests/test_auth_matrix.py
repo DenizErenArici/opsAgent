@@ -37,6 +37,8 @@ MIN_ROLE = {
     ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
     ("GET", "/"): V, ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
     ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
+    ("POST", "/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
+    ("POST", "/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
     ("GET", "/articles"): V, ("GET", "/articles/new"): V, ("GET", "/articles/{article_id}"): V,
     ("GET", "/articles/{article_id}/edit"): V,
     ("POST", "/articles/new"): AG, ("POST", "/articles/{article_id}/edit"): AG,

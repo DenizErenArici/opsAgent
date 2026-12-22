@@ -18,6 +18,7 @@ from app.core.errors import AuthRequired, TenantRequired
 from app.core.tenancy import set_tenant
 from app.models.enums import Role
 from app.models.tables import ApiKey, Membership, Tenant, User
+from app.services import audit
 from app.services.auth import load_session, sha256_hex
 
 SESSION_COOKIE = "__Host-opsagent_session"
@@ -59,7 +60,9 @@ def _from_cookie(s: Session, token: str | None) -> Principal:
                     .join(User, User.id == Membership.user_id).join(Tenant, Tenant.id == Membership.tenant_id)
                     .where(Membership.user_id == session.user_id,
                            Membership.tenant_id == session.tenant_id)).first()
-    if row is None:  # şirketten çıkarılmış
+    if row is None:  # şirketten çıkarılmış: başka şirketi varsa seçime, yoksa girişe
+        if s.scalar(select(Membership.tenant_id).where(Membership.user_id == session.user_id).limit(1)) is not None:
+            raise TenantRequired("Bu şirkette üyeliğiniz yok; şirket seçin.")
         raise AuthRequired("Bu şirkette üyeliğiniz yok.")
     return Principal(session.tenant_id, row.role, session.user_id, None, row.email, session.csrf_token, row.name)
 
@@ -71,5 +74,6 @@ def bind_principal(s: Session, request: Request) -> Principal:
     else:
         p = _from_cookie(s, request.cookies.get(SESSION_COOKIE))
     set_tenant(s, p.tenant_id)
+    audit.set_actor(s, p.display, p.user_id)  # denetim kaydının "kim"i
     request.state.principal = p
     return p

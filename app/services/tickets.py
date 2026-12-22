@@ -1,8 +1,10 @@
 """Talep işlemleri. Panel ve ajan araçları (search_tickets, get_ticket, draft_reply,
 update_ticket_status) aynı fonksiyonları çağırır; kural tek yerde kalır.
 """
+import hashlib
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidTransitionError, NotFoundError
@@ -14,8 +16,9 @@ from app.models.enums import (
     TicketStatus,
     can_transition,
 )
-from app.models.tables import Ticket, TicketMessage
+from app.models.tables import AuditEvent, Ticket, TicketMessage
 from app.repositories import tickets as repo
+from app.services import audit
 
 MAX_LIMIT = 200
 
@@ -63,14 +66,20 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
     # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
     # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
     ticket = _get_plain(s, ticket_id, lock=True)
+    before: dict = {}
+    after: dict = {}
     # Aynı duruma "geçiş" bir şey değiştirmez; hata saymıyoruz (aynı isteği iki kez göndermek güvenli).
     if status is not None and status != ticket.status:
         if not can_transition(TICKET_TRANSITIONS, ticket.status, status):
             raise InvalidTransitionError(f"{ticket.status} -> {status} geçişi izinli değil")
+        before["status"], after["status"] = str(ticket.status), str(status)
         ticket.status = status
-    if priority is not None:
+    if priority is not None and priority != ticket.priority:
+        before["priority"], after["priority"] = str(ticket.priority), str(priority)
         ticket.priority = priority
     s.flush()
+    if after:
+        audit.record(s, audit.TICKET_UPDATED, "ticket", ticket_id, before, after)
     return ticket
 
 
@@ -87,4 +96,76 @@ def add_message(s: Session, ticket_id: int, *, kind: MessageKind, author: str,
     message = TicketMessage(ticket_id=ticket_id, kind=kind, author=author, body=body)
     s.add(message)
     s.flush()  # id ve created_at veritabanından gelsin
+    # Taslağın sürüm 1'i bu kayıt (sonraki sürümler draft.edited).
+    audit.record(s, audit.MESSAGE_ADDED, "message", message.id,
+                 after={"ticket_id": ticket_id, "kind": str(kind), "author": author, "body": body})
     return message
+
+
+# ---------- Taslak geçmişi (Aşama 1c) ----------
+# Sürümler ayrı tabloda değil denetim kaydında: sürüm 1 = message.added, sonrakiler draft.edited.
+# Onay = "gönderime hazır cevap" (REPLY); gerçek gönderim kanalı sonraki aşama (spec §6.11).
+
+
+def _draft_for_update(s: Session, ticket_id: int, message_id: int) -> TicketMessage:
+    # Kilit: iki onay ya da onay + düzenleme aynı anda gelirse ikincisi güncel türü görür.
+    m = s.scalar(select(TicketMessage).where(TicketMessage.id == message_id, TicketMessage.ticket_id == ticket_id)
+                 .with_for_update())
+    if m is None:
+        raise NotFoundError(f"Talep {ticket_id} için taslak {message_id} bulunamadı")
+    if m.kind != MessageKind.DRAFT:
+        raise InvalidTransitionError("Taslak zaten onaylandı" if m.kind == MessageKind.REPLY
+                                     else "Bu mesaj taslak değil")
+    return m
+
+
+def edit_draft(s: Session, ticket_id: int, message_id: int, body: str) -> TicketMessage:
+    body = body.strip()
+    if not body:
+        raise ValueError("Taslak boş olamaz")
+    m = _draft_for_update(s, ticket_id, message_id)
+    if body != m.body:
+        audit.record(s, audit.DRAFT_EDITED, "message", m.id, {"body": m.body}, {"body": body})
+        m.body = body
+        s.flush()
+    return m
+
+
+def body_md5(body: str) -> str:
+    """Onaylayana gösterilen sürümün parmak izi (formda gizli alan)."""
+    return hashlib.md5(body.encode()).hexdigest()
+
+
+def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
+                  body: str | None = None, shown_md5: str | None = None) -> TicketMessage:
+    """Onaylayan neyi gördüyse onu onaylar: gösterilen sürüm (shown_md5) bu arada değiştiyse ret;
+    formdaki metin farklıysa önce onaylayanın düzenlemesi olarak kaydedilir, sonra onaylanır."""
+    m = _draft_for_update(s, ticket_id, message_id)
+    if shown_md5 is not None and body_md5(m.body) != shown_md5:
+        raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")
+    if body is not None and body.strip() and body.strip() != m.body:
+        audit.record(s, audit.DRAFT_EDITED, "message", m.id, {"body": m.body}, {"body": body.strip()})
+        m.body = body.strip()
+    audit.record(s, audit.DRAFT_APPROVED, "message", m.id, {"kind": "DRAFT", "author": m.author},
+                 {"kind": "REPLY", "author": approver[:100], "body": m.body})
+    m.kind, m.author = MessageKind.REPLY, approver[:100]
+    s.flush()
+    return m
+
+
+def draft_versions(s: Session, message_id: int) -> list:
+    return [e for e in audit.history(s, "message", message_id)
+            if e.action in (audit.MESSAGE_ADDED, audit.DRAFT_EDITED)]
+
+
+def message_history(s: Session, ticket: Ticket) -> dict[int, list]:
+    """Talep sayfası için: taslak/cevap mesajı -> denetim kayıtları (tek sorgu)."""
+    ids = [str(m.id) for m in ticket.messages if m.kind in (MessageKind.DRAFT, MessageKind.REPLY)]
+    if not ids:
+        return {}
+    rows = s.scalars(select(AuditEvent).where(AuditEvent.target_type == "message", AuditEvent.target_id.in_(ids))
+                     .order_by(AuditEvent.at, AuditEvent.id))
+    out: dict[int, list] = {}
+    for e in rows:
+        out.setdefault(int(e.target_id), []).append(e)
+    return out

@@ -1,0 +1,51 @@
+"""Denetim kaydı (Aşama 1c, DECISIONS #43): kim, ne zaman, neyi, önce/sonra.
+
+- Kayıt işlemle aynı transaction'da yazılır: işlem geri alınırsa kaydı da gider ("oldu" diyen yalnız
+  kayıt kalmaz); commit çağıranın.
+- "Kim" oturumda taşınır (kiracı gibi): istekte bind_principal, worker'da "OpsAgent", CLI'de "cli"
+  kurar. Servis imzaları değişmez; kurulmamışsa "system".
+- Uygulama rolü bu tabloda sadece ekler ve okur (migration d4e5f6a7b8c9).
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.tables import AuditEvent
+
+TICKET_UPDATED = "ticket.updated"
+MESSAGE_ADDED = "message.added"
+DRAFT_EDITED = "draft.edited"
+DRAFT_APPROVED = "draft.approved"
+ACTION_APPROVED = "action.approved"
+ACTION_REJECTED = "action.rejected"
+ARTICLE_CREATED = "article.created"
+ARTICLE_UPDATED = "article.updated"
+MEMBER_ADDED = "member.added"
+MEMBER_REMOVED = "member.removed"
+API_KEY_CREATED = "api_key.created"
+API_KEY_REVOKED = "api_key.revoked"
+CUSTOMER_PLAN_CHANGED = "customer.plan_changed"
+
+_KEY = "actor"
+
+
+def set_actor(s: Session, display: str, user_id: int | None = None) -> None:
+    s.info[_KEY] = (display[:100], user_id)
+
+
+def record(s: Session, action: str, target_type: str, target_id: str | int,
+           before: dict | None = None, after: dict | None = None, *, tenant_id: int | None = None) -> AuditEvent:
+    """tenant_id sadece CLI için (sahip rolü, kiracısı komuttan); verilmezse oturumun kiracısı."""
+    actor, user_id = s.info.get(_KEY, ("system", None))
+    event = AuditEvent(actor=actor, actor_user_id=user_id, action=action, target_type=target_type,
+                       target_id=str(target_id), before=before, after=after)
+    if tenant_id is not None:
+        event.tenant_id = tenant_id
+    s.add(event)
+    s.flush()
+    return event
+
+
+def history(s: Session, target_type: str, target_id: str | int) -> list[AuditEvent]:
+    return list(s.scalars(select(AuditEvent).where(
+        AuditEvent.target_type == target_type, AuditEvent.target_id == str(target_id))
+        .order_by(AuditEvent.at, AuditEvent.id)))

@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    BigInteger,
     Enum,
     ForeignKey,
     Index,
@@ -250,10 +251,14 @@ class AgentRun(TenantScoped, Base):
     failure_code: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = created_at_col()
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Kim başlattı (Aşama 1c): e-posta ya da "api:<ad>"; user_id API anahtarında boş.
+    started_by: Mapped[str | None] = mapped_column(String(100))
+    started_by_user_id: Mapped[int | None] = mapped_column()
 
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.step_no")
 
-    __table_args__ = (Index("ix_agent_runs_created_at", "tenant_id", "created_at"),)  # son run'lar
+    __table_args__ = (Index("ix_agent_runs_created_at", "tenant_id", "created_at"),  # son run'lar
+                      Index("ix_agent_runs_starter", "tenant_id", "started_by_user_id", "created_at"))
 
 
 class PendingAction(TenantScoped, Base):
@@ -302,6 +307,27 @@ class AgentStep(TenantScoped, Base):
         # Aynı run'da aynı adım numarası iki kez olamaz. Bu kısıt (run_id, ...) index'i de sağlar.
         UniqueConstraint("run_id", "step_no"),
     )
+
+
+# ---------- Denetim kaydı ----------
+
+class AuditEvent(TenantScoped, Base):
+    """Kim, ne zaman, neyi değiştirdi (Aşama 1c). Salt-eklenir: uygulama rolü UPDATE/DELETE yapamaz.
+    Taslak sürümleri de burada (önce/sonra gövde); app/services/audit.py yazar."""
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = created_at_col()
+    actor: Mapped[str] = mapped_column(String(100))  # e-posta, "api:<ad>", "OpsAgent", "cli", "system"
+    actor_user_id: Mapped[int | None] = mapped_column()  # FK yok: kullanıcı silinse de kayıt kalır
+    action: Mapped[str] = mapped_column(String(64))
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[str] = mapped_column(String(64))
+    before: Mapped[dict | None] = mapped_column(JSONB)
+    after: Mapped[dict | None] = mapped_column(JSONB)
+
+    __table_args__ = (Index("ix_audit_events_target", "tenant_id", "target_type", "target_id", "at"),
+                      Index("ix_audit_events_at", "tenant_id", "at"))
 
 
 # ---------- İş kuyruğu ----------
@@ -426,4 +452,4 @@ class RateLimit(Base):
 
 # Kiracıya ait tablolar: RLS politikası (migration a1b2c3d4e5f6) ve sızıntı testleri bu listeyi kullanır.
 TENANT_TABLES = [m.__tablename__ for m in (Plan, Customer, Subscription, Ticket, TicketMessage, Article,
-                                           DocChunk, AgentRun, PendingAction, AgentStep)]
+                                           DocChunk, AgentRun, PendingAction, AgentStep, AuditEvent)]

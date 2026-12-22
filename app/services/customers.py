@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConflictError, NotFoundError
 from app.models.tables import Customer, Plan, Subscription
 from app.repositories import customers as repo
+from app.services import audit
 
 
 def get_customer_with_plan(s: Session, customer_id: int) -> tuple[Customer, Plan]:
@@ -47,4 +48,6 @@ def change_plan(s: Session, customer_id: int, plan_code: str, *, changed_by: str
                        changed_by=changed_by, change_reason=reason)
     s.add(sub)
     s.flush()
+    audit.record(s, audit.CUSTOMER_PLAN_CHANGED, "customer", customer_id, {"plan": current.code},
+                 {"plan": plan_code, "reason": reason})
     return sub

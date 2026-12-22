@@ -1,4 +1,5 @@
 """Jinja ayarları ve görüntüleme filtreleri (para, tarih, limit)."""
+import hashlib
 import json
 from datetime import datetime
 from decimal import Decimal
@@ -8,10 +9,18 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 from app.core.config import TR
+from app.models.enums import ROLE_RANK, Role
+
+
+def _can(principal, min_role: str) -> bool:
+    """Şablonda düğme göstermek için; asıl kontrol yolda (require)."""
+    return principal is not None and ROLE_RANK[principal.role] >= ROLE_RANK[Role(min_role)]
+
 
 def _principal(request: Request) -> dict:
     """Her şablonda `principal`: giriş yapan kişi (üst çubuk, CSRF alanı). Giriş sayfalarında None."""
-    return {"principal": getattr(request.state, "principal", None)}
+    p = getattr(request.state, "principal", None)
+    return {"principal": p, "can": lambda min_role: _can(p, min_role)}
 
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates", context_processors=[_principal])
@@ -48,13 +57,14 @@ LABELS = {
     "BILLING": "Fatura", "PAYMENT": "Ödeme", "INTEGRATION": "Entegrasyon",
     "ACCOUNT": "Hesap", "OTHER": "Diğer",
     "LOW": "Düşük", "MEDIUM": "Orta", "HIGH": "Yüksek",
-    "CUSTOMER": "Müşteri", "REPLY": "Temsilci", "DRAFT": "Taslak cevap",
+    "CUSTOMER": "Müşteri", "REPLY": "Cevap", "DRAFT": "Taslak cevap",
     "INTERNAL_NOTE": "İç not",
     "HELP": "Yardım", "POLICY": "İç politika", "PUBLISHED": "Yayında",
     "WAITING_APPROVAL": "Onay bekliyor", "DONE": "Tamamlandı", "FAILED": "Başarısız",
     "RUNNING": "Çalışıyor",
 }
 templates.env.filters["label"] = lambda v: LABELS.get(str(v), str(v))
+templates.env.filters["md5"] = lambda v: hashlib.md5(str(v).encode()).hexdigest()  # taslak sürüm parmak izi
 
 
 def render_error(request: Request, status: int, message: str):

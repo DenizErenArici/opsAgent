@@ -10,16 +10,18 @@ import threading
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
 from app.agent.adapters.base import model_name
 from app.agent.models import get_model
+from app.core import ratelimit
 from app.core.db import SessionLocal
 from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import AgentRun, Article, Job
-from app.services import agent_runs, docs, jobs
+from app.services import agent_runs, audit, docs, jobs
 
 logger = logging.getLogger("opsagent.worker")
 
@@ -92,6 +94,7 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
     try:
         with scope() as s:
             set_tenant(s, tenant_id)
+            audit.set_actor(s, "OpsAgent")  # ajanın yazdıkları (taslak) kayda ajan adıyla girer
             HANDLERS[kind](s, payload)
     except Exception as e:  # noqa: BLE001 — iş hatası worker'ı düşürmez; kayda geçer, yeniden denenir
         logger.exception("iş %s (%s) hata verdi", job_id, kind)
@@ -114,6 +117,36 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
     return True
 
 
+HOUSEKEEPING_EVERY = timedelta(hours=1)
+_last_housekeeping: datetime | None = None
+_housekeeping_lock = threading.Lock()
+
+
+def housekeeping_due(now: datetime) -> bool:
+    """Süreç içinde en fazla saatte bir. Birden çok worker süreci de çalıştırsa DELETE zararsız."""
+    global _last_housekeeping
+    with _housekeeping_lock:
+        if _last_housekeeping is not None and now - _last_housekeeping < HOUSEKEEPING_EVERY:
+            return False
+        _last_housekeeping = now
+        return True
+
+
+def housekeeping(s: Session, now: datetime) -> int:
+    """Platform tablolarının temizliği: süresi çoktan dolmuş hız sınırı sayaçları. Silinen satır sayısı."""
+    return ratelimit.purge_expired(s, timedelta(days=1))
+
+
+def _maybe_housekeeping() -> None:
+    now = datetime.now(timezone.utc)
+    if housekeeping_due(now):
+        try:
+            with SessionLocal.begin() as s:
+                logger.info("temizlik: %d hız sınırı satırı silindi", housekeeping(s, now))
+        except Exception:  # noqa: BLE001 — temizlik hatası iş işlemeyi durdurmaz
+            logger.exception("temizlik hata verdi")
+
+
 def serve(concurrency: int, stop: threading.Event) -> list[threading.Thread]:
     """concurrency iş parçacığı, her biri kendi run_once döngüsünde. stop gelince elindeki işi
     bitirip durur. İş parçacığı yeterli: model/embedding çağrısı ağ beklemesi (GIL serbest).
@@ -123,6 +156,7 @@ def serve(concurrency: int, stop: threading.Event) -> list[threading.Thread]:
     """
     def loop():
         while not stop.is_set():
+            _maybe_housekeeping()
             if not run_once():
                 stop.wait(POLL_SECONDS)
 

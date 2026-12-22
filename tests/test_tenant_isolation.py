@@ -16,9 +16,10 @@ from sqlalchemy import func, select
 
 from app.agent.tools import TOOLS, build_tools
 from app.core.tenancy import set_tenant
-from app.models.enums import ActionStatus
-from app.models.tables import AgentRun, Article, Customer, Job, PendingAction, Ticket
+from app.models.enums import ActionStatus, MessageKind
+from app.models.tables import AgentRun, Article, Customer, Job, PendingAction, Ticket, TicketMessage
 from app.services import docs
+from app.services import tickets as tickets_service
 from seed.rezervix import ID_OFFSET
 
 REZ = ID_OFFSET + 1  # Rezervix'in ilk talebi, müşterisi ve makalesi
@@ -266,6 +267,22 @@ def test_panel_creates_rows_in_own_tenant(client, db):
     assert (db.get(AgentRun, run_id).tenant_id, article.tenant_id) == (1, 1)
 
 
+@pytest.mark.parametrize("action", ["edit", "approve"])
+def test_panel_draft_of_other_tenant_hidden(client, db, action):
+    set_tenant(db, 2)
+    draft_id = tickets_service.add_message(db, REZ, kind=MessageKind.DRAFT, author="OpsAgent", body="rez taslağı").id
+    db.commit()
+    set_tenant(db, 1)
+    form = {"body": "ele geçirildi"}
+    a = client.post(f"/tickets/{REZ}/drafts/{draft_id}/{action}", data=form)
+    b = client.post(f"/tickets/{MISSING}/drafts/{MISSING}/{action}", data=form)
+    assert a.status_code == 404 and _same(a.text.replace(str(REZ), "<id>"), draft_id, b.text, MISSING)
+    set_tenant(db, 2)
+    m = db.get(TicketMessage, draft_id)
+    assert (m.kind, m.body) == (MessageKind.DRAFT, "rez taslağı")
+    set_tenant(db, 1)
+
+
 def test_matrix_covers_all_panel_routes():
     # Panel yolları şemada yok (include_in_schema=False): router'dan okunur. Yeni sayfa matrise girmezse kırmızı.
     from fastapi.routing import APIRoute
@@ -276,5 +293,6 @@ def test_matrix_covers_all_panel_routes():
         return re.sub(r"\{[^}]+\}", "{id}", re.sub(r"/(approve|reject)$", "/{decision}", p))
 
     routes = {(m, norm(r.path)) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
-    covered = {(m, norm(p)) for m, p, _ in PANEL} | {("GET", "/agent/runs/{id}"), ("POST", "/agent/actions/{id}/{id}")}
+    covered = ({(m, norm(p)) for m, p, _ in PANEL} | {("GET", "/agent/runs/{id}"), ("POST", "/agent/actions/{id}/{id}")}
+               | {("POST", "/tickets/{id}/drafts/{id}/edit"), ("POST", "/tickets/{id}/drafts/{id}/{id}")})  # approve -> {decision}
     assert routes - covered - PANEL_LISTS - PANEL_CREATE - PANEL_NO_DATA == set()

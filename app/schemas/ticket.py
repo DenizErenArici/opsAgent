@@ -21,7 +21,6 @@ class TicketUpdate(BaseModel):
 
 class MessageCreate(BaseModel):
     kind: Literal["INTERNAL_NOTE", "DRAFT"]  # müşteri mesajı ve gönderilmiş cevap eklenemez
-    author: str = Field(min_length=1, max_length=100)
     body: str = Field(min_length=1, max_length=10_000)
 
 

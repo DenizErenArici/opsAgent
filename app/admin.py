@@ -19,6 +19,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.tenancy import tenant_id_by_slug
 from app.models.enums import Role
 from app.models.tables import ApiKey, AuthSession, Membership, User
+from app.services import audit
 from app.services.auth import normalize_email, sha256_hex
 
 
@@ -34,12 +35,16 @@ def add_user(s: Session, email: str, name: str, slug: str, role: Role) -> None:
         user = User(email=email, name=name)
         s.add(user)
         s.flush()
+    else:
+        user.name = name
     member = s.scalar(select(Membership).where(Membership.user_id == user.id, Membership.tenant_id == tenant_id))
+    before = None if member is None else {"role": str(member.role)}
     if member is None:
         s.add(Membership(user_id=user.id, tenant_id=tenant_id, role=role))
     else:
         member.role = role
     s.flush()
+    audit.record(s, audit.MEMBER_ADDED, "user", email, before, {"role": str(role)}, tenant_id=tenant_id)
 
 
 def remove_user(s: Session, email: str, slug: str) -> None:
@@ -49,7 +54,12 @@ def remove_user(s: Session, email: str, slug: str) -> None:
     user_id = s.scalar(select(User.id).where(User.email == normalize_email(email)))
     if user_id is None:
         raise NotFoundError(f"Kullanıcı '{email}' bulunamadı")
+    role = s.scalar(select(Membership.role).where(Membership.user_id == user_id, Membership.tenant_id == tenant_id))
+    if role is None:
+        raise NotFoundError(f"'{email}' kullanıcısının '{slug}' şirketinde üyeliği yok")
     s.execute(delete(Membership).where(Membership.user_id == user_id, Membership.tenant_id == tenant_id))
+    audit.record(s, audit.MEMBER_REMOVED, "user", normalize_email(email),
+                 {"role": str(role)}, tenant_id=tenant_id)
     s.execute(update(AuthSession).where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None),
                                         (AuthSession.tenant_id == tenant_id) | AuthSession.tenant_id.is_(None))
               .values(revoked_at=_now()))
@@ -58,9 +68,11 @@ def remove_user(s: Session, email: str, slug: str) -> None:
 def create_api_key(s: Session, slug: str, name: str, role: Role) -> str:
     """Anahtarı döner (bir kez gösterilir); DB'de önek + sha256(gizli). Kaybolursa yenisi üretilir."""
     prefix, secret = secrets.token_hex(4), secrets.token_urlsafe(32)
-    s.add(ApiKey(tenant_id=tenant_id_by_slug(s, slug), name=name, prefix=prefix,
-                 key_hash=sha256_hex(secret), role=role))
+    tenant_id = tenant_id_by_slug(s, slug)
+    s.add(ApiKey(tenant_id=tenant_id, name=name, prefix=prefix, key_hash=sha256_hex(secret), role=role))
     s.flush()
+    audit.record(s, audit.API_KEY_CREATED, "api_key", prefix, after={"name": name, "role": str(role)},
+                 tenant_id=tenant_id)
     return f"oa_{prefix}_{secret}"
 
 
@@ -70,9 +82,11 @@ def list_api_keys(s: Session, slug: str) -> list[ApiKey]:
 
 
 def revoke_api_key(s: Session, prefix: str) -> None:
-    if s.execute(update(ApiKey).where(ApiKey.prefix == prefix, ApiKey.revoked_at.is_(None))
-                 .values(revoked_at=_now())).rowcount == 0:
+    tenant_id = s.scalar(update(ApiKey).where(ApiKey.prefix == prefix, ApiKey.revoked_at.is_(None))
+                         .values(revoked_at=_now()).returning(ApiKey.tenant_id))
+    if tenant_id is None:
         raise NotFoundError(f"Etkin anahtar '{prefix}' bulunamadı")
+    audit.record(s, audit.API_KEY_REVOKED, "api_key", prefix, tenant_id=tenant_id)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -98,6 +112,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _run(s: Session, a: argparse.Namespace) -> None:
+    audit.set_actor(s, "cli")
     match a.cmd, a.action:
         case "user", "add":
             add_user(s, a.email, a.name, a.tenant, Role(a.role))

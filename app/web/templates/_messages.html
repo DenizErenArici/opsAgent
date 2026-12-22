@@ -8,21 +8,51 @@
         <strong>{{ m.author }}</strong>
         <span>{{ m.created_at | dt }}</span>
       </header>
-      <div class="body-text">{{ m.body }}</div>
+      {% set events = history.get(m.id, []) %}
+      {% set versions = events | selectattr("action", "in", ["message.added", "draft.edited"]) | list %}
+      {% set approval = events | selectattr("action", "equalto", "draft.approved") | first %}
+      {% if m.kind == "DRAFT" and can("AGENT") %}
+        <form method="post" action="/tickets/{{ t.id }}/drafts/{{ m.id }}/edit" class="stack"
+              hx-post="/tickets/{{ t.id }}/drafts/{{ m.id }}/edit" hx-target="#messages">
+          <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
+          <input type="hidden" name="shown_md5" value="{{ m.body | md5 }}">
+          <textarea name="body" maxlength="10000" required aria-label="Taslak metni">{{ m.body }}</textarea>
+          <div class="row">
+            <button type="submit">Taslağı kaydet</button>
+            {% if can("APPROVER") %}
+              <button type="submit" formaction="/tickets/{{ t.id }}/drafts/{{ m.id }}/approve"
+                      hx-post="/tickets/{{ t.id }}/drafts/{{ m.id }}/approve">Onayla</button>
+            {% endif %}
+          </div>
+        </form>
+      {% else %}
+        <div class="body-text">{{ m.body }}</div>
+      {% endif %}
+      {% if approval %}<p class="muted">Onaylayan: {{ approval.actor }} · {{ approval.at | dt }}</p>{% endif %}
+      {% if versions | length > 1 %}
+        <details class="my-8">
+          <summary>Sürümler ({{ versions | length }})</summary>
+          <ol class="versions">
+            {% for v in versions %}
+              <li><strong>Sürüm {{ loop.index }}</strong> · {{ v.actor }} · {{ v.at | dt }}
+                <div class="body-text">{{ v.after.body }}</div></li>
+            {% endfor %}
+          </ol>
+        </details>
+      {% endif %}
     </li>
   {% else %}
     <li class="empty">Henüz mesaj yok.</li>
   {% endfor %}
 </ul>
 
+{% if draft_error %}<p class="error-text" role="alert">{{ draft_error }}</p>{% endif %}
+
 <h2 class="mt-16">İç not ekle</h2>
 {% if note_error %}<p class="error-text">{{ note_error }}</p>{% endif %}
 <form method="post" action="/tickets/{{ t.id }}/notes" class="stack"
       hx-post="/tickets/{{ t.id }}/notes" hx-target="#messages" hx-indicator="#note-loading">
   <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
-  <label>Ad
-    <input name="author" value="{{ note_author or '' }}" maxlength="100" required>
-  </label>
   <label>Not (sadece ekip görür)
     <textarea name="body" maxlength="10000" required></textarea>
   </label>
