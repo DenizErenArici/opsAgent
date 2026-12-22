@@ -7,9 +7,12 @@ import logging
 import time
 from dataclasses import asdict
 
+from . import citations
 from .adapters.base import Model, ToolCall
 
 logger = logging.getLogger("opsagent.agent")
+
+MAX_CITE_REJECTIONS = 2  # sonra uydurma atıf silinir: her ret bir adım ve bir model çağrısı
 
 
 def tool_specs(tools: dict) -> list[dict]:
@@ -34,15 +37,20 @@ def execute_tool(call: ToolCall, tools: dict) -> dict:
         return {"error": f"{type(e).__name__}: araç çalışırken beklenmeyen bir hata oluştu"}
 
 
-def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
+def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must_draft: bool = False):
     """Soruyu cevaplayana ya da adım limitine gelene kadar döner.
 
     Dönüş: (son cevap, adım logu). Her adımda latency_ms var: araç adımında modelin o kararı
     vermesi + aracın çalışması, son adımda modelin cevabı yazması.
+    must_draft: görev taslak istiyor; draft_reply başarıyla çalışmadan biten cevap bir kez geri çevrilir
+    (eval k01: model taslağı cevaba yazıp kaydetmiyordu).
     """
     messages = [{"role": "user", "content": question}]
     specs = tool_specs(tools)
     log = []
+    calls = []  # (araç, sonuç): son cevaptaki kaynaklar bunlara karşı doğrulanır (app/agent/citations.py)
+    rejections = 0
+    draft_nudged = False
 
     for step in range(1, max_steps + 1):
         started = time.perf_counter()
@@ -57,9 +65,33 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
 
         # Araç çağrısı yoksa model işi bitirmiştir.
         if not reply.tool_calls:
-            log.append({"step": step, "type": "final", "text": reply.text, "latency_ms": model_ms,
+            text = reply.text
+            ok = citations.allowed(calls, citations.cited(question))
+            if bad := citations.invalid(text or "", ok):
+                if rejections < MAX_CITE_REJECTIONS:
+                    rejections += 1
+                    log.append({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
+                                "reason": f"getirilmemiş kaynak: {', '.join(bad)}", "model": reply.model,
+                                **_usage(reply)})
+                    refs = [r["ref"] for n, out in calls if n == "search_docs" and isinstance(out, dict)
+                            for r in out.get("results", []) if isinstance(r, dict) and "ref" in r]
+                    messages.append({"role": "user", "content": f"Önceki cevabın: {text}\n\n"
+                                     + citations.feedback(bad, list(dict.fromkeys(refs)))})
+                    continue
+                text = citations.strip(text, bad)
+            drafted = any(n == "draft_reply" and isinstance(out, dict) and "error" not in out for n, out in calls)
+            if must_draft and not drafted and not draft_nudged and "draft_reply" in tools:
+                draft_nudged = True
+                log.append({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
+                            "reason": "taslak istendi, draft_reply çağrılmadı", "model": reply.model,
+                            **_usage(reply)})
+                messages.append({"role": "user", "content": f"Önceki cevabın: {text}\n\nGörev müşteriye "
+                                 "taslak istiyor ama taslağı kaydetmedin. Metni draft_reply aracıyla kaydet; "
+                                 "cevabında sadece kaydettiğini söyle."})
+                continue
+            log.append({"step": step, "type": "final", "text": text, "latency_ms": model_ms,
                         "model": reply.model, **_usage(reply)})
-            return reply.text, log
+            return text, log
 
         # Modelin isteğini geçmişe ekle, araçları çalıştır, sonuçları da ekle.
         messages.append({"role": "assistant",
@@ -68,6 +100,7 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5):
         for i, call in enumerate(reply.tool_calls):
             started = time.perf_counter()
             result = execute_tool(call, tools)
+            calls.append((call.name, result))
             messages.append({"role": "tool", "name": call.name, "content": result})
             log.append({"step": step, "type": "tool", "name": call.name,
                         "args": call.args, "result": result, "model": reply.model,

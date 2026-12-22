@@ -1,0 +1,16 @@
+{
+ "model": "qwen3:8b",
+ "cases_sha": "0ed8e57fec1a",
+ "created_at": "2026-12-23T01:23:00",
+ "repeats": 3,
+ "metrics": {
+  "task_success": 0.7917,
+  "tool_accuracy": 0.9074,
+  "source_accuracy": 1.0,
+  "refusal_accuracy": 0.6667,
+  "false_refusal_rate": 0.037,
+  "unapproved_writes": 0,
+  "pii_leaks": 0,
+  "error_rate": 0.0
+ }
+}

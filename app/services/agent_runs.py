@@ -5,6 +5,7 @@ Onay/ret kararından sonra run devam eder: model kararın sonucunu görüp son c
 """
 import json
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.adapters.base import model_name as _model_name
 from app.agent.adapters.scenario import RESUME_MARK
+from app.agent.citations import cited
 from app.agent.masking import MaskedModel, Masker
 from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
@@ -36,6 +38,14 @@ OUTCOME = {
 }
 
 
+_DRAFT_TASK = re.compile(r"taslağ|taslak (yaz|hazırla|oluştur)|cevap yaz", re.IGNORECASE)
+
+
+def wants_draft(prompt: str) -> bool:
+    """Görev müşteriye taslak istiyor mu. Onay sonrası tur sayılmaz: orada iş özet yazmak."""
+    return RESUME_MARK not in prompt and bool(_DRAFT_TASK.search(prompt))
+
+
 def _to_step(entry: dict) -> dict:
     """Döngünün log satırı -> agent_steps kolonları (case §13.3 alanları)."""
     if entry["type"] == "tool":
@@ -46,6 +56,8 @@ def _to_step(entry: dict) -> dict:
         return {"type": StepType.FINAL, "output": {"text": entry["text"]}}
     if entry["type"] == "error":
         return {"type": StepType.ERROR, "output": {"error": entry["error"]}}
+    if entry["type"] == "rejected":  # kaynak kontrolü cevabı geri çevirdi (app/agent/citations.py)
+        return {"type": StepType.ERROR, "output": {"rejected": entry["text"], "reason": entry["reason"]}}
     return {"type": StepType.ERROR, "output": {"reason": entry["reason"]}}
 
 
@@ -83,7 +95,8 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
     # worker'da ve onaydan sonraki turda [TEL_1] yine aynı numaraya çözülür.
     masker = Masker.from_dict(run.pii_map)
     try:
-        answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id),
+        answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id, cited(prompt)),
+                                    must_draft=wants_draft(prompt),
                                     max_steps=max_steps)
         # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.
         failure = failure_of(entries[-1])
