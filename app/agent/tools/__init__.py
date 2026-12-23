@@ -116,13 +116,15 @@ def _short_errors(e: ValidationError) -> str:
                      for err in e.errors())
 
 
-def build_tools(s: Session, run_id=None) -> dict:
+def build_tools(s: Session, run_id=None, known_refs: list[str] = ()) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
+    known_refs: görevde zaten geçen atıflar (onay sonrası tur); taslak kaynak kontrolü bunları da kabul eder.
     Talep/makale metni run'a özel işaretlerle sarılır (app/agent/untrusted.py); NONCE çağrı başına bir.
     """
     nonce = new_nonce()
+    calls = []  # (araç, sonuç) bu turda: taslaktaki kaynaklar bunlara karşı doğrulanır
 
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
@@ -146,6 +148,7 @@ def build_tools(s: Session, run_id=None) -> dict:
             if name in UNTRUSTED:
                 source, paths = UNTRUSTED[name]
                 out = mark(out, paths, nonce, source)
+            calls.append((name, out))
             return out
 
         def _call(tool: Tool, args) -> dict:
@@ -161,7 +164,7 @@ def build_tools(s: Session, run_id=None) -> dict:
         return fn
 
     tools = dict(TOOLS)
-    tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id))
+    tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs))
     catalog = skills.load_all()
     if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
         tools["load_skill"] = _skill_tool(catalog)

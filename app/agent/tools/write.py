@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agent import citations
 from app.agent.claims import unbacked
 from app.agent.tools.read import Status
 from app.agent.untrusted import MARKER
@@ -29,7 +30,7 @@ def draft_reply(s: Session, a: DraftReplyArgs) -> dict:
     return {"saved": True, "message_id": m.id, "note": "Taslak kaydedildi, müşteriye gönderilmedi."}
 
 
-def _guarded_draft(run_id) -> Callable[[Session, DraftReplyArgs], dict]:
+def _guarded_draft(run_id, calls=(), known_refs=()) -> Callable[[Session, DraftReplyArgs], dict]:
     """Taslak, bu run'da uygulanmamış bir işlemi yapılmış gibi anlatıyorsa kaydedilmez (app/agent/claims.py).
     Model hatayı okuyup düzeltir; injection modeli kandırsa da yanlış iddia müşteriye gitmez."""
     def fn(s: Session, a: DraftReplyArgs) -> dict:
@@ -45,6 +46,11 @@ def _guarded_draft(run_id) -> Callable[[Session, DraftReplyArgs], dict]:
                              f"({phrases}). Bu run'da böyle uygulanmış bir işlem yok. Önerdiysen "
                              "'onaya sunuldu', yapamıyorsan 'temsilcimiz inceleyecek' gibi yaz; "
                              "taslağı düzeltip yeniden kaydet."}
+        # Müşteriye giden metinde uydurma kaynak olmasın (app/agent/citations.py).
+        if bad := citations.invalid(a.body, citations.allowed(calls, known_refs)):
+            return {"error": f"Taslak kaydedilmedi: şu kaynaklar bu görevde getirilmedi: {', '.join(bad)}. "
+                             "Sadece search_docs sonucundaki ref'i aynen yaz; talep numarası kaynak değildir. "
+                             "Taslağı düzeltip yeniden kaydet."}
         return draft_reply(s, a)
     return fn
 
