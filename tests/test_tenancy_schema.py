@@ -40,12 +40,14 @@ def test_tenant_id_columns_not_null_with_setting_default(owner_conn):
 
 
 def test_same_email_allowed_in_two_tenants(owner_conn):
+    # Boş bir kiracı lazım: saas profilinde 1..1000 dolu, sabit id çakışır.
+    tid = owner_conn.scalar(text("SELECT max(id) + 1 FROM tenants"))
     owner_conn.execute(text("INSERT INTO tenants (id, slug, name, description) "
-                            "VALUES (99, 'test-kiraci', 'Test', 'test') ON CONFLICT DO NOTHING"))
+                            "VALUES (:t, 'test-kiraci', 'Test', 'test')"), {"t": tid})
     email = owner_conn.scalar(text("SELECT email FROM customers WHERE tenant_id = 1 LIMIT 1"))
     insert = text("INSERT INTO customers (tenant_id, company_name, contact_name, email) "
                   "VALUES (:t, 'X', 'Y', :e)")
-    owner_conn.execute(insert, {"t": 99, "e": email})  # başka kiracıda aynı e-posta: serbest
+    owner_conn.execute(insert, {"t": tid, "e": email})  # başka kiracıda aynı e-posta: serbest
     with pytest.raises(IntegrityError):
         with owner_conn.begin_nested():
             owner_conn.execute(insert, {"t": 1, "e": email})  # aynı kiracıda ikinci kez: yasak

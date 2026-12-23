@@ -197,3 +197,10 @@ def test_small_tenant_vector_search_not_empty(db):  # 1c Review Focus 5
     assert results and {r["slug"] for r in results} <= own  # sadece Rezervix makaleleri
     # Vektör ayağı da sonuç getirmeli (tam metin tek başına testi geçirmesin): score yalnız vektör adayında dolu.
     assert any(r["score"] is not None for r in results)
+
+
+def test_integrity_check_has_tenant_index(db):
+    # 1c ölçümü: her aramadaki embedder kontrolü 1.000 kiracıda tüm doc_chunks'ı tarıyordu (25 ms).
+    from sqlalchemy import text
+    defs = db.scalars(text("SELECT indexdef FROM pg_indexes WHERE indexname='ix_doc_chunks_tenant_embedder'")).all()
+    assert defs and "(tenant_id, embedder)" in defs[0]

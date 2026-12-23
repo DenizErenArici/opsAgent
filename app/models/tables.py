@@ -230,7 +230,8 @@ class DocChunk(TenantScoped, Base):
     source_md5: Mapped[str] = mapped_column(String(32))
 
     __table_args__ = (UniqueConstraint("article_id", "chunk_no"),
-                      Index("ix_doc_chunks_tsv", "tsv", postgresql_using="gin"))
+                      Index("ix_doc_chunks_tsv", "tsv", postgresql_using="gin"),
+                      Index("ix_doc_chunks_tenant_embedder", "tenant_id", "embedder"))
 
 
 # ---------- Ajan ----------

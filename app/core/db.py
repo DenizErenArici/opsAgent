@@ -24,7 +24,9 @@ def install_pool_reset(e) -> None:
     event.listen(e, "reset", _reset_tenant)
 
 
-engine = create_engine(DATABASE_URL)
+# Havuz (10 + 30) ≥ kabul kapısı (app/core/admission.py, 40): içerideki her istek bağlantı bulur.
+# shortcut: süreç başına 40 bağlantı; birden çok uvicorn süreci Postgres max_connections'ı (100) aşarsa PgBouncer.
+engine = create_engine(DATABASE_URL, pool_size=10, max_overflow=30)
 install_pool_reset(engine)
 # Session = bir iş birimi: içindeki değişiklikler commit'te birlikte yazılır ya da hiç yazılmaz.
 SessionLocal = sessionmaker(engine)
