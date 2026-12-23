@@ -27,8 +27,36 @@
   --color-ok-soft: #edf7f0;
   --color-bad: #c2261f;
   --color-bad-soft: #fcefee;
+  --color-paper: #fffefb;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Koyu tema (public/theme.js html'e data-theme yazar): aynı roller, grafit rampa. Yüzeyler nötr,
+   derinlik gölgeden değil yüzey basamağından. Vurgu metin olarak açılır (kontrast ≥ 4.5). */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #111112;
+  --color-card: #19191b;
+  --color-raised: #222225;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-ink: #ececec;
+  --color-ink-2: #a8a8a8;
+  --color-ink-3: #8c8c8c;
+
+  --color-accent: #3b5bc4;
+  --color-accent-hover: #4767cf;
+  --color-accent-soft: rgb(110 140 235 / 0.16);
+  --color-accent-ink: #a3b6f3;
+
+  --color-wait: #e5a04f;
+  --color-wait-soft: rgb(229 160 79 / 0.12);
+  --color-ok: #5fc27f;
+  --color-ok-soft: rgb(95 194 127 / 0.12);
+  --color-bad: #f07a70;
+  --color-bad-soft: rgb(240 122 112 / 0.12);
+  --color-paper: #1e1d1b;
 }
 
 @layer base {
@@ -47,7 +75,7 @@
     background: var(--color-card); color: var(--color-ink); font: inherit;
     transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
   }
-  .control:hover { border-color: rgb(23 23 23 / 0.24); }
+  .control:hover { border-color: color-mix(in srgb, var(--color-ink) 24%, transparent); }
   .control:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
   textarea.control { height: auto; padding: 8px 12px; line-height: 20px; resize: vertical; }
   select.control { padding-right: 32px; }
@@ -58,7 +86,7 @@
   .table td { height: 44px; padding: 8px 16px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
   .table tbody tr:last-child td { border-bottom: 0; }
   .table tbody tr { transition: background-color 120ms var(--ease-out); }
-  .table tbody tr:hover { background: #fbfbfb; }
+  .table tbody tr:hover { background: color-mix(in srgb, var(--color-raised) 50%, var(--color-card)); }
 
   /* Ajan metni (RichText). */
   .rich p { margin: 0 0 8px; }
@@ -76,7 +104,7 @@
   .pii {
     display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px;
     font-family: var(--font-mono); font-size: 12px; color: var(--color-ink-2);
-    background: repeating-linear-gradient(135deg, #f4f4f5 0 4px, #ececee 4px 8px);
+    background: repeating-linear-gradient(135deg, var(--color-raised) 0 4px, color-mix(in srgb, var(--color-ink) 6%, var(--color-raised)) 4px 8px);
     vertical-align: 1px;
   }
 
@@ -93,15 +121,15 @@
 @layer components {
   .receipt {
     position: relative;
-    background: #fffefb;
+    background: var(--color-paper);
     border-radius: 12px 12px 0 0;
     padding-bottom: 12px;
     /* Delikli kenar: alt kenarda 14 px'de bir yarım daire boşluk. */
     mask: radial-gradient(circle 5px at 50% 100%, #0000 98%, #000) 0 0 / 14px 100% repeat-x;
   }
   /* Maske dış gölgeyi de keser; gölge sarmalayıcıda, delikli şekli izleyen drop-shadow ile. */
-  .receipt-wrap { filter: drop-shadow(0 0 0.5px rgb(23 23 23 / 0.35)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.06)); }
-  .receipt-rule { border-top: 1px dashed rgb(23 23 23 / 0.16); }
+  .receipt-wrap { filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--color-ink) 35%, transparent)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.06)); }
+  .receipt-rule { border-top: 1px dashed color-mix(in srgb, var(--color-ink) 16%, transparent); }
   .stamp {
     display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 6px 12px; border: 2px solid currentColor; border-radius: 8px;
@@ -109,5 +137,6 @@
     font-family: var(--font-mono); font-weight: 500; font-size: 14px; letter-spacing: 0.06em;
     transform: rotate(-6deg); opacity: 0.82; mix-blend-mode: multiply;
   }
+  [data-theme="dark"] .stamp { mix-blend-mode: screen; }
   .stamp small { font-size: 10px; font-weight: 400; letter-spacing: 0; }
 }

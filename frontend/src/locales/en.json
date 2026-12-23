@@ -13,7 +13,8 @@
     "admin": "Admin",
     "language": "Türkçe",
     "overview": "Overview",
-    "quality": "Quality"
+    "quality": "Quality",
+    "theme": "Theme: {{mode}}"
   },
   "common": {
     "loading": "Loading…",
@@ -452,5 +453,10 @@
     "costLabel": "Daily tokens and cost over the last 30 days",
     "local": "local model · no API cost",
     "runsTitle": "Agent runs, last 14 days"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

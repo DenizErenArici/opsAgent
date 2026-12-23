@@ -13,7 +13,8 @@
     "admin": "Yönetim",
     "language": "English",
     "overview": "Genel bakış",
-    "quality": "Kalite"
+    "quality": "Kalite",
+    "theme": "Tema: {{mode}}"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -452,5 +453,10 @@
     "costLabel": "Son 30 günde günlük token ve maliyet",
     "local": "yerel model · API ücreti yok",
     "runsTitle": "Ajan görevleri, son 14 gün"
+  },
+  "theme": {
+    "system": "Sistem",
+    "light": "Açık",
+    "dark": "Koyu"
   }
 }

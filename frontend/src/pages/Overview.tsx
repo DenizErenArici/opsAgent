@@ -48,11 +48,8 @@ const DAY_LONG = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numer
 const hh = (h: number) => `${String(h).padStart(2, '0')}:00`
 const local = (day: string) => new Date(`${day}T00:00`)
 
-// Açık griden mürekkebe tek tonlu rampa; düşük değerler de ayırt edilsin diye hafif eğri.
-function ramp(x: number) {
-  const a = [239, 239, 234], b = [28, 28, 26], u = Math.pow(x, 0.85)
-  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(',')})`
-}
+// Mürekkep rengi, opaklık değere göre: tek tonlu rampa, iki temada da çalışır. Hafif eğri: düşük değerler de ayırt edilsin.
+const ramp = (x: number) => 0.07 + 0.93 * Math.pow(x, 0.85)
 
 // Isı haritası (7 gün × 24 saat), ekranın ana grafiği. Renk SVG özniteliğinde, satır içi stil değil (CSP).
 function Heat({ days }: { days: HeatDay[] }) {
@@ -81,7 +78,7 @@ function Heat({ days }: { days: HeatDay[] }) {
                   {DAY.format(local(d.day))}
                 </text>
                 {d.hours.map((v, h) => (
-                  <rect key={h} x={x + 1} y={PT + h * (CH + GAP)} width={cw - 2} height={CH} rx={2} fill={ramp(v / max)}>
+                  <rect key={h} x={x + 1} y={PT + h * (CH + GAP)} width={cw - 2} height={CH} rx={2} className="fill-ink" fillOpacity={ramp(v / max)}>
                     <title>{t('overview.heatCell', { day: DAY_LONG.format(local(d.day)), hour: hh(h), n: v })}</title>
                   </rect>
                 ))}

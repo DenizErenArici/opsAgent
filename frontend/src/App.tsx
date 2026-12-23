@@ -1,9 +1,10 @@
 import { Menu } from '@base-ui/react/menu'
-import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, Tags } from 'lucide-react'
-import { useRef, type ComponentType, type ReactNode } from 'react'
+import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags } from 'lucide-react'
+import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
 import { can, useMe } from './session'
+import { THEMES, getTheme, setTheme } from './theme'
 import { cn } from './ui'
 import Agent from './pages/Agent'
 import ArticleEdit from './pages/ArticleEdit'
@@ -23,7 +24,7 @@ function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ cla
       to={to}
       className={({ isActive }) => cn(
         'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150',
-        isActive ? 'bg-card font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-line' : 'text-ink-2 hover:bg-black/[0.04] hover:text-ink',
+        isActive ? 'bg-card font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-line' : 'text-ink-2 hover:bg-ink/[0.04] hover:text-ink',
       )}
     >
       <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.5} />
@@ -52,12 +53,19 @@ function Account() {
     localStorage.setItem('lang', next)
     void i18n.changeLanguage(next)
   }
+  const [theme, setThemeState] = useState(getTheme)
+  // Sırayla: sistem → açık → koyu.
+  const nextTheme = () => {
+    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]
+    setTheme(next)
+    setThemeState(next)
+  }
   if (!me) return null
   return (
     <>
       <Menu.Root>
-        <Menu.Trigger className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors duration-150 hover:bg-black/[0.04] data-popup-open:bg-black/[0.04]">
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-[13px] font-medium text-white">
+        <Menu.Trigger className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors duration-150 hover:bg-ink/[0.04] data-popup-open:bg-ink/[0.04]">
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-[13px] font-medium text-page">
             {me.display.slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1">
@@ -70,6 +78,7 @@ function Account() {
           <Menu.Positioner side="top" align="start" sideOffset={8} className="outline-none">
             <Menu.Popup className="w-56 origin-[var(--transform-origin)] rounded-xl border border-line bg-card p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] outline-none transition-[scale,opacity] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
               <Menu.Item className={menuItem} onClick={switchLang}><Languages strokeWidth={1.5} />{t('nav.language')}</Menu.Item>
+              <Menu.Item className={menuItem} onClick={nextTheme} closeOnClick={false}><SunMoon strokeWidth={1.5} />{t('nav.theme', { mode: t(`theme.${theme}`) })}</Menu.Item>
               <Menu.Item className={menuItem} onClick={() => window.location.assign('/tickets')}><PanelsTopLeft strokeWidth={1.5} />{t('nav.oldPanel')}</Menu.Item>
               <Menu.Separator className="my-1 h-px bg-line" />
               <Menu.Item className={menuItem} onClick={() => logout.current?.requestSubmit()}><LogOut strokeWidth={1.5} />{t('nav.logout')}</Menu.Item>
