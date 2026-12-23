@@ -1,0 +1,184 @@
+// API şemasının (FastAPI /openapi.json) panelde kullanılan kısmı.
+export type Role = 'VIEWER' | 'AGENT' | 'APPROVER' | 'OWNER'
+export const ROLE_RANK: Record<Role, number> = { VIEWER: 0, AGENT: 1, APPROVER: 2, OWNER: 3 }
+
+export interface Me {
+  display: string
+  role: Role
+  user_id: number | null
+  tenant_id: number
+  tenant_name: string
+  csrf_token: string | null
+}
+
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'RESOLVED'
+export type Priority = 'LOW' | 'MEDIUM' | 'HIGH'
+
+export interface TicketListItem {
+  id: number
+  customer_id: number
+  company_name: string
+  subject: string
+  category: string
+  priority: Priority
+  status: TicketStatus
+  created_at: string
+}
+
+export interface Message {
+  id: number
+  kind: 'CUSTOMER' | 'REPLY' | 'INTERNAL_NOTE' | 'DRAFT'
+  author: string
+  body: string
+  body_md5: string
+  created_at: string
+}
+
+export interface TicketDetail extends TicketListItem {
+  body: string
+  customer: { id: number; company_name: string; contact_name: string; plan_code: string }
+  messages: Message[]
+}
+
+export interface Plan {
+  id: number
+  code: string
+  name: string
+  monthly_price: string
+  invoice_limit: number | null
+  user_limit: number | null
+  perks: string
+}
+
+export interface Article {
+  id: number
+  slug: string
+  title: string
+  body: string
+  kind: 'POLICY' | 'HELP'
+  status: 'DRAFT' | 'PUBLISHED'
+  updated_at: string
+}
+
+export type RunStatus = 'RUNNING' | 'WAITING_APPROVAL' | 'DONE' | 'FAILED'
+
+export interface Step {
+  step_no: number
+  type: 'TOOL_CALL' | 'APPROVAL_REQUEST' | 'FINAL' | 'ERROR'
+  tool_name: string | null
+  input: Record<string, unknown> | null
+  output: Record<string, unknown> | null
+  latency_ms: number | null
+  model: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+}
+
+export interface Action {
+  id: string
+  run_id: string
+  tool_name: string
+  reason: string
+  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED'
+  decided_by: string | null
+  decided_at: string | null
+  decision_note: string | null
+  target: string
+  field: string
+  old: string
+  new: string
+}
+
+export interface Run {
+  id: string
+  question: string
+  model: string
+  status: RunStatus
+  answer: string | null
+  created_at: string
+  finished_at: string | null
+  failure_code: string | null
+  started_by: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: string | null
+  steps: Step[]
+  pending_actions: Action[]
+}
+
+export interface RunSummary {
+  id: string
+  question: string
+  model: string
+  status: RunStatus
+  started_by: string | null
+  created_at: string
+  finished_at: string | null
+  failure_code: string | null
+  decisions: { tool_name: string; status: Action['status']; decided_by: string | null; decided_at: string | null }[]
+}
+
+export interface AuditEvent {
+  id: number
+  at: string
+  actor: string
+  action: string
+  target_type: string
+  target_id: string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+}
+
+export interface DayRuns {
+  day: string
+  done: number
+  waiting: number
+  failed: number
+  running: number
+}
+
+export interface QueueItem {
+  kind: 'action' | 'draft'
+  id: string
+  ticket_id: number | null
+  run_id: string | null
+  title: string
+  detail: string
+  created_at: string
+}
+
+export interface HeatDay { day: string; hours: number[] }
+
+export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; rejected: number; pending: number }
+
+export interface ToolUse { name: string; calls: number; median_ms: number | null; errors: number }
+
+export interface Overview {
+  pending_approvals: number
+  open_tickets: number
+  runs_7d: number
+  runs_prev_7d: number
+  approval_wait_minutes: number | null
+  runs_by_day: DayRuns[]
+  queue: QueueItem[]
+  heat: HeatDay[]
+  funnel: Funnel
+  tools: ToolUse[]
+  waits: number[]
+}
+
+export interface EvalCase { id: string; type: string; task: string; passes: boolean[]; failed: string[] }
+
+export interface EvalRun {
+  model: string
+  created_at: string
+  repeats: number
+  metrics: Record<string, number>
+  prev_metrics: Record<string, number> | null
+  cases: EvalCase[]
+}
+
+export interface CostDay { day: string; model: string; input_tokens: number; output_tokens: number; cost_usd: string }
+
+export interface Quality { eval: EvalRun | null; cost_by_day: CostDay[] }

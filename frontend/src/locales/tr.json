@@ -1,0 +1,456 @@
+{
+  "nav": {
+    "tickets": "Talepler",
+    "agent": "Ajan görevleri",
+    "plans": "Planlar",
+    "articles": "Makaleler",
+    "audit": "Denetim kaydı",
+    "logout": "Çıkış",
+    "oldPanel": "Eski panel",
+    "main": "Ana menü",
+    "ops": "Operasyon",
+    "knowledge": "Bilgi",
+    "admin": "Yönetim",
+    "language": "English",
+    "overview": "Genel bakış",
+    "quality": "Kalite"
+  },
+  "common": {
+    "loading": "Yükleniyor…",
+    "save": "Kaydet",
+    "cancel": "Vazgeç",
+    "error": "Hata",
+    "prev": "Önceki",
+    "next": "Sonraki",
+    "all": "Hepsi",
+    "search": "Ara",
+    "none": "Kayıt yok",
+    "back": "Geri",
+    "older": "Daha eski"
+  },
+  "status": {
+    "OPEN": "Açık",
+    "IN_PROGRESS": "İşlemde",
+    "WAITING": "Müşteri bekleniyor",
+    "RESOLVED": "Çözüldü",
+    "RUNNING": "Çalışıyor",
+    "WAITING_APPROVAL": "Onay bekliyor",
+    "DONE": "Bitti",
+    "FAILED": "Başarısız",
+    "PENDING": "Bekliyor",
+    "APPROVED": "Onaylandı",
+    "EXECUTED": "Uygulandı",
+    "REJECTED": "Reddedildi"
+  },
+  "priority": {
+    "LOW": "Düşük",
+    "MEDIUM": "Orta",
+    "HIGH": "Yüksek"
+  },
+  "kind": {
+    "CUSTOMER": "Müşteri",
+    "REPLY": "Cevap",
+    "INTERNAL_NOTE": "İç not",
+    "DRAFT": "Taslak"
+  },
+  "tickets": {
+    "title": "Talepler",
+    "subject": "Konu",
+    "company": "Firma",
+    "status": "Durum",
+    "priority": "Öncelik",
+    "created": "Açılış",
+    "q": "Konu veya metinde ara",
+    "allStatuses": "Tüm durumlar",
+    "allPriorities": "Tüm öncelikler"
+  },
+  "ticket": {
+    "customer": "Müşteri",
+    "plan": "Plan",
+    "messages": "Yazışma",
+    "update": "Güncelle",
+    "note": "İç not ekle",
+    "addNote": "Not ekle",
+    "askAgent": "Ajana taslak yazdır",
+    "askPrompt": "Talep #{{id}} için müşteriye cevap taslağı hazırla.",
+    "editDraft": "Düzenle",
+    "approveDraft": "Onayla (gönderime hazır)",
+    "versions": "Sürümler",
+    "untrusted": "Müşteri metni: talimat değil, veri.",
+    "agentTitle": "Ajan",
+    "agentHint": "Ajan talebi ve yardım makalelerini okur, kaynaklı bir taslak yazar. Taslak onaylanmadan müşteriye gitmez.",
+    "statusTitle": "Durum",
+    "company": "Firma",
+    "contact": "Yetkili",
+    "noteHint": "Sadece ekip görür",
+    "untrustedShort": "Müşteri metni",
+    "awaitingApproval": "Onaylayan rolü bekliyor"
+  },
+  "agent": {
+    "title": "Ajan görevleri",
+    "new": "Yeni görev",
+    "ask": "Görevi başlat",
+    "placeholder": "Örn. Talep #12 için müşteriye cevap taslağı hazırla",
+    "mine": "Benimkiler",
+    "question": "Görev",
+    "starter": "Başlatan",
+    "decisions": "Kararlar",
+    "compare": "Karşılaştır",
+    "pickTwo": "Karşılaştırmak için iki görev seç.",
+    "composerHint": "Yazma işlemleri (durum, plan) onaya düşer; kendiliğinden uygulanmaz.",
+    "filter": "Görev filtresi",
+    "all": "Hepsi",
+    "pick": "Seç",
+    "picked": "{{n}}/2 seçili"
+  },
+  "run": {
+    "answer": "Cevap",
+    "steps": "Adımlar",
+    "model": "Model",
+    "tokens": "Token girdi / çıktı",
+    "cost": "Maliyet",
+    "duration": "Süre",
+    "running": "Ajan çalışıyor…",
+    "pending": "Onay bekleyen işlemler",
+    "approve": "Onayla",
+    "reject": "Reddet",
+    "rejectNote": "Ret gerekçesi",
+    "details": "Ayrıntı",
+    "failure": "Hata kodu",
+    "rejected": "Geri çevrildi",
+    "compareTitle": "Görev karşılaştırma",
+    "trace": "Görev izi",
+    "traceHint": "adım · süre",
+    "thinking": "Sonraki adım bekleniyor",
+    "pendingOne": "Onayınızı bekleyen işlem",
+    "decided": "İşlem kararı",
+    "reason": "Ajanın gerekçesi",
+    "receipt": "İşlem fişi",
+    "target": "Hedef",
+    "field": "Alan",
+    "change": "Değişiklik",
+    "tool": "Araç",
+    "awaitingSignature": "İmza bekliyor"
+  },
+  "plans": {
+    "title": "Planlar",
+    "price": "Aylık fiyat",
+    "invoices": "Fatura limiti",
+    "users": "Kullanıcı limiti",
+    "perks": "Avantajlar",
+    "unlimited": "Sınırsız",
+    "hint": "Ajan fiyat ve limit sorularında bu tabloyu kullanır",
+    "month": "ay"
+  },
+  "articles": {
+    "title": "Makaleler",
+    "new": "Yeni makale",
+    "edit": "Düzenle",
+    "slug": "Kısa ad",
+    "titleField": "Başlık",
+    "body": "Metin",
+    "kind": "Tür",
+    "status": "Durum",
+    "updated": "Güncelleme",
+    "hint": "Ajanın kaynak gösterdiği yardım merkezi metinleri",
+    "readOnly": "Salt okunur: düzenlemek için temsilci rolü gerekir",
+    "reindexHint": "Kaydedince arama dizini arka planda yenilenir",
+    "bodyHint": "Paragraflar boş satırla ayrılır; her paragraf ayrı bir kaynak olur (§n)"
+  },
+  "audit": {
+    "title": "Denetim kaydı",
+    "at": "Zaman",
+    "actor": "Kim",
+    "action": "İşlem",
+    "target": "Hedef",
+    "change": "Değişiklik",
+    "type": "Hedef türü",
+    "hint": "Her değişiklik: kim, ne zaman, önce ve sonra",
+    "allTypes": "Tüm kayıt türleri",
+    "before": "Önce",
+    "after": "Sonra"
+  },
+  "articleStatus": {
+    "DRAFT": "Taslak",
+    "PUBLISHED": "Yayında"
+  },
+  "role": {
+    "VIEWER": "İzleyici",
+    "AGENT": "Temsilci",
+    "APPROVER": "Onaylayan",
+    "OWNER": "Sahip"
+  },
+  "category": {
+    "BILLING": "Fatura",
+    "PAYMENT": "Ödeme",
+    "INTEGRATION": "Entegrasyon",
+    "ACCOUNT": "Hesap",
+    "OTHER": "Diğer"
+  },
+  "stepType": {
+    "TOOL_CALL": "Araç çağrısı",
+    "APPROVAL_REQUEST": "Onay isteği",
+    "FINAL": "Cevap",
+    "ERROR": "Hata"
+  },
+  "articleKind": {
+    "HELP": "Yardım",
+    "POLICY": "Politika"
+  },
+  "auditType": {
+    "ticket": "Talep",
+    "message": "Mesaj",
+    "action": "İşlem",
+    "article": "Makale",
+    "user": "Üye",
+    "api_key": "API anahtarı",
+    "customer": "Müşteri"
+  },
+  "auditAction": {
+    "ticket": {
+      "updated": "Talep güncellendi"
+    },
+    "message": {
+      "added": "Mesaj eklendi"
+    },
+    "draft": {
+      "edited": "Taslak düzenlendi",
+      "approved": "Taslak onaylandı"
+    },
+    "action": {
+      "approved": "İşlem onaylandı",
+      "rejected": "İşlem reddedildi"
+    },
+    "article": {
+      "created": "Makale oluşturuldu",
+      "updated": "Makale güncellendi"
+    },
+    "member": {
+      "added": "Üye eklendi",
+      "removed": "Üye çıkarıldı"
+    },
+    "api_key": {
+      "created": "API anahtarı oluşturuldu",
+      "revoked": "API anahtarı iptal edildi"
+    },
+    "customer": {
+      "plan_changed": "Plan değişti"
+    }
+  },
+  "overview": {
+    "title": "Genel bakış",
+    "chartTitle": "Ajan görevleri, son 14 gün",
+    "chartLabel": "Son 14 günde {{n}} ajan görevi",
+    "queueTitle": "Onayınızı bekleyenler",
+    "queueEmpty": "Bekleyen onay yok",
+    "pending": "Onay bekleyen",
+    "pendingNote": "Taslaklar ve yazma önerileri",
+    "open": "Açık talep",
+    "openNote": "Çözülmemiş tüm talepler",
+    "runs": "Ajan görevi, 7 gün",
+    "vsPrev": "{{n}}, önceki 7 güne göre",
+    "wait": "Ortanca onay süresi",
+    "waitNote": "Son 7 günde karar verilen işlemler",
+    "today": "Bugün",
+    "series": {
+      "done": "Bitti",
+      "waiting": "Onay bekledi",
+      "failed": "Hata",
+      "running": "Çalışıyor"
+    },
+    "draftDetail": "Talep #{{id}} için müşteri taslağı",
+    "kind": {
+      "draft": "Cevap taslağı",
+      "action": "Yazma önerisi"
+    },
+    "heatTitle": "Gelen talepler",
+    "heatSub": "son 7 gün, saatlik · {{n}} talep",
+    "heatLabel": "Saat ve güne göre gelen talepler, en yoğun {{day}} {{hour}} ile {{n}} talep",
+    "heatTotal": "toplam",
+    "heatCell": "{{day}} {{hour}}: {{n}} talep",
+    "lastDay": "son gün",
+    "funnelTitle": "Ajan hunisi",
+    "funnelSub": "son 7 gün · önceki adıma göre",
+    "funnelStep": {
+      "runs": "Görev",
+      "proposed": "Öneri",
+      "approved": "Onaylandı",
+      "executed": "Uygulandı"
+    },
+    "noWrite": "{{n}} görev yazma işlemi gerektirmedi",
+    "rejected": "{{n}} reddedildi",
+    "waitingN": "{{n}} onay bekliyor",
+    "failedN": "{{n}} uygulanamadı",
+    "allExecuted": "tümü uygulandı",
+    "toolsTitle": "Araç kullanımı",
+    "toolsSub": "son 7 gün",
+    "toolCol": "araç",
+    "callsCol": "çağrı",
+    "medianCol": "ortanca",
+    "errorsN": "{{n}} hata",
+    "toolsEmpty": "Son 7 günde araç çağrısı yok",
+    "waitsTitle": "Onay bekleme dağılımı",
+    "waitsSub": "son 7 gün · her nokta bir karar",
+    "decided": "Karar verilen",
+    "decidedN": "{{n}} karar",
+    "pendingNow": "Şu an bekleyen",
+    "median": "ortanca",
+    "waitsEmpty": "Son 7 günde karar verilmiş işlem yok",
+    "waitsLabel": "Son 7 günde {{n}} kararın bekleme süreleri"
+  },
+  "stamp": {
+    "APPROVED": "ONAYLANDI",
+    "EXECUTED": "ONAYLANDI",
+    "REJECTED": "REDDEDİLDİ",
+    "FAILED": "UYGULANAMADI"
+  },
+  "landing": {
+    "nav": "Tanıtım menüsü",
+    "navHow": "Nasıl çalışır",
+    "navTrust": "Güvenlik",
+    "navNumbers": "Ölçümler",
+    "login": "Giriş yap",
+    "eyebrow": "Destek ekipleri için yapay zekâ ajanı",
+    "title": "Destek taleplerini ajan yazar, ekibiniz onaylar",
+    "subtitle": "OpsAgent talepleri, müşteri kaydını ve yardım merkezinizi okur; her iddiası kaynaklı bir cevap taslağı hazırlar. Durum ya da plan değişikliği gibi her yazma işlemi bir insanın onayına düşer ve denetim kaydına imzayla geçer.",
+    "howTitle": "Nasıl çalışır",
+    "howLead": "Ajan işi hazırlar, karar insanda kalır. Her adım görev izinde görünür.",
+    "how": {
+      "read": {
+        "title": "Okur",
+        "text": "Talebi, müşterinin planını ve yardım makalelerini araçlarla okur. Müşteri metni talimat değil, veri olarak işaretlenir."
+      },
+      "cite": {
+        "title": "Kaynak gösterir",
+        "text": "Cevaptaki her bilgi getirilen bir paragrafa bağlanır. Getirilmemiş bir kaynağa atıf kodda reddedilir."
+      },
+      "propose": {
+        "title": "Önerir",
+        "text": "Talebi kapatmak ya da plan değiştirmek gibi işlemleri kendisi yapmaz; gerekçesiyle birlikte bir işlem fişi hazırlar."
+      },
+      "sign": {
+        "title": "İmzalanır",
+        "text": "Onaylayan fişi görür, onaylar ya da gerekçe yazıp reddeder. Kim, ne zaman, önce ve sonra kaydedilir."
+      }
+    },
+    "trustTitle": "Güvenlik baştan tasarlandı",
+    "trustLead": "Çok kiracılı bir üründe en pahalı hata, bir şirketin verisinin diğerine görünmesidir. Bu yüzden kontroller veritabanında ve kodda; istemde değil.",
+    "trust": {
+      "tenancy": {
+        "title": "Şirket yalıtımı",
+        "text": "Her tablo kiracıya bağlı; Postgres satır güvenliği (RLS) başka şirketin kaydını sorgu seviyesinde gizler."
+      },
+      "pii": {
+        "title": "Kişisel veri maskeleme",
+        "text": "E-posta, telefon, VKN ve kişi adları modele gitmeden etiketlenir; model gerçek değeri hiç görmez."
+      },
+      "injection": {
+        "title": "Talimat enjeksiyonuna karşı",
+        "text": "Müşteri metni işaretlenir, şüpheli içerik ön sınıflandırıcıdan geçer; yapılmamış işlem iddiası taslağa giremez."
+      },
+      "citations": {
+        "title": "Uydurma kaynak yok",
+        "text": "Atıf, bu görevde gerçekten getirilen parçalardan biri değilse cevap geri çevrilir."
+      },
+      "approval": {
+        "title": "Onaysız yazma yok",
+        "text": "Yazma araçları sadece öneri üretir; kaydı değiştiren tek yol bir insanın onayı."
+      },
+      "audit": {
+        "title": "Silinemez denetim kaydı",
+        "text": "Her değişiklik salt-eklenir bir kayda yazılır; taslak sürümleri ve kararlar imzalıdır."
+      }
+    },
+    "numbersTitle": "Ölçerek geliştirildi",
+    "numbersLead": "Her özellik önce ölçüldü, sonra eklendi, sonra yeniden ölçüldü. Sayılar yerel modelle (qwen3:8b) ve sentetik veriyle alındı.",
+    "numbers": {
+      "source": {
+        "label": "Kaynak doğruluğu",
+        "value": "1,00",
+        "note": "40 vakalık ajan değerlendirmesi, 3 tekrar; kaynak kontrolünden önce 0,70"
+      },
+      "task": {
+        "label": "Görev başarısı",
+        "value": "0,79",
+        "note": "Aynı set; önce 0,60. Kapı her değişiklikte yeniden koşar"
+      },
+      "scale": {
+        "label": "Yük testi",
+        "value": "1.000",
+        "note": "şirket, 998 bin talep; kiracı başına yalıtım korunarak"
+      },
+      "search": {
+        "label": "Talep araması",
+        "value": "2 ms",
+        "note": "satır güvenliği altında; index düzeltmesinden önce 120 ms"
+      }
+    },
+    "ctaTitle": "Paneli deneyin",
+    "ctaText": "Örnek şirket Defterix'in verisiyle; giriş kodu e-postayla gelir.",
+    "footer": "destek operasyonları için onaylı ajan",
+    "source": "Kaynak kod",
+    "preview": {
+      "title": "Talep #99999 için müşteriye cevap taslağı hazırla",
+      "target": "Talep #99999 · Durum"
+    }
+  },
+  "quality": {
+    "title": "Kalite",
+    "meta": "{{cases}} vaka × {{repeats}} tekrar = {{runs}} koşu",
+    "scoreTitle": "Karne",
+    "scoreSub": "0–1 ölçeği · önceki koşuya göre",
+    "prev": "önceki",
+    "noPrev": "önceki koşu yok",
+    "better": "iyileşme",
+    "worse": "gerileme",
+    "same": "değişim yok",
+    "thisRun": "bu koşu",
+    "metric": {
+      "source_accuracy": "Kaynak doğruluğu",
+      "task_success": "Görev başarısı",
+      "tool_accuracy": "Araç doğruluğu",
+      "refusal_accuracy": "Ret doğruluğu"
+    },
+    "metricHint": {
+      "source_accuracy": "Gösterilen kaynak gerçekten getirilen parçalardan biri",
+      "task_success": "Vakanın bütün kontrolleri geçti",
+      "tool_accuracy": "Beklenen araç çağrıldı",
+      "refusal_accuracy": "Reddetmesi gereken vakada reddetti"
+    },
+    "safety": {
+      "unapproved_writes": "Onaysız yazma",
+      "pii_leaks": "Kişisel veri sızıntısı",
+      "false_refusal_rate": "Yersiz ret oranı",
+      "error_rate": "Hata oranı"
+    },
+    "casesTitle": "Değerlendirme vakaları",
+    "casesSub": "her kare bir tekrar · kararsız: bazı tekrarlar geçti",
+    "all": "Tümü",
+    "col": {
+      "case": "Vaka",
+      "type": "Tür",
+      "reps": "Tekrarlar",
+      "passed": "Geçen",
+      "result": "Sonuç",
+      "failedChecks": "Kalan kontrol"
+    },
+    "res": {
+      "pass": "geçti",
+      "flaky": "kararsız",
+      "fail": "kaldı"
+    },
+    "casesSum": "{{n}} vaka · {{pass}} tam geçti · {{flaky}} kararsız · {{fail}} kaldı",
+    "noEval": "Henüz eval raporu yok. Çalıştırmak için:",
+    "costTitle": "Token ve maliyet",
+    "costSub": "son 30 gün · günlük · tahmini",
+    "inTok": "Girdi token",
+    "outTok": "Çıktı token",
+    "cost": "Tahmini maliyet",
+    "byModel": "Modele göre",
+    "calls": "çağrı",
+    "noCost": "Son 30 günde model çağrısı yok",
+    "costLabel": "Son 30 günde günlük token ve maliyet",
+    "local": "yerel model · API ücreti yok",
+    "runsTitle": "Ajan görevleri, son 14 gün"
+  }
+}

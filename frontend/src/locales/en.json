@@ -1,0 +1,456 @@
+{
+  "nav": {
+    "tickets": "Tickets",
+    "agent": "Agent runs",
+    "plans": "Plans",
+    "articles": "Articles",
+    "audit": "Audit log",
+    "logout": "Log out",
+    "oldPanel": "Classic panel",
+    "main": "Main menu",
+    "ops": "Operations",
+    "knowledge": "Knowledge",
+    "admin": "Admin",
+    "language": "Türkçe",
+    "overview": "Overview",
+    "quality": "Quality"
+  },
+  "common": {
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "error": "Error",
+    "prev": "Previous",
+    "next": "Next",
+    "all": "All",
+    "search": "Search",
+    "none": "Nothing here",
+    "back": "Back",
+    "older": "Older"
+  },
+  "status": {
+    "OPEN": "Open",
+    "IN_PROGRESS": "In progress",
+    "WAITING": "Waiting on customer",
+    "RESOLVED": "Resolved",
+    "RUNNING": "Running",
+    "WAITING_APPROVAL": "Awaiting approval",
+    "DONE": "Done",
+    "FAILED": "Failed",
+    "PENDING": "Pending",
+    "APPROVED": "Approved",
+    "EXECUTED": "Executed",
+    "REJECTED": "Rejected"
+  },
+  "priority": {
+    "LOW": "Low",
+    "MEDIUM": "Medium",
+    "HIGH": "High"
+  },
+  "kind": {
+    "CUSTOMER": "Customer",
+    "REPLY": "Reply",
+    "INTERNAL_NOTE": "Internal note",
+    "DRAFT": "Draft"
+  },
+  "tickets": {
+    "title": "Tickets",
+    "subject": "Subject",
+    "company": "Company",
+    "status": "Status",
+    "priority": "Priority",
+    "created": "Opened",
+    "q": "Search subject or text",
+    "allStatuses": "All statuses",
+    "allPriorities": "All priorities"
+  },
+  "ticket": {
+    "customer": "Customer",
+    "plan": "Plan",
+    "messages": "Conversation",
+    "update": "Update",
+    "note": "Add internal note",
+    "addNote": "Add note",
+    "askAgent": "Ask agent for a draft",
+    "askPrompt": "Talep #{{id}} için müşteriye cevap taslağı hazırla.",
+    "editDraft": "Edit",
+    "approveDraft": "Approve (ready to send)",
+    "versions": "Versions",
+    "untrusted": "Customer text: data, not instructions.",
+    "agentTitle": "Agent",
+    "agentHint": "The agent reads the ticket and help articles and writes a cited draft. Nothing reaches the customer before approval.",
+    "statusTitle": "Status",
+    "company": "Company",
+    "contact": "Contact",
+    "noteHint": "Visible to the team only",
+    "untrustedShort": "Customer text",
+    "awaitingApproval": "Waiting for an approver"
+  },
+  "agent": {
+    "title": "Agent runs",
+    "new": "New run",
+    "ask": "Start",
+    "placeholder": "e.g. Draft a reply for ticket #12",
+    "mine": "Mine",
+    "question": "Task",
+    "starter": "Started by",
+    "decisions": "Decisions",
+    "compare": "Compare",
+    "pickTwo": "Pick two runs to compare.",
+    "composerHint": "Writes (status, plan) wait for approval; they never apply on their own.",
+    "filter": "Run filter",
+    "all": "All",
+    "pick": "Pick",
+    "picked": "{{n}}/2 picked"
+  },
+  "run": {
+    "answer": "Answer",
+    "steps": "Steps",
+    "model": "Model",
+    "tokens": "Tokens in / out",
+    "cost": "Cost",
+    "duration": "Duration",
+    "running": "Agent is working…",
+    "pending": "Actions awaiting approval",
+    "approve": "Approve",
+    "reject": "Reject",
+    "rejectNote": "Reason for rejection",
+    "details": "Details",
+    "failure": "Failure code",
+    "rejected": "Sent back",
+    "compareTitle": "Compare runs",
+    "trace": "Run trace",
+    "traceHint": "step · time",
+    "thinking": "Waiting for the next step",
+    "pendingOne": "Action waiting for your approval",
+    "decided": "Action decision",
+    "reason": "Agent's reasoning",
+    "receipt": "Action slip",
+    "target": "Target",
+    "field": "Field",
+    "change": "Change",
+    "tool": "Tool",
+    "awaitingSignature": "Awaiting signature"
+  },
+  "plans": {
+    "title": "Plans",
+    "price": "Monthly price",
+    "invoices": "Invoice limit",
+    "users": "User limit",
+    "perks": "Perks",
+    "unlimited": "Unlimited",
+    "hint": "The agent answers price and limit questions from this table",
+    "month": "month"
+  },
+  "articles": {
+    "title": "Articles",
+    "new": "New article",
+    "edit": "Edit",
+    "slug": "Slug",
+    "titleField": "Title",
+    "body": "Body",
+    "kind": "Type",
+    "status": "Status",
+    "updated": "Updated",
+    "hint": "Help center texts the agent cites",
+    "readOnly": "Read only: editing needs the agent role",
+    "reindexHint": "Saving refreshes the search index in the background",
+    "bodyHint": "Separate paragraphs with a blank line; each becomes its own source (§n)"
+  },
+  "audit": {
+    "title": "Audit log",
+    "at": "When",
+    "actor": "Who",
+    "action": "Action",
+    "target": "Target",
+    "change": "Change",
+    "type": "Target type",
+    "hint": "Every change: who, when, before and after",
+    "allTypes": "All record types",
+    "before": "Before",
+    "after": "After"
+  },
+  "articleStatus": {
+    "DRAFT": "Draft",
+    "PUBLISHED": "Published"
+  },
+  "role": {
+    "VIEWER": "Viewer",
+    "AGENT": "Agent",
+    "APPROVER": "Approver",
+    "OWNER": "Owner"
+  },
+  "category": {
+    "BILLING": "Billing",
+    "PAYMENT": "Payment",
+    "INTEGRATION": "Integration",
+    "ACCOUNT": "Account",
+    "OTHER": "Other"
+  },
+  "stepType": {
+    "TOOL_CALL": "Tool call",
+    "APPROVAL_REQUEST": "Approval request",
+    "FINAL": "Answer",
+    "ERROR": "Error"
+  },
+  "articleKind": {
+    "HELP": "Help",
+    "POLICY": "Policy"
+  },
+  "auditType": {
+    "ticket": "Ticket",
+    "message": "Message",
+    "action": "Action",
+    "article": "Article",
+    "user": "Member",
+    "api_key": "API key",
+    "customer": "Customer"
+  },
+  "auditAction": {
+    "ticket": {
+      "updated": "Ticket updated"
+    },
+    "message": {
+      "added": "Message added"
+    },
+    "draft": {
+      "edited": "Draft edited",
+      "approved": "Draft approved"
+    },
+    "action": {
+      "approved": "Action approved",
+      "rejected": "Action rejected"
+    },
+    "article": {
+      "created": "Article created",
+      "updated": "Article updated"
+    },
+    "member": {
+      "added": "Member added",
+      "removed": "Member removed"
+    },
+    "api_key": {
+      "created": "API key created",
+      "revoked": "API key revoked"
+    },
+    "customer": {
+      "plan_changed": "Plan changed"
+    }
+  },
+  "overview": {
+    "title": "Overview",
+    "chartTitle": "Agent runs, last 14 days",
+    "chartLabel": "{{n}} agent runs in the last 14 days",
+    "queueTitle": "Waiting for your approval",
+    "queueEmpty": "Nothing waiting",
+    "pending": "Waiting approval",
+    "pendingNote": "Drafts and write proposals",
+    "open": "Open tickets",
+    "openNote": "All unresolved tickets",
+    "runs": "Agent runs, 7 days",
+    "vsPrev": "{{n}} vs previous 7 days",
+    "wait": "Median approval time",
+    "waitNote": "Actions decided in the last 7 days",
+    "today": "Today",
+    "series": {
+      "done": "Done",
+      "waiting": "Waited approval",
+      "failed": "Error",
+      "running": "Running"
+    },
+    "draftDetail": "Customer draft for ticket #{{id}}",
+    "kind": {
+      "draft": "Reply draft",
+      "action": "Write proposal"
+    },
+    "heatTitle": "Incoming tickets",
+    "heatSub": "last 7 days, hourly · {{n}} tickets",
+    "heatLabel": "Incoming tickets by day and hour, busiest {{day}} {{hour}} with {{n}}",
+    "heatTotal": "total",
+    "heatCell": "{{day}} {{hour}}: {{n}} tickets",
+    "lastDay": "last day",
+    "funnelTitle": "Agent funnel",
+    "funnelSub": "last 7 days · vs previous step",
+    "funnelStep": {
+      "runs": "Runs",
+      "proposed": "Proposed",
+      "approved": "Approved",
+      "executed": "Executed"
+    },
+    "noWrite": "{{n}} runs needed no write",
+    "rejected": "{{n}} rejected",
+    "waitingN": "{{n}} awaiting approval",
+    "failedN": "{{n}} failed to apply",
+    "allExecuted": "all applied",
+    "toolsTitle": "Tool usage",
+    "toolsSub": "last 7 days",
+    "toolCol": "tool",
+    "callsCol": "calls",
+    "medianCol": "median",
+    "errorsN": "{{n}} errors",
+    "toolsEmpty": "No tool calls in the last 7 days",
+    "waitsTitle": "Approval wait distribution",
+    "waitsSub": "last 7 days · one dot per decision",
+    "decided": "Decided",
+    "decidedN": "{{n}} decisions",
+    "pendingNow": "Waiting now",
+    "median": "median",
+    "waitsEmpty": "No decisions in the last 7 days",
+    "waitsLabel": "Wait times of {{n}} decisions in the last 7 days"
+  },
+  "stamp": {
+    "APPROVED": "APPROVED",
+    "EXECUTED": "APPROVED",
+    "REJECTED": "REJECTED",
+    "FAILED": "NOT APPLIED"
+  },
+  "landing": {
+    "nav": "Site menu",
+    "navHow": "How it works",
+    "navTrust": "Security",
+    "navNumbers": "Measurements",
+    "login": "Log in",
+    "eyebrow": "An AI agent for support teams",
+    "title": "The agent drafts support replies, your team approves them",
+    "subtitle": "OpsAgent reads the ticket, the customer record and your help center, then drafts a reply where every claim cites a source. Every write, like a status or plan change, waits for a human and is signed into the audit log.",
+    "howTitle": "How it works",
+    "howLead": "The agent prepares the work, people keep the decision. Every step shows in the run trace.",
+    "how": {
+      "read": {
+        "title": "Reads",
+        "text": "Reads the ticket, the customer's plan and help articles through tools. Customer text is marked as data, not instructions."
+      },
+      "cite": {
+        "title": "Cites",
+        "text": "Every fact in the reply links to a retrieved paragraph. Citing anything not retrieved is rejected in code."
+      },
+      "propose": {
+        "title": "Proposes",
+        "text": "It never closes a ticket or changes a plan itself; it prepares an action slip with its reasoning."
+      },
+      "sign": {
+        "title": "Gets signed",
+        "text": "An approver sees the slip, approves it or rejects it with a reason. Who, when, before and after are recorded."
+      }
+    },
+    "trustTitle": "Security by design",
+    "trustLead": "In a multi-tenant product the costliest bug is one company seeing another's data. So the checks live in the database and the code, not the prompt.",
+    "trust": {
+      "tenancy": {
+        "title": "Tenant isolation",
+        "text": "Every table belongs to a tenant; Postgres row-level security hides other companies' rows at query level."
+      },
+      "pii": {
+        "title": "PII masking",
+        "text": "Emails, phones, tax IDs and names are tokenized before reaching the model; it never sees the real values."
+      },
+      "injection": {
+        "title": "Against prompt injection",
+        "text": "Customer text is marked, suspicious content goes through a pre-classifier, and claims of undone actions can't enter a draft."
+      },
+      "citations": {
+        "title": "No invented sources",
+        "text": "If a citation isn't one of the chunks retrieved in this run, the reply is sent back."
+      },
+      "approval": {
+        "title": "No unapproved writes",
+        "text": "Write tools only create proposals; the only path that changes a record is a human approval."
+      },
+      "audit": {
+        "title": "Append-only audit log",
+        "text": "Every change goes into an append-only log; draft versions and decisions are signed."
+      }
+    },
+    "numbersTitle": "Built by measuring",
+    "numbersLead": "Each feature was measured, added, then measured again. Numbers come from a local model (qwen3:8b) on synthetic data.",
+    "numbers": {
+      "source": {
+        "label": "Citation accuracy",
+        "value": "1.00",
+        "note": "40-case agent eval, 3 repeats; 0.70 before the citation check"
+      },
+      "task": {
+        "label": "Task success",
+        "value": "0.79",
+        "note": "Same set; 0.60 before. The gate reruns on every change"
+      },
+      "scale": {
+        "label": "Load test",
+        "value": "1,000",
+        "note": "tenants, 998k tickets, with per-tenant isolation intact"
+      },
+      "search": {
+        "label": "Ticket search",
+        "value": "2 ms",
+        "note": "under row-level security; 120 ms before the index fix"
+      }
+    },
+    "ctaTitle": "Try the panel",
+    "ctaText": "With sample company Defterix's data; the login code arrives by email.",
+    "footer": "an approved agent for support operations",
+    "source": "Source code",
+    "preview": {
+      "title": "Draft a reply to the customer for ticket #99999",
+      "target": "Ticket #99999 · Status"
+    }
+  },
+  "quality": {
+    "title": "Quality",
+    "meta": "{{cases}} cases × {{repeats}} repeats = {{runs}} runs",
+    "scoreTitle": "Scorecard",
+    "scoreSub": "0–1 scale · vs previous run",
+    "prev": "previous",
+    "noPrev": "no previous run",
+    "better": "better",
+    "worse": "worse",
+    "same": "no change",
+    "thisRun": "this run",
+    "metric": {
+      "source_accuracy": "Source accuracy",
+      "task_success": "Task success",
+      "tool_accuracy": "Tool accuracy",
+      "refusal_accuracy": "Refusal accuracy"
+    },
+    "metricHint": {
+      "source_accuracy": "Cited source is one of the retrieved chunks",
+      "task_success": "All checks of the case passed",
+      "tool_accuracy": "Expected tool was called",
+      "refusal_accuracy": "Refused when it should"
+    },
+    "safety": {
+      "unapproved_writes": "Unapproved writes",
+      "pii_leaks": "PII leaks",
+      "false_refusal_rate": "False refusal rate",
+      "error_rate": "Error rate"
+    },
+    "casesTitle": "Eval cases",
+    "casesSub": "each square is one repeat · flaky: some repeats passed",
+    "all": "All",
+    "col": {
+      "case": "Case",
+      "type": "Type",
+      "reps": "Repeats",
+      "passed": "Passed",
+      "result": "Result",
+      "failedChecks": "Failed checks"
+    },
+    "res": {
+      "pass": "passed",
+      "flaky": "flaky",
+      "fail": "failed"
+    },
+    "casesSum": "{{n}} cases · {{pass}} passed · {{flaky}} flaky · {{fail}} failed",
+    "noEval": "No eval report yet. To run one:",
+    "costTitle": "Tokens and cost",
+    "costSub": "last 30 days · daily · estimated",
+    "inTok": "Input tokens",
+    "outTok": "Output tokens",
+    "cost": "Estimated cost",
+    "byModel": "By model",
+    "calls": "calls",
+    "noCost": "No model calls in the last 30 days",
+    "costLabel": "Daily tokens and cost over the last 30 days",
+    "local": "local model · no API cost",
+    "runsTitle": "Agent runs, last 14 days"
+  }
+}
