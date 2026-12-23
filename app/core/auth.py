@@ -1,8 +1,9 @@
 """İsteğin kimliği (spec §6.3, plan 1b Task 4): kim, hangi şirket, hangi rol.
 
-İki kapı, birbirine karışmaz:
-- /api/... sadece `Authorization: Bearer oa_<önek>_<gizli>` kabul eder; çerez yok sayılır. Böylece
-  API'de CSRF yüzeyi yok (tarayıcı Authorization başlığını kendiliğinden eklemez).
+- /api/...: `Authorization: Bearer oa_<önek>_<gizli>` varsa anahtar (entegrasyonlar). Yoksa oturum
+  çerezi (React panel, Aşama 3, DECISIONS #46): çerezli yazma isteği X-CSRF-Token başlığı ister,
+  başlık oturumun csrf_token'ına eşit olmalı. Başka site tarayıcıya çerezi gönderttirebilir ama
+  başlığın değerini bilemez (CORS yok: /api/v1/me cevabını okuyamaz). Anahtar varken çerez bakılmaz.
 - Panel sadece oturum çerezi kabul eder; üyelik ve rol HER istekte yeniden okunur: rol değişikliği
   ya da şirketten çıkarma oturum süresini beklemeden etkili olur.
 """
@@ -14,7 +15,8 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import AuthRequired, TenantRequired
+from app.core.errors import AuthRequired, ForbiddenError, TenantRequired
+from app.core.netsec import same_token
 from app.core.tenancy import set_tenant
 from app.models.enums import Role
 from app.models.tables import ApiKey, Membership, Tenant, User
@@ -22,6 +24,7 @@ from app.services import audit
 from app.services.auth import load_session, sha256_hex
 
 SESSION_COOKIE = "__Host-opsagent_session"
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 LAST_USED_STEP = timedelta(minutes=1)
 
 
@@ -69,8 +72,12 @@ def _from_cookie(s: Session, token: str | None) -> Principal:
 
 def bind_principal(s: Session, request: Request) -> Principal:
     """Kimliği çözer, oturumun kiracısını kurar (RLS), request.state.principal'a yazar."""
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/api/") and request.headers.get("authorization"):
         p = _from_api_key(s, request.headers.get("authorization"))
+    elif request.url.path.startswith("/api/"):
+        p = _from_cookie(s, request.cookies.get(SESSION_COOKIE))
+        if request.method not in SAFE_METHODS and not same_token(p.csrf_token, request.headers.get("x-csrf-token")):
+            raise ForbiddenError("CSRF başlığı eksik ya da geçersiz (X-CSRF-Token).")
     else:
         p = _from_cookie(s, request.cookies.get(SESSION_COOKIE))
     set_tenant(s, p.tenant_id)

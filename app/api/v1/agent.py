@@ -2,7 +2,7 @@ import uuid
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,7 @@ from app.core.auth import Principal
 from app.core.errors import NotFoundError
 from app.models.tables import AgentRun, PendingAction
 from app.models.enums import Role
-from app.schemas.agent import ActionOut, RejectIn, RunCreate, RunOut, StepOut
+from app.schemas.agent import ActionOut, DecisionOut, RejectIn, RunCreate, RunOut, RunSummary, StepOut
 from app.schemas.common import ApiResponse, ok
 from app.services import actions
 from app.services import agent_runs
@@ -63,6 +63,22 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
 def create_run(payload: RunCreate, request: Request, s: SessionDep):
     p = request.state.principal
     return ok(run_out(s, agent_runs.create_run(s, payload.question, p.display, p.user_id)))
+
+
+@router.get("/runs", response_model=ApiResponse[list[RunSummary]])
+def list_runs(request: Request, s: SessionDep, mine: bool = False,
+              limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    """Son görevler, başlatan ve karar verenlerle. mine: oturumdaki kullanıcının başlattıkları
+    (API anahtarının kullanıcısı yok: mine boş liste döner, herkesinkini değil)."""
+    p = request.state.principal
+    if mine and p.user_id is None:
+        return ok([])
+    rows = agent_runs.recent_runs(s, limit=limit, user_id=p.user_id if mine else None)
+    return ok([RunSummary(id=r.id, question=r.question, model=r.model, status=r.status,
+                          started_by=r.started_by, created_at=r.created_at, finished_at=r.finished_at,
+                          failure_code=r.failure_code,
+                          decisions=[DecisionOut.model_validate(a) for a in decided])
+               for r, decided in rows])
 
 
 @router.get("/runs/{run_id}", response_model=ApiResponse[RunOut])

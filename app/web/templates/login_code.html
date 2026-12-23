@@ -1,18 +1,30 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}Giriş kodu{% endblock %}
-{% block nav %}{% endblock %}
-{% block content %}
-  <section class="auth">
-    <h1>Kodu girin</h1>
-    {# Adres kayıtlı olsun olmasın metin aynı: sayfa e-postanın varlığını ele vermez. #}
-    <p>Bu adres kayıtlıysa {{ email }} adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli.</p>
-    {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
-    <form method="post" action="/login/verify">
+{% block form %}
+  <form method="post" action="/login/verify" class="form{{ ' has-error' if error }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="email" value="{{ email }}">
+    <div>
+      <h1>Kodu gir</h1>
+      {# Adres kayıtlı olsun olmasın metin aynı: sayfa e-postanın varlığını ele vermez. #}
+      <p class="lede">Bu adres kayıtlıysa <b>{{ email }}</b> adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli.</p>
+    </div>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+      <label for="code">Doğrulama kodu</label>
+      {# JS yoksa bu tek alan kullanılır; auth.js bunu altı kutuya çevirir (data-otp). #}
+      <input id="code" class="code" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+             autocomplete="one-time-code" autofocus data-otp>
+    </div>
+    <button class="btn" type="submit">Doğrula</button>
+  </form>
+  <div class="row">
+    <form method="post" action="/login">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="email" value="{{ email }}">
-      <label>Kod <input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus></label>
-      <button type="submit">Giriş yap</button>
+      {# Bekleme süresi sadece arayüzde; asıl sınır sunucudaki hız sınırı (app/core/ratelimit.py). #}
+      <button class="link" type="submit" data-cooldown="60">Kodu yeniden gönder</button>
     </form>
-    <p><a href="/login">Yeni kod iste</a></p>
-  </section>
+    <a class="link" href="/login">Farklı e-posta kullan</a>
+  </div>
 {% endblock %}

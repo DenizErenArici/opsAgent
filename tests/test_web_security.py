@@ -86,3 +86,16 @@ def test_testserver_not_hardcoded_in_app():
 def test_agent_runs_limit_from_config():
     from app.core import config, ratelimit
     assert ratelimit.AGENT_RUNS_PER_TENANT[0] == config.AGENT_RUNS_PER_HOUR
+
+
+def test_unexpected_500_keeps_security_headers(as_role, db, monkeypatch):
+    """Beklenmeyen hata en dış katmanda cevaplanırsa başlıklar kaçardı (KNOWN_GAPS 1b); ayrıntı istemciye gitmez."""
+    from app.services import quality
+
+    def boom(_s):
+        raise RuntimeError("gizli-ic-ayrinti")
+    monkeypatch.setattr(quality, "quality", boom)
+    r = as_role("VIEWER").get("/api/v1/quality")  # düzeltme öncesi hata istemciye yükseliyordu
+    assert r.status_code == 500
+    assert r.headers.get("Content-Security-Policy") and r.headers.get("X-Frame-Options") == "DENY"
+    assert r.json()["error"]["code"] == "INTERNAL_ERROR" and "gizli" not in r.text

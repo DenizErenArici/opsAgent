@@ -1,0 +1,49 @@
+<!doctype html>
+{# Giriş ekranları kendi iskeletiyle (eski panelin base.html'i değil): solda form, sağda örnek fiş. #}
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Giriş{% endblock %} · OpsAgent</title>
+  <link rel="stylesheet" href="/static/auth.css">
+  <script src="/static/auth.js" defer></script>
+</head>
+<body>
+<div class="split">
+  <main class="form-side">
+    <a class="brand" href="/"><b>OpsAgent</b> destek operasyonları</a>
+    <div class="form-wrap">
+      <div class="form">
+        <div class="steps" aria-hidden="true">
+          {% for i in range(1, 4) %}<i class="{{ 'on' if i <= step }}"></i>{% endfor %}<span>{{ step }} / 3</span>
+        </div>
+        {% block form %}{% endblock %}
+      </div>
+    </div>
+    <div class="foot"><span>Oturum {{ session_hours }} saat sonra kapanır</span><a href="/">Tanıtım sayfası</a></div>
+  </main>
+  <aside class="preview" aria-label="Ürün önizlemesi">
+    {# Örnek veri (sentetik şirket Defterix). Gerçek fiş: React panelde görev ekranı. #}
+    <article class="receipt" aria-label="Örnek işlem fişi">
+      <div class="r-h"><b>İşlem fişi</b><span class="mono">Örnek</span></div>
+      <div class="r-t">Plan değişikliği</div>
+      <div class="r-s">Müşteri #1042 · talep #282</div>
+      <hr class="r-rule">
+      <dl class="r-dl">
+        <dt>Plan</dt><dd><s>Başlangıç</s> → Pro</dd>
+        <dt>Araç</dt><dd>change_customer_plan</dd>
+        <dt>Öneren</dt><dd>OpsAgent</dd>
+        <dt>Kaynak</dt><dd>Planlar ve fiyatlar §2</dd>
+      </dl>
+      <hr class="r-rule">
+      <p class="r-why">Gerekçe: müşteri 3 kullanıcı sınırına ulaştığını ve Pro plana geçmek istediğini yazıyor.</p>
+      <div class="r-foot">
+        <div class="r-sig">Onaylandı · onay@example.com</div>
+        <div class="stamp"><b>ONAYLANDI</b><small>İMZALI</small></div>
+      </div>
+    </article>
+    <p class="cap">Ajan önerir, insan onaylar. Her yazma işlemi denetim kaydında imzalı bir fiş bırakır.</p>
+  </aside>
+</div>
+</body>
+</html>

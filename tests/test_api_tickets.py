@@ -216,3 +216,10 @@ def test_get_ticket_sees_message_added_in_same_session(db):
     actions.approve(db, a.id, "Deniz")
     tickets_service.add_message(db, t.id, kind=MessageKind.DRAFT, author="ajan", body="taslak")
     assert tickets_service.get_ticket(db, t.id).messages[-1].body == "taslak"
+
+
+def test_ilike_is_leakproof_so_trigram_index_works_under_rls(db):
+    # 1c ölçümü: RLS altında leakproof olmayan ILIKE güvenlik koşulundan önce çalışamaz, trigram
+    # index'i kullanılamaz (büyük kiracıda 120 ms → leakproof ile 3 ms). DECISIONS #44.
+    from sqlalchemy import text
+    assert db.scalar(text("SELECT proleakproof FROM pg_proc WHERE oid = 'texticlike(text,text)'::regprocedure"))

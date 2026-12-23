@@ -36,7 +36,7 @@ def _login(c, mailer, email="temsilci@example.com"):
 
 def test_login_flow_single_tenant(anon_client, mailer):
     r = _login(anon_client, mailer)
-    assert r.status_code == 303 and r.headers["location"] == "/tickets"
+    assert r.status_code == 303 and r.headers["location"] == "/app"
     cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(COOKIE + "="))
     low = cookie.lower()
     assert "httponly" in low and "secure" in low and "samesite=lax" in low and "path=/" in low
@@ -138,7 +138,7 @@ def test_multi_tenant_user_selects_company(anon_client, mailer, db):
     assert anon_client.post("/select-tenant", data={"tenant_id": 999, "csrf_token": token},
                             follow_redirects=False).status_code == 404
     ok = anon_client.post("/select-tenant", data={"tenant_id": 2, "csrf_token": token}, follow_redirects=False)
-    assert ok.status_code == 303 and ok.headers["location"] == "/tickets"
+    assert ok.status_code == 303 and ok.headers["location"] == "/app"
     assert auth.load_session(db, anon_client.cookies[COOKIE]).tenant_id == 2
 
 
@@ -206,3 +206,18 @@ def test_verify_rate_limited_per_email(anon_client, mailer):  # inceleme I-2: ç
 def test_long_email_does_not_crash(anon_client, mailer):  # inceleme I-3: anahtar 200 karakteri aşıyordu
     long_email = "a" * 240 + "@example.com"
     assert _request_code(anon_client, long_email).status_code == 200
+
+
+def test_code_page_works_without_js_and_offers_resend(anon_client):
+    r = _request_code(anon_client, "temsilci@example.com")
+    # JS yoksa tek alan yeter (6 kutu app/web/static/auth.js ile gelir); yeniden gönderme aynı adrese POST.
+    assert re.search(r'<input[^>]*name="code"[^>]*data-otp', r.text)
+    assert re.search(r'<form method="post" action="/login"[^>]*>', r.text)
+    assert 'name="email" value="temsilci@example.com"' in r.text
+
+
+def test_select_tenant_lists_companies_with_role(anon_client, mailer):
+    _login(anon_client, mailer, "danisman@example.com")
+    page = anon_client.get("/select-tenant").text
+    assert page.count('type="radio" name="tenant_id"') == 2
+    assert "Onaylayan" in page or "Temsilci" in page or "İzleyici" in page or "Sahip" in page

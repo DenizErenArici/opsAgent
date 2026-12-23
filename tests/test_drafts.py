@@ -137,3 +137,22 @@ def test_panel_approve_posts_text_and_version(as_role, db):
     r = as_role("APPROVER").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX,
                                  data={"body": "Onaylayanın düzeltmesi", "shown_md5": _md5(m.body)})
     assert r.status_code == 200 and "Onaylayanın düzeltmesi" in r.text and "Onaylayan" in r.text
+
+
+def test_draft_length_limited_in_service(db):  # panel formu API şemasını atlıyor; sınır serviste
+    from app.core.errors import AppError
+    m = _agent_draft(db)
+    long = "a" * (tickets.DRAFT_MAX + 1)
+    with pytest.raises(AppError, match="en fazla"):
+        tickets.edit_draft(db, 1, m.id, long)
+    with pytest.raises(AppError, match="en fazla"):
+        tickets.approve_draft(db, 1, m.id, "onay@example.com", body=long)
+    assert db.get(TicketMessage, m.id).kind == MessageKind.DRAFT
+
+
+def test_panel_long_draft_edit_shows_error(as_role, db):
+    m = _agent_draft(db)
+    c = as_role("AGENT")
+    r = c.post(f"/tickets/1/drafts/{m.id}/edit", data={"body": "a" * 5000}, headers=HX)
+    assert r.status_code == 200 and "en fazla" in r.text
+    assert len(tickets.draft_versions(db, m.id)) == 1

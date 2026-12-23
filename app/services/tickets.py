@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import InvalidTransitionError, NotFoundError
+from app.core.errors import AppError, InvalidTransitionError, NotFoundError
 from app.models.enums import (
     TICKET_TRANSITIONS,
     MessageKind,
@@ -107,6 +107,14 @@ def add_message(s: Session, ticket_id: int, *, kind: MessageKind, author: str,
 # Onay = "gönderime hazır cevap" (REPLY); gerçek gönderim kanalı sonraki aşama (spec §6.11).
 
 
+DRAFT_MAX = 4000  # API şemasıyla aynı (DraftEdit); panel formu şemadan geçmediği için burada da
+
+
+def _check_len(body: str) -> None:
+    if len(body) > DRAFT_MAX:
+        raise AppError(f"Taslak en fazla {DRAFT_MAX} karakter olabilir")
+
+
 def _draft_for_update(s: Session, ticket_id: int, message_id: int) -> TicketMessage:
     # Kilit: iki onay ya da onay + düzenleme aynı anda gelirse ikincisi güncel türü görür.
     m = s.scalar(select(TicketMessage).where(TicketMessage.id == message_id, TicketMessage.ticket_id == ticket_id)
@@ -123,6 +131,7 @@ def edit_draft(s: Session, ticket_id: int, message_id: int, body: str) -> Ticket
     body = body.strip()
     if not body:
         raise ValueError("Taslak boş olamaz")
+    _check_len(body)
     m = _draft_for_update(s, ticket_id, message_id)
     if body != m.body:
         audit.record(s, audit.DRAFT_EDITED, "message", m.id, {"body": m.body}, {"body": body})
@@ -140,6 +149,8 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
                   body: str | None = None, shown_md5: str | None = None) -> TicketMessage:
     """Onaylayan neyi gördüyse onu onaylar: gösterilen sürüm (shown_md5) bu arada değiştiyse ret;
     formdaki metin farklıysa önce onaylayanın düzenlemesi olarak kaydedilir, sonra onaylanır."""
+    if body is not None:
+        _check_len(body.strip())
     m = _draft_for_update(s, ticket_id, message_id)
     if shown_md5 is not None and body_md5(m.body) != shown_md5:
         raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")

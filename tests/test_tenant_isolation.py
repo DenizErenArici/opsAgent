@@ -75,6 +75,9 @@ API_BY_ID = [  # (yöntem, yol, gövde): Rezervix id'si ile var olmayan id aynı
     ("PATCH", "/api/v1/tickets/{id}", {"priority": "LOW"}),
     ("POST", "/api/v1/tickets/{id}/messages", {"kind": "INTERNAL_NOTE", "author": "Elif", "body": "not"}),
     ("GET", "/api/v1/customers/{id}", None),
+    ("POST", "/api/v1/tickets/{id}/drafts/{id}/edit", {"body": "başka şirketin taslağı"}),
+    ("POST", "/api/v1/tickets/{id}/drafts/{id}/approve", {}),
+    ("GET", "/api/v1/tickets/{id}/drafts/{id}/versions", None),
     ("GET", "/api/v1/articles/{id}", None),
     ("PUT", "/api/v1/articles/{id}", {"slug": "izolasyon", "title": "X", "body": "Y", "kind": "HELP",
                                       "status": "DRAFT"}),
@@ -85,7 +88,9 @@ API_BY_UUID = [
     ("POST", "/api/v1/agent/pending-actions/{id}/reject", {"note": "gerek yok"}, "action"),
 ]
 API_LISTS = {("GET", "/api/v1/tickets"), ("GET", "/api/v1/plans"), ("GET", "/api/v1/articles"),
-             ("GET", "/api/v1/agent/pending-actions")}
+             ("GET", "/api/v1/agent/pending-actions"), ("GET", "/api/v1/agent/runs"),
+             ("GET", "/api/v1/audit"), ("GET", "/api/v1/me"),
+             ("GET", "/api/v1/overview"), ("GET", "/api/v1/quality")}
 API_CREATE = {("POST", "/api/v1/articles"), ("POST", "/api/v1/agent/runs")}
 
 
@@ -117,6 +122,18 @@ def test_api_lists_show_only_own_tenant(client, db, rez):
     # Kontrol: aynı aramalar kiracı 2'de sonuç verir (veri gerçekten orada).
     set_tenant(db, 2)
     assert db.scalar(select(func.count()).select_from(Ticket).where(Ticket.subject.ilike("%randevu%"))) > 0
+
+
+def test_runs_audit_and_me_show_only_own_tenant(client, db, rez):
+    assert str(rez["run"]) not in {r["id"] for r in client.get("/api/v1/agent/runs?limit=100").json()["data"]}
+    set_tenant(db, 2)
+    from app.services import audit
+    audit.record(db, "test.rezervix", "ticket", REZ)
+    set_tenant(db, 1)
+    assert all(e["action"] != "test.rezervix" for e in client.get("/api/v1/audit?limit=200").json()["data"])
+    assert client.get("/api/v1/me").json()["data"]["tenant_id"] == 1
+    queue = client.get("/api/v1/overview").json()["data"]["queue"]
+    assert str(rez["action"]) not in {i["id"] for i in queue}
 
 
 def test_api_creates_rows_in_own_tenant(client, db):

@@ -9,11 +9,12 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, customers, plans, tickets
+from app.api.v1 import agent, articles, audit, customers, overview, plans, quality, tickets
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
 from app.web.routes import router as web_router
+from app.web.spa import router as spa_router
 
 V, AG, AP = Role.VIEWER, Role.AGENT, Role.APPROVER
 
@@ -22,9 +23,10 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, customers, plans, tickets)))
-          | _routes(web_router) | _routes(auth_router))
-PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify")}
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, customers, overview, plans, quality, tickets)))
+          | _routes(web_router) | _routes(auth_router) | _routes(spa_router))
+# React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
+PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
 MIN_ROLE = {
     ("GET", "/api/v1/plans"): V, ("GET", "/api/v1/customers/{customer_id}"): V,
     ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
@@ -35,7 +37,11 @@ MIN_ROLE = {
     ("GET", "/api/v1/agent/pending-actions"): V,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/approve"): AP,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
-    ("GET", "/"): V, ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
+    ("GET", "/api/v1/agent/runs"): V, ("GET", "/api/v1/me"): V, ("GET", "/api/v1/overview"): V, ("GET", "/api/v1/quality"): V, ("GET", "/api/v1/audit"): Role.OWNER,
+    ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
+    ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
+    ("GET", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/versions"): V,
+    ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
     ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
     ("POST", "/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
     ("POST", "/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
@@ -71,8 +77,8 @@ def test_route_list_is_complete():
     # API yolları openapi'de de var: modül listesi eksik kalırsa burada yakalanır.
     api = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
     assert api == {r for r in ROUTES if r[1].startswith("/api/")}
-    # Panel router'ları şemada yok; uygulamaya üçten fazla router eklenirse (api, auth, web) matris eksik kalır.
-    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 3
+    # Panel router'ları şemada yok; uygulamaya dörtten fazla router eklenirse (api, auth, web, spa) matris eksik kalır.
+    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 4
 
 
 @pytest.mark.parametrize(("method", "path"), sorted(set(MIN_ROLE)))

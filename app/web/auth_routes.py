@@ -33,7 +33,16 @@ TOO_MANY = "Çok fazla deneme. Birkaç dakika sonra tekrar deneyin."
 STALE_FORM = "Form süresi dolmuş. Sayfayı yenileyip tekrar deneyin."
 
 
+ROLE_NAMES = {"OWNER": "Sahip", "APPROVER": "Onaylayan", "AGENT": "Temsilci", "VIEWER": "İzleyici"}
+ROLE_NOTES = {"OWNER": "her şeyi yönetir, denetim kaydını görür",
+              "APPROVER": "ajanın önerilerini onaylar ya da reddeder",
+              "AGENT": "talepleri yanıtlar, taslakları düzenler",
+              "VIEWER": "sadece okur"}
+_STEP = {"login.html": 1, "login_code.html": 2, "select_tenant.html": 3}
+
+
 def _page(request: Request, name: str, context: dict, status: int = 200):
+    context = {"step": _STEP.get(name, 1), "session_hours": int(config.SESSION_ABSOLUTE.total_seconds() // 3600), **context}
     response = templates.TemplateResponse(request, name, context, status_code=status)
     response.headers["Cache-Control"] = "no-store"  # giriş sayfaları önbelleğe girmesin
     return response
@@ -97,7 +106,7 @@ def login_verify(request: Request, s: PublicSessionDep,
     if old := _current(s, request):
         auth.revoke(s, old)
     token, session = auth.create_session(s, user, client_ip(request), request.headers.get("user-agent"))
-    target = "/tickets" if session.tenant_id is not None else "/select-tenant"
+    target = "/app" if session.tenant_id is not None else "/select-tenant"
     response = RedirectResponse(target, status_code=303)
     response.set_cookie(SESSION_COOKIE, token, max_age=int(config.SESSION_ABSOLUTE.total_seconds()),
                         **_COOKIE_FLAGS)
@@ -109,9 +118,11 @@ def select_tenant_form(request: Request, s: PublicSessionDep):
     session = _current(s, request)
     if session is None:
         return RedirectResponse("/login", status_code=303)
-    ids = [m.tenant_id for m in auth.memberships_of(s, session.user_id)]
-    tenants = s.query(Tenant).filter(Tenant.id.in_(ids)).order_by(Tenant.name).all()
-    return _page(request, "select_tenant.html", {"csrf_token": session.csrf_token, "tenants": tenants})
+    roles = {m.tenant_id: str(m.role) for m in auth.memberships_of(s, session.user_id)}
+    tenants = s.query(Tenant).filter(Tenant.id.in_(roles)).order_by(Tenant.name).all()
+    return _page(request, "select_tenant.html", {"csrf_token": session.csrf_token,
+                                                 "companies": [(t, roles[t.id]) for t in tenants],
+                                                 "role_names": ROLE_NAMES, "role_notes": ROLE_NOTES})
 
 
 @router.post("/select-tenant")
@@ -125,7 +136,7 @@ def select_tenant(request: Request, s: PublicSessionDep,
     if tenant_id not in {m.tenant_id for m in auth.memberships_of(s, session.user_id)}:
         raise NotFoundError("Bu şirkette üyeliğiniz yok.")  # 403 değil: şirketin varlığı da gizli
     session.tenant_id = tenant_id
-    return RedirectResponse("/tickets", status_code=303)
+    return RedirectResponse("/app", status_code=303)
 
 
 @router.post("/logout")

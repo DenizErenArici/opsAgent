@@ -75,6 +75,29 @@ class RunOut(BaseModel):
     pending_actions: list[ActionOut]
 
 
+class DecisionOut(BaseModel):
+    """Görev listesinde: önerinin kararı ve kararı veren (Aşama 1c)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    tool_name: str
+    status: ActionStatus
+    decided_by: str | None
+    decided_at: datetime | None
+
+
+class RunSummary(BaseModel):
+    """Görev listesi satırı (adımlar yok: liste hafif kalsın, ayrıntı /runs/{id})."""
+    id: uuid.UUID
+    question: str
+    model: str
+    status: RunStatus
+    started_by: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    failure_code: str | None
+    decisions: list[DecisionOut]
+
+
 class RejectIn(BaseModel):
     note: str = Field(min_length=1, max_length=1000)
 

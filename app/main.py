@@ -11,9 +11,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.errors import register_error_handlers
 from app.api.v1 import api_router
 from app.core import config
+from app.core.admission import AdmissionGate
 from app.core.netsec import install_log_redaction
 from app.core.security_headers import security_headers
 from app.web.auth_routes import router as auth_router
+from app.web import spa
 from app.web.routes import router as web_router
 
 app = FastAPI(
@@ -27,9 +29,12 @@ register_error_handlers(app)
 # Sıra: en son eklenen en dışta çalışır. Host kontrolü en dışta: yanlış Host başlığı hiçbir koda ulaşmaz
 # (Host başlığıyla üretilen adreslere zehirli alan adı girmesin).
 app.middleware("http")(security_headers)
+# Kabul kapısı host kontrolünün içinde: yanlış Host'lu istek kapıda yer kaplamaz.
+app.add_middleware(AdmissionGate)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(auth_router)
 app.include_router(web_router)
+spa.mount(app)  # React panel /app (frontend/dist)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"),
           name="static")

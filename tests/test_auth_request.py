@@ -58,9 +58,13 @@ def test_wrong_secret_same_prefix_401(anon_client, key_for):
         assert anon_client.get("/api/v1/tickets", headers=_bearer(bad)).status_code == 401
 
 
-def test_api_ignores_session_cookie(anon_client, db):  # Review Focus 5
+def test_api_bad_key_does_not_fall_back_to_cookie(anon_client, db):
+    # Aşama 3 (DECISIONS #46): API çerezi kabul eder (React), ama Authorization başlığı varsa
+    # yalnızca anahtar geçerlidir: geçersiz anahtar + geçerli çerez yine 401.
     anon_client.cookies.update(_session_cookie(db))
-    assert anon_client.get("/api/v1/tickets").status_code == 401
+    assert anon_client.get("/api/v1/tickets").status_code == 200
+    r = anon_client.get("/api/v1/tickets", headers={"Authorization": "Bearer oa_yok_yok"})
+    assert r.status_code == 401
 
 
 def test_panel_with_session_works(anon_client, db):

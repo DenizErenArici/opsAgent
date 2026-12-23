@@ -1,15 +1,17 @@
-{% extends "base.html" %}
-{% block title %}Giriş{% endblock %}
-{% block nav %}{% endblock %}
-{% block content %}
-  <section class="auth">
-    <h1>Giriş</h1>
-    <p>E-posta adresinizi yazın; size tek kullanımlık bir giriş kodu gönderelim.</p>
-    {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
-    <form method="post" action="/login">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label>E-posta <input type="email" name="email" required maxlength="254" autocomplete="email" autofocus></label>
-      <button type="submit">Kod gönder</button>
-    </form>
-  </section>
+{% extends "auth_base.html" %}
+{% block form %}
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <h1>OpsAgent'e giriş yap</h1>
+      <p class="lede">E-posta adresine tek kullanımlık bir kod göndereceğiz. Şifre yok.</p>
+    </div>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+      <label for="email">İş e-postası</label>
+      <input id="email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="ad@sirket.com" autofocus>
+    </div>
+    <button class="btn" type="submit">Kod gönder</button>
+    <p class="note">Hesabın yoksa şirketindeki yönetici seni eklemeli. Kayıtlı olmayan adreslere kod gitmez.</p>
+  </form>
 {% endblock %}

@@ -1,0 +1,99 @@
+"""Genel bakış (Aşama 3): panelin ana ekranı. Sayılar dev DB'deki veriye göre değişir; testler farkı ölçer."""
+from app.models.enums import MessageKind, Role, TicketStatus
+from app.models.tables import AgentRun
+from app.services import actions
+from app.services import tickets as tickets_service
+
+
+def _overview(c):
+    r = c.get("/api/v1/overview")
+    assert r.status_code == 200
+    return r.json()["data"]
+
+
+def _seed_queue(db):
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+    draft = tickets_service.add_message(db, t.id, kind=MessageKind.DRAFT, author="OpsAgent", body="Dekontu iletir misiniz?")
+    run = AgentRun(question="Talep kapat", model="test")
+    db.add(run)
+    db.flush()
+    action = actions.propose(db, run.id, "update_ticket_status", {"ticket_id": t.id, "status": "RESOLVED"}, "çözüldü")
+    return t, draft, run, action
+
+
+def test_queue_counts_drafts_and_pending_actions(as_role, db):
+    c = as_role(Role.VIEWER)
+    before = _overview(c)
+    t, draft, run, action = _seed_queue(db)
+    after = _overview(c)
+    assert after["pending_approvals"] == before["pending_approvals"] + 2
+    items = {(i["kind"], i["id"]): i for i in after["queue"]}
+    d = items[("draft", str(draft.id))]
+    assert d["ticket_id"] == t.id and d["title"] == t.subject
+    a = items[("action", str(action.id))]
+    assert a["ticket_id"] == t.id and a["run_id"] == str(run.id)
+    assert "RESOLVED" in a["detail"] or "Çözüldü" in a["detail"]
+    # İş kuyruğu: en eski önce (bekleme süresi uzayan yukarıda).
+    stamps = [i["created_at"] for i in after["queue"]]
+    assert stamps == sorted(stamps)
+
+
+def test_decided_action_leaves_queue_and_counts_wait(as_role, db):
+    c = as_role(Role.VIEWER)
+    _, _, _, action = _seed_queue(db)
+    actions.approve(db, action.id, "onay@example.com")
+    data = _overview(c)
+    assert ("action", str(action.id)) not in {(i["kind"], i["id"]) for i in data["queue"]}
+    assert data["approval_wait_minutes"] is not None and data["approval_wait_minutes"] >= 0
+
+
+def test_runs_by_day_has_14_days_and_counts_today(as_role, db):
+    c = as_role(Role.VIEWER)
+    before = _overview(c)
+    db.add(AgentRun(question="x", model="test", status="DONE"))
+    db.add(AgentRun(question="y", model="test", status="FAILED"))
+    db.flush()
+    after = _overview(c)
+    assert len(after["runs_by_day"]) == 14
+    days = [d["day"] for d in after["runs_by_day"]]
+    assert days == sorted(days)
+    b, a = before["runs_by_day"][-1], after["runs_by_day"][-1]
+    assert (a["done"] - b["done"], a["failed"] - b["failed"]) == (1, 1)
+    assert after["runs_7d"] == before["runs_7d"] + 2
+
+
+
+def test_heat_is_7x24_ending_at_latest_ticket(as_role, db):
+    """Isı haritası en son talebin gününde biter (sentetik veri simülasyon tarihine göre üretildi)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.models.tables import Ticket
+    c = as_role(Role.VIEWER)
+    t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
+    clone = Ticket(customer_id=t.customer_id, subject="ısı", body="x", category=t.category, priority=t.priority,
+                   status=TicketStatus.OPEN, created_at=datetime(2030, 1, 7, 10, 30, tzinfo=ZoneInfo("Europe/Istanbul")))
+    db.add(clone)
+    db.flush()
+    heat = _overview(c)["heat"]
+    assert [d["day"] for d in heat] == [f"2030-01-0{i}" for i in range(1, 8)]
+    assert all(len(d["hours"]) == 24 for d in heat)
+    assert heat[-1]["hours"][10] == 1 and sum(sum(d["hours"]) for d in heat) == 1
+
+
+def test_funnel_tools_and_waits(as_role, db):
+    from app.models.tables import AgentStep
+    c = as_role(Role.VIEWER)
+    before = _overview(c)
+    _, _, run, action = _seed_queue(db)
+    actions.approve(db, action.id, "onay@example.com")
+    for no, (typ, ms) in enumerate([("TOOL_CALL", 100), ("TOOL_CALL", 300), ("ERROR", 50)], 1):
+        db.add(AgentStep(run_id=run.id, step_no=no, type=typ, tool_name="test_araci", latency_ms=ms))
+    db.flush()
+    after = _overview(c)
+    fb, fa = before["funnel"], after["funnel"]
+    assert fa["runs"] == fb["runs"] + 1
+    assert (fa["proposed"] - fb["proposed"], fa["approved"] - fb["approved"]) == (1, 1)
+    assert fa["executed"] + fa["failed"] == fb["executed"] + fb["failed"] + 1
+    tool = next(t for t in after["tools"] if t["name"] == "test_araci")
+    assert (tool["calls"], tool["median_ms"], tool["errors"]) == (2, 200, 1)
+    assert len(after["waits"]) == len(before["waits"]) + 1

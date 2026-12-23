@@ -61,8 +61,8 @@ def require(min_role: Role) -> Callable:
 async def check_csrf(request: Request, s: SessionDep) -> None:
     """Panelde durum değiştiren istek: form alanı csrf_token ya da başlık X-CSRF-Token (HTMX),
     oturumun token'ına eşit olmalı. Başka site formu gönderebilir ama bu değeri okuyamaz.
-    Panel router'ının dependency'si; SessionDep'e bağlı: önce kimlik çözülür (principal hazır). API'de yok:
-    API çerez kabul etmez, tarayıcı Authorization başlığını kendiliğinden eklemez."""
+    Panel router'ının dependency'si; SessionDep'e bağlı: önce kimlik çözülür (principal hazır). API'de
+    aynı kontrol bind_principal'da (çerezli API isteği, sadece başlık; anahtarlı istekte gerekmez)."""
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return
     got = request.headers.get("x-csrf-token") or (await request.form()).get("csrf_token")

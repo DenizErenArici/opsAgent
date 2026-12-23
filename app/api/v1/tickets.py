@@ -4,9 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import SessionDep, require
+from app.core.errors import NotFoundError
+from app.models.tables import TicketMessage
 from app.models.enums import MessageKind, Priority, Role, TicketCategory, TicketStatus
 from app.schemas.common import ApiResponse, ok
+from app.schemas.audit import AuditOut
 from app.schemas.ticket import (
+    DraftApprove,
+    DraftEdit,
     MessageCreate,
     MessageOut,
     TicketDetail,
@@ -61,3 +66,25 @@ def add_message(ticket_id: int, payload: MessageCreate, request: Request, s: Ses
     message = service.add_message(s, ticket_id, kind=MessageKind(payload.kind),
                                   author=request.state.principal.display, body=payload.body)
     return ok(MessageOut.model_validate(message))
+
+
+@router.post("/{ticket_id}/drafts/{message_id}/edit", response_model=ApiResponse[MessageOut],
+             dependencies=[Depends(require(Role.AGENT))])
+def edit_draft(ticket_id: int, message_id: int, payload: DraftEdit, s: SessionDep):
+    return ok(MessageOut.model_validate(service.edit_draft(s, ticket_id, message_id, payload.body)))
+
+
+@router.post("/{ticket_id}/drafts/{message_id}/approve", response_model=ApiResponse[MessageOut],
+             dependencies=[Depends(require(Role.APPROVER))])
+def approve_draft(ticket_id: int, message_id: int, payload: DraftApprove, request: Request, s: SessionDep):
+    m = service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
+                              body=payload.body, shown_md5=payload.shown_md5)
+    return ok(MessageOut.model_validate(m))
+
+
+@router.get("/{ticket_id}/drafts/{message_id}/versions", response_model=ApiResponse[list[AuditOut]])
+def draft_versions(ticket_id: int, message_id: int, s: SessionDep):
+    m = s.get(TicketMessage, message_id)
+    if m is None or m.ticket_id != ticket_id:  # başka talebin mesajı bu adresten okunmasın
+        raise NotFoundError(f"Talep {ticket_id} için mesaj {message_id} bulunamadı")
+    return ok([AuditOut.model_validate(e) for e in service.draft_versions(s, message_id)])

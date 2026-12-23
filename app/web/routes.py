@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import SessionDep, check_csrf, require
 from app.api.v1.agent import action_out, run_out
-from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
+from app.core.errors import AppError, ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import (
     TICKET_TRANSITIONS,
     ArticleKind,
@@ -62,11 +62,6 @@ def parse_enum(enum_cls: type[StrEnum], raw: str | None, bad: list[str]):
     except ValueError:
         bad.append(raw)
         return None
-
-
-@router.get("/")
-def home():
-    return RedirectResponse("/tickets")
 
 
 @router.get("/plans")
@@ -185,7 +180,7 @@ def draft_edit(ticket_id: int, message_id: int, request: Request, s: SessionDep,
         tickets_service.edit_draft(s, ticket_id, message_id, body)
     except ValueError as e:
         extra["draft_error"] = str(e)
-    except InvalidTransitionError as e:
+    except AppError as e:
         extra["draft_error"] = e.message
     return _after_draft(request, s, ticket_id, extra)
 
@@ -198,7 +193,7 @@ def draft_approve(ticket_id: int, message_id: int, request: Request, s: SessionD
         # Formdaki metin ve gösterilen sürüm: onaylayan gördüğünü (ve düzelttiğini) onaylar.
         tickets_service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
                                       body=body or None, shown_md5=shown_md5 or None)
-    except InvalidTransitionError as e:
+    except AppError as e:
         extra["draft_error"] = e.message
     return _after_draft(request, s, ticket_id, extra)
 

@@ -22,10 +22,14 @@ docs/
 .idea/
 
 # Yerel model dosyaları (büyük, indirilir)
-models/
+/models/
 
 # Yük testi / EXPLAIN çıktıları (makineye özgü; sayılar dokümanlara geçer)
 eval/reports/
 
 # indirilen dış veri setleri (büyük; lisansları DECISIONS #30)
 eval/data/external/
+
+# React panel: bağımlılıklar ve derleme çıktısı (npm install / npm run build ile üretilir)
+frontend/node_modules/
+frontend/dist/

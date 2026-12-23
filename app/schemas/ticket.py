@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.models.enums import MessageKind, Priority, TicketCategory, TicketStatus
 from app.models.tables import Ticket
@@ -32,6 +32,30 @@ class MessageOut(BaseModel):
     author: str
     body: str
     created_at: datetime
+
+    @computed_field
+    @property
+    def body_md5(self) -> str:
+        """Onay isteğinin shown_md5'i: tarayıcıda md5 yok; onaylayan gördüğü sürümü bununla bildirir."""
+        from app.services.tickets import body_md5
+        return body_md5(self.body)
+
+
+class DraftEdit(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("body")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Taslak boş olamaz")
+        return v.strip()
+
+
+class DraftApprove(BaseModel):
+    # Onaylayan gördüğünü onaylar: gösterilen sürümün md5'i (değiştiyse 409) ve varsa düzelttiği metin.
+    body: str | None = Field(None, max_length=4000)
+    shown_md5: str | None = Field(None, max_length=32)
 
 
 class TicketListItem(BaseModel):

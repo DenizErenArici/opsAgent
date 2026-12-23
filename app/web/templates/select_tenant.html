@@ -1,16 +1,25 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}Şirket seçin{% endblock %}
-{% block nav %}{% endblock %}
-{% block content %}
-  <section class="auth">
-    <h1>Şirket seçin</h1>
-    <p>Hesabınız birden fazla şirkette. Hangisiyle devam etmek istiyorsunuz?</p>
-    {% for t in tenants %}
-      <form method="post" action="/select-tenant">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="tenant_id" value="{{ t.id }}">
-        <button type="submit">{{ t.name }}</button>
-      </form>
-    {% endfor %}
-  </section>
+{% block form %}
+  <form method="post" action="/select-tenant" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <h1>Şirket seç</h1>
+      <p class="lede">Hesabın birden fazla şirkette. Rolün şirkete göre değişir; daha sonra hesap menüsünden geçiş yapabilirsin.</p>
+    </div>
+    <fieldset class="field">
+      <legend>Şirket</legend>
+      <div class="cos">
+        {% for t, role in companies %}
+          <label class="co">
+            <input type="radio" name="tenant_id" value="{{ t.id }}" required{{ ' checked' if loop.first }}>
+            <span class="mk" aria-hidden="true">{{ t.name[:1] }}</span>
+            <span class="nm">{{ t.name }}<small>{{ role_notes[role] }}</small></span>
+            <span class="role">{{ role_names[role] }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <button class="btn" type="submit">Devam et</button>
+  </form>
 {% endblock %}

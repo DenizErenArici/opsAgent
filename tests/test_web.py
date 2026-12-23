@@ -16,11 +16,6 @@ HX = {"HX-Request": "true"}
 # ---------- Task 1: yerleşim, planlar ----------
 
 
-def test_root_redirects_to_tickets(client):
-    r = client.get("/", follow_redirects=False)
-    assert r.status_code in (302, 307) and r.headers["location"] == "/tickets"
-
-
 def test_plans_page_shows_prices(client):
     r = client.get("/plans")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]

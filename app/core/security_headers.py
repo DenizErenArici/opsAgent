@@ -18,7 +18,12 @@ NO_CSP = ("/docs", "/redoc")
 
 
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        # Beklenmeyen hata normalde en dış katmanda (ServerErrorMiddleware) cevaplanır, başlıklar kaçar.
+        # Aynı işleyiciyi (app/api/errors.py::unexpected_error: loglar, genel mesaj) burada çağırıyoruz.
+        response = await request.app.exception_handlers[Exception](request, exc)
     response.headers.update(HEADERS)
     if not request.url.path.startswith(NO_CSP):
         response.headers["Content-Security-Policy"] = CSP
