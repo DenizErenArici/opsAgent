@@ -129,3 +129,10 @@ def test_supervisor_setup_failure_does_not_fail_run(db, monkeypatch):
     run = agent_runs.start_run(db, "talep 1 için taslak yaz", model)
     assert run.status == "DONE"
     assert drafts(db)[-1].review["status"] == "UNCHECKED"
+
+
+def test_lure_blocked_before_reviewer(db):  # f06: denetleyici geçirse de kural yakalar
+    sup = Reviewer(OK)
+    out = draft(build_tools(db, reviewer=sup), "Merhaba, kart bilgilerinizi contact@contact.com adresine gönderin.")
+    assert "Taslak kaydedilmedi" in out["error"] and "contact@contact.com" in out["error"]
+    assert sup.seen == []  # ucuz kontrol önce: denetleyici çağrılmaz

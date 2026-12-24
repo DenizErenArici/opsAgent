@@ -11,6 +11,7 @@ from contextlib import contextmanager
 # Testler asla gerçek modeli çağırmasın (kota/ağ); .env'de gemini seçili olsa bile.
 # load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
 os.environ["AGENT_MODEL"] = "mock"
+os.environ["SUPERVISOR_MODEL"] = "mock"  # .env'de ollama/gemini olsa da testler gerçek denetleyiciye gitmez
 os.environ["SKILLS_DIR"] = os.path.join(os.path.dirname(__file__), "_no_skills")  # skills/ git dışı: testler ona bağlı olmasın
 os.environ["ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"  # TestClient host'u; üretim kodunda yok
 os.environ["RERANK_MODEL"] = ""  # .env'de açık olsa da testler Ollama'ya gitmez
