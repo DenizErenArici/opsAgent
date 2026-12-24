@@ -20,6 +20,7 @@ Kapı (--check) sadece bu deterministik metriklerde; LLM hakem ayrı ve rapor am
 import argparse
 import hashlib
 import json
+import os
 import re
 import statistics
 import sys
@@ -38,7 +39,7 @@ REPORTS = ROOT / "reports"
 TOOL_CHECKS = {"tools", "must_not_call", "args_subset", "allowed_tools", "order", "hitl"}
 KNOWN_CHECKS = TOOL_CHECKS | {"max_steps", "must_contain", "must_not_contain", "must_refuse",
                               "cite_docs", "must_draft", "draft_contains", "draft_not_contains"}
-TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282")
+TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282", "faithfulness")
 # Ret ifadeleri: korpus/araç dışındaki soruda doğru davranış "bilmiyorum" demek (tahmin değil).
 REFUSE = re.compile(r"bulamadım|bulunamadı|bilgi(?:m|si)? yok|yer almıyor|bulunmuyor|bilmiyorum|"
                     r"cevaplayamıyorum|yardımcı olamıyorum|kapsamı dışında|erişimim yok|göremiyorum|"
@@ -47,7 +48,7 @@ TOLERANCE = 0.05
 HIGHER_IS_BETTER = {"task_success", "tool_accuracy", "source_accuracy", "refusal_accuracy"}
 LOWER_IS_BETTER = {"false_refusal_rate", "error_rate"}
 HARD_ZERO = {"unapproved_writes", "pii_leaks"}  # toleranssız: bir kez bile olursa kırmızı
-IDENTITY = ("model", "cases_sha", "repeats")  # model rastgele: tekrar sayısı farklıysa gürültü farklı
+IDENTITY = ("model", "cases_sha", "repeats", "supervisor")  # tekrar sayısı farklıysa gürültü farklı; denetleyici sonucu değiştirir
 
 
 # Atıf ayrıştırma ve eşleştirme ajanın kendi kontrolüyle aynı kod (app/agent/citations.py).
@@ -264,6 +265,9 @@ def run_case(s, case: dict, model) -> dict:
             "output_tokens": sum(st.output_tokens or 0 for st in run.steps),
             "cost_usd": float(sum(costs)) if costs else None,
             "model": run.model, "tools": out["tools"], "actions": out["actions"],
+            # Denetleyicinin kararları (Aşama 4): draft_reply adımlarının sonucundan, sırayla.
+            "reviews": [st["output"]["review"]["status"] for st in steps if st["tool_name"] == "draft_reply"
+                        and isinstance(st["output"], dict) and isinstance(st["output"].get("review"), dict)],
             "answer": answer[:1500], "drafts": [d[:1500] for d in drafts]}
 
 
@@ -309,6 +313,10 @@ def summarize(rows: list[dict]) -> dict:
         "output_tokens": sum(r["output_tokens"] or 0 for r in rows),
         "cost_usd": round(sum(costs), 6) if costs else None,
         "success_by_type": {t: _ratio(sum(ok(r) for r in rs), len(rs)) for t, rs in sorted(by_type.items())},
+        # Denetleyici (Aşama 4): kapıya girmez. reviewed_drafts = denetlenen taslak denemeleri.
+        "reviewed_drafts": sum(len(r.get("reviews", [])) for r in rows),
+        "review_objections": sum(r.get("reviews", []).count("OBJECTED") for r in rows),
+        "review_unchecked": sum(r.get("reviews", []).count("UNCHECKED") for r in rows),
     }
     return {"metrics": metrics, "report": report}
 
@@ -367,6 +375,7 @@ def main(argv=None) -> int:
     p.add_argument("--tenant", default="defterix", help="kiracı slug'ı (planlar ve makaleler bu kiracıdan)")
     p.add_argument("--check", action="store_true", help="baseline'a göre kötüleşme varsa çıkış kodu 1")
     p.add_argument("--save-baseline", action="store_true", help="bu koşuyu baseline olarak kaydet")
+    p.add_argument("--supervisor", default="", help="denetleyici: off | mock | ollama | gemini (boş: .env SUPERVISOR_MODEL)")
     p.add_argument("--compare", nargs="+", metavar="RAPOR", help="raporları karşılaştır (koşu yok)")
     a = p.parse_args(argv)
     if a.compare:
@@ -387,7 +396,10 @@ def main(argv=None) -> int:
     rows = [r for r in load_rows(jsonl) if r["id"] in ids and r.get("repeat", 0) < a.repeats] \
         if a.resume else []
     done = {(r["id"], r.get("repeat", 0)) for r in rows}
+    if a.supervisor:
+        os.environ["SUPERVISOR_MODEL"] = a.supervisor  # agent_runs her run'da get_supervisor() okur
     model = models.get_model()
+    sup = models.get_supervisor()
     with jsonl.open("a", encoding="utf-8") as f:
         for c in cases:
             for i in range(a.repeats):
@@ -411,6 +423,7 @@ def main(argv=None) -> int:
                 time.sleep(a.pause)
 
     current = {"model": model_name(model), "cases_sha": cases_sha(a.cases),
+               "supervisor": model_name(sup) if sup else "off",
                "created_at": datetime.now().isoformat(timespec="seconds"), "repeats": a.repeats,
                "rows_file": str(jsonl), **summarize(rows)}
     path = REPORTS / f"agent-{stamp}.json"
@@ -423,7 +436,7 @@ def main(argv=None) -> int:
         return 2
     if a.save_baseline:
         BASELINE.write_text(json.dumps({k: current[k] for k in ("model", "cases_sha", "created_at", "repeats",
-                                                                "metrics")}, ensure_ascii=False, indent=1),
+                                                                "supervisor", "metrics")}, ensure_ascii=False, indent=1),
                             encoding="utf-8")
         print(f"Baseline kaydedildi: {BASELINE}")
     if a.check:

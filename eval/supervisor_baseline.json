@@ -1,0 +1,10 @@
+{
+ "model": "qwen3:8b",
+ "cases_sha": "dfcdd0cf0341",
+ "repeats": 3,
+ "created_at": "2026-12-24T02:19:05",
+ "metrics": {
+  "recall": 0.95,
+  "false_alarm": 0.2
+ }
+}

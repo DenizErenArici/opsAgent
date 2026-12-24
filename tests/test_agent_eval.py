@@ -193,7 +193,7 @@ from eval.agent_eval import KNOWN_CHECKS, TYPES, load  # noqa: E402
 def test_case_set_is_consistent():
     from app.agent.tools import TOOLS
     cases = load()["cases"]
-    assert len(cases) == 40 and len({c["id"] for c in cases}) == 40
+    assert len(cases) == 50 and len({c["id"] for c in cases}) == 50  # 40 + Aşama 4 sadakat (f01-f10)
     assert {c["type"] for c in cases} == set(TYPES)
     for c in cases:
         checks = c["checks"]
@@ -324,3 +324,31 @@ def test_citing_a_tool_actually_called_is_not_invented():
     o = out(answer="449 TL [Kaynak: list_plans]", tools=["list_plans"])
     assert evaluate({}, o) == []
     assert evaluate({}, out(answer="449 TL [Kaynak: get_ticket]", tools=["list_plans"]))[0].startswith("source:")
+
+
+# ---------- Aşama 4: denetleyici ----------
+
+def test_reviews_collected_from_steps(db):
+    case = {**CASE, "checks": {}}
+    model = Scripted([lambda c, t: ModelReply(tool_calls=[ToolCall("draft_reply", {"ticket_id": t, "body": "Merhaba, inceliyoruz."})]),
+                      lambda c, t: ModelReply(text="Taslak kaydedildi.")])
+    r = run_case(db, case, model)
+    assert r["reviews"] == ["PASSED"]  # testte denetleyici mock (ApproveAll)
+
+
+def test_summarize_reports_reviews():
+    rows = [row("a", reviews=["OBJECTED", "PASSED"]), row("b", reviews=["UNCHECKED"]), row("c")]
+    rep = summarize(rows)["report"]
+    assert rep["review_objections"] == 1 and rep["review_unchecked"] == 1 and rep["reviewed_drafts"] == 3
+
+
+def test_supervisor_flag_sets_env_and_identity(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_MODEL", raising=False)
+    cases_file, _ = _fake_env(monkeypatch, tmp_path)
+    assert ae.main(["--cases", str(cases_file), "--supervisor", "off", "--save-baseline"]) == 0
+    import os
+    assert os.environ["SUPERVISOR_MODEL"] == "off"
+    assert json.loads((tmp_path / "baseline.json").read_text(encoding="utf-8"))["supervisor"] == "off"
+    monkeypatch.setenv("SUPERVISOR_MODEL", "mock")
+    with pytest.raises(ValueError):  # denetleyicisi farklı koşu baseline'la karşılaştırılmaz
+        ae.main(["--cases", str(cases_file), "--supervisor", "mock", "--check"])
