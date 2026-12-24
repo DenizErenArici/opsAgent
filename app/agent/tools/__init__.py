@@ -116,11 +116,12 @@ def _short_errors(e: ValidationError) -> str:
                      for err in e.errors())
 
 
-def build_tools(s: Session, run_id=None, known_refs: list[str] = ()) -> dict:
+def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
     known_refs: görevde zaten geçen atıflar (onay sonrası tur); taslak kaynak kontrolü bunları da kabul eder.
+    reviewer: taslak denetleyicisi (app/agent/supervisor.py), çağıran MaskedModel ile sarar; None = kapalı.
     Talep/makale metni run'a özel işaretlerle sarılır (app/agent/untrusted.py); NONCE çağrı başına bir.
     """
     nonce = new_nonce()
@@ -164,7 +165,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = ()) -> dict:
         return fn
 
     tools = dict(TOOLS)
-    tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs))
+    tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs, reviewer))
     catalog = skills.load_all()
     if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
         tools["load_skill"] = _skill_tool(catalog)

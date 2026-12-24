@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { AuditEvent, Message, Run, TicketDetail as Detail } from '../types'
+import type { AuditEvent, Message, Review, Run, TicketDetail as Detail } from '../types'
 import { Badge, Button, Card, ErrorText, Field, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText } from '../text'
 import { wordDiff } from '../diff'
@@ -113,6 +113,32 @@ const KIND_STYLE: Record<Message['kind'], string> = {
   DRAFT: 'border-wait/40 shadow-[inset_3px_0_0_var(--color-wait)]',
 }
 
+const REVIEW_DOT = { PASSED: 'bg-ok', OBJECTED: 'bg-bad', UNCHECKED: 'bg-ink-3' } as const
+
+// Denetleyicinin kararı: nokta + metin; itirazda alıntı ve neden (onaylayan neye dikkat edeceğini görür).
+function ReviewNote({ r }: { r: Review }) {
+  const { t } = useTranslation()
+  return (
+    <div className="px-5 pt-2 text-[13px]">
+      <p className="flex items-center gap-2 text-ink-2">
+        <span aria-hidden className={cn('size-1.5 rounded-full', REVIEW_DOT[r.status])} />
+        {t(`review.${r.status}`)}
+        {r.model && <Mono>{r.model}</Mono>}
+      </p>
+      {r.issues.length > 0 && (
+        <ul className="mt-1.5 flex flex-col gap-1 border-l-2 border-bad/40 pl-3">
+          {r.issues.map((i, n) => (
+            <li key={n}>
+              <q className="text-ink">{i.quote}</q>
+              <span className="text-ink-3"> · {t(`review.kind.${i.kind}`)}: {i.why}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; onChange: () => void }) {
   const { t } = useTranslation()
   const me = useMe().data
@@ -136,6 +162,7 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
           </span>
         )}
       </header>
+      {m.kind === 'DRAFT' && m.review && <ReviewNote r={m.review} />}
       <div className="px-5 pt-2 pb-4 text-sm leading-[22px]">
         {editing ? (
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); edit.mutate(new FormData(e.currentTarget).get('body') as string) }}>

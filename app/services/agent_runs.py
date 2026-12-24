@@ -16,6 +16,8 @@ from app.agent.adapters.base import model_name as _model_name
 from app.agent.adapters.scenario import RESUME_MARK
 from app.agent.citations import cited
 from app.agent.masking import MaskedModel, Masker
+from app.agent.models import get_supervisor
+from app.agent.supervisor import Unavailable
 from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
 from app.agent.tools import build_tools
@@ -95,7 +97,13 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
     # worker'da ve onaydan sonraki turda [TEL_1] yine aynı numaraya çözülür.
     masker = Masker.from_dict(run.pii_map)
     try:
-        answer, entries = run_agent(prompt, MaskedModel(model, masker), build_tools(s, run.id, cited(prompt)),
+        try:
+            sup = get_supervisor()  # denetleyici de aynı masker'la: PII etiketleri ajanla aynı
+        except Exception as e:  # noqa: BLE001 — denetleyici kurulamazsa görev düşmez, taslaklar UNCHECKED
+            log.exception("denetleyici kurulamadı")
+            sup = Unavailable(e)
+        tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None)
+        answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
                                     must_draft=wants_draft(prompt),
                                     max_steps=max_steps)
         # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.

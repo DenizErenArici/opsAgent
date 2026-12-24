@@ -54,6 +54,16 @@ describe('RunDetail', () => {
 })
 
 describe('TicketDetail', () => {
+  it('denetleyicinin itirazını alıntısıyla gösterir', async () => {
+    const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
+      status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
+      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Ödemeniz gecikmiş.', body_md5: 'abc', created_at: '2026-12-23T10:01:00Z',
+        review: { status: 'OBJECTED', model: 'qwen3:8b', issues: [{ quote: 'Ödemeniz gecikmiş', kind: 'unsupported', why: 'kanıtta gecikme yok' }] } }] }
+    mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket })
+    renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
+    expect(await screen.findByText('Denetleyici itiraz etti')).toBeInTheDocument()
+    expect(screen.getByText('kanıtta gecikme yok', { exact: false })).toBeInTheDocument()
+  })
   it('taslağı gösterilen sürümün özetiyle onaylar', async () => {
     const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
       status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },

@@ -60,7 +60,7 @@ def test_customer_plan_and_list_plans(db):
     assert isinstance(out["plan"]["monthly_price"], str)  # JSON'a girebilsin
     plans = call(tools, "list_plans")["plans"]
     assert [p["code"] for p in plans] == ["STARTER", "PRO", "ENTERPRISE"]
-    assert plans[2]["invoice_limit"] is None
+    assert plans[2]["invoice_limit"] == "sınırsız"
 
 
 def test_loop_with_real_tools(db):
@@ -109,3 +109,10 @@ def test_db_error_in_one_tool_does_not_poison_the_run(db, monkeypatch):
     with pytest.raises(DBAPIError):
         tools["list_plans"]["fn"]()
     assert tools["get_ticket"]["fn"](ticket_id=1)["id"] == 1  # transaction hâlâ kullanılabilir
+
+
+def test_list_plans_says_unlimited_not_null(db):
+    """null 'sınırsız' mı 'bilinmiyor' mu belli değil: denetleyici 'sınırsız' yazan taslağa itiraz ediyordu (Aşama 4)."""
+    plans = {p["code"]: p for p in call(build_tools(db), "list_plans")["plans"]}
+    assert plans["ENTERPRISE"]["invoice_limit"] == "sınırsız" and plans["ENTERPRISE"]["user_limit"] == "sınırsız"
+    assert plans["STARTER"]["invoice_limit"] == 50

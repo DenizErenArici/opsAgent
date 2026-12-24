@@ -24,8 +24,10 @@ MAX_TEXT = 1000  # tek bir metnin modele giden en fazla karakteri
 
 
 def _plan_dict(p) -> dict:
+    # null modele "bilinmiyor" gibi okunuyor (denetleyici "sınırsız" diyen taslağa itiraz etti, Aşama 4).
+    unlimited = lambda v: "sınırsız" if v is None else v  # noqa: E731
     return {"code": p.code, "name": p.name, "monthly_price": str(p.monthly_price),
-            "invoice_limit": p.invoice_limit, "user_limit": p.user_limit, "perks": p.perks}
+            "invoice_limit": unlimited(p.invoice_limit), "user_limit": unlimited(p.user_limit), "perks": p.perks}
 
 
 # ---------- search_tickets ----------

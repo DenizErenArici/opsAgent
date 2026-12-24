@@ -156,3 +156,33 @@ def test_panel_long_draft_edit_shows_error(as_role, db):
     r = c.post(f"/tickets/1/drafts/{m.id}/edit", data={"body": "a" * 5000}, headers=HX)
     assert r.status_code == 200 and "en fazla" in r.text
     assert len(tickets.draft_versions(db, m.id)) == 1
+
+
+def test_draft_review_roundtrip(as_role, db):  # Aşama 4: denetleyici kararı taslakla saklanır
+    review = {"status": "OBJECTED", "issues": [{"quote": "q", "kind": "unsupported", "why": "w"}], "model": "m"}
+    m = tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="Merhaba", review=review)
+    plain = tickets.add_message(db, 1, kind=MessageKind.INTERNAL_NOTE, author="x", body="not")
+    db.flush()
+    msgs = {x["id"]: x for x in as_role("VIEWER").get("/api/v1/tickets/1").json()["data"]["messages"]}
+    assert msgs[m.id]["review"]["status"] == "OBJECTED"
+    assert msgs[plain.id]["review"] is None
+
+
+def test_ticket_page_shows_review(as_role, db):  # eski Jinja paneli de kararı gösterir
+    review = {"status": "OBJECTED", "issues": [{"quote": "500 TL", "kind": "unsupported", "why": "kanıtta yok"}], "model": "m"}
+    tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="Merhaba 500 TL", review=review)
+    db.flush()
+    html = as_role("VIEWER").get("/tickets/1").text
+    assert "Denetleyici: itiraz etti" in html and "kanıtta yok" in html
+
+
+@pytest.mark.parametrize("via", ["edit", "approve"])
+def test_human_edit_drops_stale_review(db, via):  # karar eski metne aitti; yeni metinde "onayladı" yanıltır
+    review = {"status": "PASSED", "issues": [], "model": "m"}
+    m = tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="Merhaba", review=review)
+    if via == "edit":
+        tickets.edit_draft(db, 1, m.id, "Merhaba, %50 indirim tanımladık.")
+    else:
+        tickets.approve_draft(db, 1, m.id, "onay@example.com", body="Merhaba, %50 indirim tanımladık.")
+    assert db.get(TicketMessage, m.id).review is None
+    assert tickets.draft_versions(db, m.id)[-1].before == {"body": "Merhaba", "review": review}

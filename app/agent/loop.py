@@ -100,13 +100,14 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
         for i, call in enumerate(reply.tool_calls):
             started = time.perf_counter()
             result = execute_tool(call, tools)
+            extra = _review_usage(result)
             calls.append((call.name, result))
             messages.append({"role": "tool", "name": call.name, "content": result})
             log.append({"step": step, "type": "tool", "name": call.name,
                         "args": call.args, "result": result, "model": reply.model,
                         # Modelin karar süresi ve kullanımı o turun ilk aracına yazılır (iki kez sayılmasın).
                         "latency_ms": _ms(started) + (model_ms if i == 0 else 0),
-                        **(_usage(reply) if i == 0 else {})})
+                        **_add_usage(_usage(reply) if i == 0 else {}, extra)})
 
     log.append({"step": max_steps, "type": "stopped", "reason": "max_steps", "latency_ms": 0})
     return "Adım limitine ulaşıldı, cevap üretilemedi.", log
@@ -115,6 +116,21 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
 def _usage(reply) -> dict:
     return {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
             "cost_usd": reply.cost_usd}
+
+
+def _review_usage(result) -> dict:
+    """Denetleyicinin kullanımı (app/agent/tools/write.py): sonuçtan çıkarılır, adımın kullanımına eklenir."""
+    if isinstance(result, dict) and isinstance(result.get("review"), dict):
+        return result["review"].pop("usage", None) or {}
+    return {}
+
+
+def _add_usage(base: dict, extra: dict) -> dict:
+    out = dict(base)
+    for k in ("input_tokens", "output_tokens", "cost_usd"):
+        if extra.get(k) is not None:
+            out[k] = (out.get(k) or 0) + extra[k]
+    return out
 
 
 def _ms(started: float) -> int:

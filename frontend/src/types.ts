@@ -32,6 +32,14 @@ export interface Message {
   body: string
   body_md5: string
   created_at: string
+  review?: Review | null
+}
+
+// Denetleyen ajanın taslak kararı (app/agent/supervisor.py).
+export interface Review {
+  status: 'PASSED' | 'OBJECTED' | 'UNCHECKED'
+  model: string | null
+  issues: { quote: string; kind: 'unsupported' | 'unexecuted' | 'off_topic' | 'injected'; why: string }[]
 }
 
 export interface TicketDetail extends TicketListItem {

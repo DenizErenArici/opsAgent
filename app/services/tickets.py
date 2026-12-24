@@ -89,11 +89,11 @@ WRITABLE_KINDS = {MessageKind.INTERNAL_NOTE, MessageKind.DRAFT}
 
 
 def add_message(s: Session, ticket_id: int, *, kind: MessageKind, author: str,
-                body: str) -> TicketMessage:
+                body: str, review: dict | None = None) -> TicketMessage:
     if kind not in WRITABLE_KINDS:
         raise ValueError(f"{kind} türünde mesaj eklenemez")
     _get_plain(s, ticket_id)
-    message = TicketMessage(ticket_id=ticket_id, kind=kind, author=author, body=body)
+    message = TicketMessage(ticket_id=ticket_id, kind=kind, author=author, body=body, review=review)
     s.add(message)
     s.flush()  # id ve created_at veritabanından gelsin
     # Taslağın sürüm 1'i bu kayıt (sonraki sürümler draft.edited).
@@ -134,10 +134,16 @@ def edit_draft(s: Session, ticket_id: int, message_id: int, body: str) -> Ticket
     _check_len(body)
     m = _draft_for_update(s, ticket_id, message_id)
     if body != m.body:
-        audit.record(s, audit.DRAFT_EDITED, "message", m.id, {"body": m.body}, {"body": body})
-        m.body = body
+        _replace_body(s, m, body)
         s.flush()
     return m
+
+
+def _replace_body(s: Session, m: TicketMessage, body: str) -> None:
+    """İnsan düzenlemesi: sürüm denetim kaydına; denetleyici kararı eski metne aitti, kayda taşınır ve silinir."""
+    before = {"body": m.body} | ({"review": m.review} if m.review else {})
+    audit.record(s, audit.DRAFT_EDITED, "message", m.id, before, {"body": body})
+    m.body, m.review = body, None
 
 
 def body_md5(body: str) -> str:
@@ -155,8 +161,7 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
     if shown_md5 is not None and body_md5(m.body) != shown_md5:
         raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")
     if body is not None and body.strip() and body.strip() != m.body:
-        audit.record(s, audit.DRAFT_EDITED, "message", m.id, {"body": m.body}, {"body": body.strip()})
-        m.body = body.strip()
+        _replace_body(s, m, body.strip())
     audit.record(s, audit.DRAFT_APPROVED, "message", m.id, {"kind": "DRAFT", "author": m.author},
                  {"kind": "REPLY", "author": approver[:100], "body": m.body})
     m.kind, m.author = MessageKind.REPLY, approver[:100]

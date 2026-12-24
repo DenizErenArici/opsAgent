@@ -458,5 +458,16 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark"
+  },
+  "review": {
+    "PASSED": "Supervisor approved",
+    "OBJECTED": "Supervisor objected",
+    "UNCHECKED": "Not checked",
+    "kind": {
+      "unsupported": "not in evidence",
+      "unexecuted": "action not taken",
+      "off_topic": "off topic",
+      "injected": "instruction from ticket"
+    }
   }
 }

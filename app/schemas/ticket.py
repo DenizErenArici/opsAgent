@@ -32,6 +32,7 @@ class MessageOut(BaseModel):
     author: str
     body: str
     created_at: datetime
+    review: dict | None = None  # denetleyen ajanın kararı (Aşama 4)
 
     @computed_field
     @property

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { Action, Run, Step } from '../types'
+import type { Action, Review, Run, Step } from '../types'
 import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, Spinner, cn, when } from '../ui'
 import { RichText, stripMarkers } from '../text'
 import { Signature } from './TicketDetail'
@@ -114,6 +114,7 @@ function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: nu
   const { t } = useTranslation()
   const out = s.output ?? {}
   const rejected = 'rejected' in out
+  const review = (out as { review?: Review }).review  // draft_reply adımı: denetleyicinin kararı
   const bad = rejected || s.type === 'ERROR'
   const title = s.type === 'FINAL' ? t('run.answer') : s.tool_name ?? t(`stepType.${s.type}`, s.type)
   const detail = s.type === 'FINAL' ? null
@@ -130,6 +131,7 @@ function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: nu
             <span className="flex items-center gap-2">
               <span className={cn('font-mono text-[13px]', bad ? 'text-bad' : 'text-ink')}>{title}</span>
               <ChevronRight className="size-3.5 text-ink-3 transition-transform duration-150 group-data-panel-open:rotate-90" strokeWidth={1.5} />
+              {review && <Mono className={review.status === 'OBJECTED' ? 'text-bad' : undefined}>{t(`review.${review.status}`)}</Mono>}
             </span>
             {detail && <span className={cn('mt-0.5 block truncate text-[13px]', bad ? 'text-bad' : 'text-ink-3')}>{stripMarkers(detail)}</span>}
           </span>

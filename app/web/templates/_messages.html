@@ -8,6 +8,15 @@
         <strong>{{ m.author }}</strong>
         <span>{{ m.created_at | dt }}</span>
       </header>
+      {% if m.kind == "DRAFT" and m.review %}
+        {# Denetleyen ajanın kararı (app/agent/supervisor.py) #}
+        <p class="muted">Denetleyici: {{ {"PASSED": "onayladı", "OBJECTED": "itiraz etti", "UNCHECKED": "denetlenemedi"}.get(m.review.status, m.review.status) }}</p>
+        {% if m.review.issues %}
+          <ul class="muted">
+            {% for i in m.review.issues %}<li>“{{ i.quote }}”: {{ i.why }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+      {% endif %}
       {% set events = history.get(m.id, []) %}
       {% set versions = events | selectattr("action", "in", ["message.added", "draft.edited"]) | list %}
       {% set approval = events | selectattr("action", "equalto", "draft.approved") | first %}

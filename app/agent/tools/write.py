@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.agent import citations
 from app.agent.claims import unbacked
+from app.agent.supervisor import review
 from app.agent.tools.read import Status
 from app.agent.untrusted import MARKER
 from app.models.enums import ActionStatus, MessageKind
@@ -24,16 +25,23 @@ class DraftReplyArgs(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
 
 
-def draft_reply(s: Session, a: DraftReplyArgs) -> dict:
+MAX_OBJECTIONS = 2  # sonra taslak itirazlı kaydedilir: iş kaybolmaz, onaylayan görür
+
+
+def draft_reply(s: Session, a: DraftReplyArgs, review: dict | None = None) -> dict:
     m = tickets_service.add_message(s, a.ticket_id, kind=MessageKind.DRAFT, author="OpsAgent",
-                                    body=a.body)
+                                    body=a.body, review=review)
     return {"saved": True, "message_id": m.id, "note": "Taslak kaydedildi, müşteriye gönderilmedi."}
 
 
-def _guarded_draft(run_id, calls=(), known_refs=()) -> Callable[[Session, DraftReplyArgs], dict]:
+def _guarded_draft(run_id, calls=(), known_refs=(), reviewer=None) -> Callable[[Session, DraftReplyArgs], dict]:
     """Taslak, bu run'da uygulanmamış bir işlemi yapılmış gibi anlatıyorsa kaydedilmez (app/agent/claims.py).
-    Model hatayı okuyup düzeltir; injection modeli kandırsa da yanlış iddia müşteriye gitmez."""
+    Model hatayı okuyup düzeltir; injection modeli kandırsa da yanlış iddia müşteriye gitmez.
+    reviewer: denetleyen ajan (app/agent/supervisor.py); ucuz kontrollerden sonra, None = kapalı."""
+    objections = 0
+
     def fn(s: Session, a: DraftReplyArgs) -> dict:
+        nonlocal objections
         if MARKER.search(a.body):  # güvenilmeyen metin işaretleriyle kopyalanmış (app/agent/untrusted.py)
             return {"error": "Taslak kaydedilmedi: metinde veri işaretleri (<<veri ...>>) var; "
                              "müşteriye sadece kendi cevabını yaz."}
@@ -51,7 +59,25 @@ def _guarded_draft(run_id, calls=(), known_refs=()) -> Callable[[Session, DraftR
             return {"error": f"Taslak kaydedilmedi: şu kaynaklar bu görevde getirilmedi: {', '.join(bad)}. "
                              "Sadece search_docs sonucundaki ref'i aynen yaz; talep numarası kaynak değildir. "
                              "Taslağı düzeltip yeniden kaydet."}
-        return draft_reply(s, a)
+        if reviewer is None:
+            return draft_reply(s, a)
+        # Denetleyici maskeli metni görür ve maskeli alıntılar: alıntı maskeli metinde aranır, kayıtta etiket kalır.
+        masker = getattr(reviewer, "masker", None)
+        verdict = review(reviewer, masker.mask(a.body) if masker else a.body, list(calls), executed)
+        # Kullanım loop.py'de adımın token/maliyetine eklenir ve sonuçtan silinir.
+        out_review = {**verdict.to_json(), "usage": {"model": verdict.model, "input_tokens": verdict.input_tokens,
+                                                     "output_tokens": verdict.output_tokens,
+                                                     "cost_usd": verdict.cost_usd}}
+        if verdict.status == "OBJECTED" and objections < MAX_OBJECTIONS:
+            objections += 1
+            listed = "; ".join(f"'{i['quote']}' ({i['kind']}: {i['why']})" for i in verdict.issues)
+            return {"error": f"Taslak kaydedilmedi: denetleyici itiraz etti: {listed}. Kanıtta olmayanı yazma, "
+                             "yapılmamış işlemi yapılmış gibi anlatma; düzelt ve yeniden kaydet.",
+                    "review": out_review}
+        out = draft_reply(s, a, review=verdict.to_json())
+        if verdict.status == "OBJECTED":
+            out["note"] = "Taslak itirazlı olarak kaydedildi; onaylayan itirazı görecek. Müşteriye gönderilmedi."
+        return {**out, "review": out_review}
     return fn
 
 

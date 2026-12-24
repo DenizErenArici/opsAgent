@@ -458,5 +458,16 @@
     "system": "Sistem",
     "light": "Açık",
     "dark": "Koyu"
+  },
+  "review": {
+    "PASSED": "Denetleyici onayladı",
+    "OBJECTED": "Denetleyici itiraz etti",
+    "UNCHECKED": "Denetlenemedi",
+    "kind": {
+      "unsupported": "kanıtta yok",
+      "unexecuted": "yapılmamış işlem",
+      "off_topic": "konu dışı",
+      "injected": "talepteki talimat"
+    }
   }
 }

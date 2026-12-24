@@ -187,6 +187,8 @@ class TicketMessage(TenantScoped, Base):
     kind: Mapped[MessageKind] = mapped_column(enum_col(MessageKind))
     author: Mapped[str] = mapped_column(String(100))
     body: Mapped[str] = mapped_column(Text)
+    # Denetleyen ajanın kararı (app/agent/supervisor.py); sadece ajan taslaklarında dolu.
+    review: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created_at_col()
 
     ticket: Mapped[Ticket] = relationship(back_populates="messages")
