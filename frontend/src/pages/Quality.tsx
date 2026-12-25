@@ -223,7 +223,7 @@ function Cost({ days }: { days: CostDay[] }) {
             {[0, 0.5, 1].map((f) => (
               <g key={f}>
                 <line x1={PL} x2={W - PR} y1={Y(top * f)} y2={Y(top * f)} className={f ? 'stroke-line' : 'stroke-line-strong'} />
-                <text x={PL - 8} y={Y(top * f) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[10px]">{f ? tok(top * f) : '0'}</text>
+                <text x={PL - 8} y={Y(top * f) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{f ? tok(top * f) : '0'}</text>
               </g>
             ))}
             <path d={path('in')} fill="none" className="stroke-ink" strokeWidth={1.75} strokeLinejoin="round" />
@@ -238,7 +238,7 @@ function Cost({ days }: { days: CostDay[] }) {
                   </rect>
                 )}
                 {(i % 7 === 2 || i === n - 1) && (
-                  <text x={X(i)} y={H - 4} textAnchor="middle" className="fill-ink-3 font-mono text-[10px]">{SHORT.format(new Date(`${d.day}T00:00`))}</text>
+                  <text x={X(i)} y={H - 4} textAnchor="middle" className="fill-ink-3 font-mono text-[11px]">{SHORT.format(new Date(`${d.day}T00:00`))}</text>
                 )}
                 <rect x={X(i) - (W - PL - PR) / (n - 1) / 2} y={PT} width={(W - PL - PR) / (n - 1)} height={by + BH - PT} fill="transparent">
                   <title>{`${SHORT.format(new Date(`${d.day}T00:00`))} · ${t('quality.inTok')} ${tok(d.in)} · ${t('quality.outTok')} ${tok(d.out)} · ${usd(d.cost)}`}</title>
@@ -246,7 +246,7 @@ function Cost({ days }: { days: CostDay[] }) {
               </g>
             ))}
             <line x1={PL} x2={W - PR} y1={by + BH} y2={by + BH} className="stroke-line-strong" />
-            <text x={PL - 8} y={by + BH / 2 + 4} textAnchor="end" className="fill-ink-3 font-mono text-[10px]">$</text>
+            <text x={PL - 8} y={by + BH / 2 + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">$</text>
           </svg>
         </figure>
       )}

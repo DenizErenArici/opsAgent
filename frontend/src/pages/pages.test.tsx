@@ -2,10 +2,14 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
+import DataIO from './DataIO'
 import Overview from './Overview'
 import Quality from './Quality'
 import RunDetail from './RunDetail'
 import TicketDetail from './TicketDetail'
+import Tickets from './Tickets'
+import Webhooks from './Webhooks'
+import WidgetSettings from './WidgetSettings'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -21,7 +25,8 @@ describe('RunDetail', () => {
   it('çalışan görevi yeniden sorar, bitince cevabı çizer', async () => {
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': (n: number) => (n === 1 ? run('RUNNING') : run('DONE')) })
     renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
-    expect(await screen.findByRole('status')).toBeInTheDocument()
+    expect(await screen.findByRole('progressbar', { name: 'Ajan çalışıyor…' })).toBeInTheDocument()
+    expect(screen.getByText(/sn geçti/)).toBeInTheDocument()
     expect(await screen.findByText('Hazır', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText('SLA')).toHaveClass('source')
   })
@@ -137,5 +142,79 @@ describe('Quality', () => {
     await userEvent.click(screen.getByRole('button', { name: /^plan/ }))
     expect(screen.queryByText('Mars?')).toBeNull()
     expect(screen.getAllByText('Son 30 günde model çağrısı yok').length).toBeGreaterThan(0)
+  })
+})
+
+const endpoint = { id: 1, url: 'https://hooks.example.com/opsagent', events: ['reply.approved'], active: true, secret_version: 1,
+  created_at: '2026-12-25T10:00:00Z' }
+const delivery = { id: 'd1', endpoint_id: 1, event: 'reply.approved', status: 'FAILED', attempts: 6, last_status_code: 500,
+  last_error: 'HTTP 500', next_attempt_at: null, delivered_at: null, created_at: '2026-12-25T10:01:00Z', payload: {} }
+
+describe('Webhooks', () => {
+  it('webhook ekleyince sır bir kez gösterilir', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/webhooks': [], 'POST /webhooks': { ...endpoint, secret: 'whsec_abc123' } })
+    renderAt('/settings/webhooks', '/settings/webhooks', <Webhooks />)
+    await userEvent.type(await screen.findByLabelText('Adres'), endpoint.url)
+    await userEvent.click(screen.getByRole('button', { name: 'Ekle' }))
+    expect(await screen.findByText('whsec_abc123')).toBeInTheDocument()
+    expect(screen.getByText(/bir daha gösterilmez/)).toBeInTheDocument()
+    const post = calls.find((c) => c.method === 'POST')!
+    expect(post.body).toEqual({ url: endpoint.url, events: ['action.executed', 'reply.approved'] })
+  })
+
+  it('teslimat listesi durum ve yeniden gönder', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/webhooks': [endpoint], '/webhooks/1/deliveries': [delivery],
+      'POST /webhooks/deliveries/d1/resend': { ...delivery, status: 'PENDING', attempts: 0 } })
+    renderAt('/settings/webhooks', '/settings/webhooks', <Webhooks />)
+    expect(await screen.findByText('HTTP 500')).toBeInTheDocument()
+    expect(screen.getByText('Başarısız')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(calls.some((c) => c.url === '/webhooks/deliveries/d1/resend')).toBe(true))
+  })
+})
+
+describe('DataIO', () => {
+  it('csv önizleme sayıları ve hatalar gösterir, kaydet düğmesi hata varken kapalı', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), 'POST /import/customers': { created: 2, updated: 1, unchanged: 7, saved: false,
+      errors: [{ row: 3, message: 'plan_code GOLD bu şirkette yok' }] } })
+    renderAt('/settings/data', '/settings/data', <DataIO />)
+    const file = new File(['email,company_name\n'], 'musteriler.csv', { type: 'text/csv' })
+    await userEvent.upload(await screen.findByLabelText('Müşteri dosyası'), file)
+    expect(await screen.findByText(/plan_code GOLD bu şirkette yok/)).toBeInTheDocument()
+    expect(screen.getByText('Satır 3')).toBeInTheDocument()
+    expect(screen.getByTestId('customers-created')).toHaveTextContent('2')
+    expect(screen.getByRole('button', { name: 'Müşterileri kaydet' })).toBeDisabled()
+    const up = calls.find((c) => c.method === 'POST')!
+    expect(up.body).toBeInstanceOf(FormData)
+    expect(up.headers.get('X-CSRF-Token')).toBe('csrf-x')
+    expect(screen.getByRole('link', { name: 'Müşterileri dışa aktar' })).toHaveAttribute('href', '/api/v1/export/customers.csv')
+  })
+})
+
+const widgetCfg = { public_key: 'wk_abc', enabled: false, allowed_origins: [], placement: 'launcher', color: '#2f5d50', language: 'tr',
+  snippet: '<script src="http://127.0.0.1:8010/static/widget.js" data-key="wk_abc"></script>' }
+
+describe('WidgetSettings', () => {
+  it('script satırını gösterir, izinli adresleri satır satır kaydeder', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/widget': widgetCfg, 'PUT /widget': { ...widgetCfg, enabled: true } })
+    renderAt('/settings/widget', '/settings/widget', <WidgetSettings />)
+    expect(await screen.findByDisplayValue(/data-key="wk_abc"/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('İzinli siteler'), 'https://ornek.com{enter}https://www.ornek.com')
+    await userEvent.click(screen.getByLabelText('Widget açık'))
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    const put = calls.find((c) => c.method === 'PUT')!
+    expect(put.body).toMatchObject({ enabled: true, allowed_origins: ['https://ornek.com', 'https://www.ornek.com'] })
+  })
+})
+
+describe('Tickets', () => {
+  it('formdan gelen talepte kanal rozeti', async () => {
+    const row = (id: number, channel: string) => ({ id, customer_id: 1, company_name: 'Eval Ltd', subject: `Konu ${id}`, category: 'BILLING',
+      priority: 'MEDIUM', status: 'OPEN', created_at: '2026-12-23T10:00:00Z', channel })
+    mockApi({ '/me': me('AGENT'), '/tickets': [row(1, 'WIDGET'), row(2, 'SEED')] })
+    renderAt('/tickets', '/tickets', <Tickets />)
+    expect(await screen.findByText('Konu 1')).toBeInTheDocument()
+    expect(screen.getAllByText('Form')).toHaveLength(1)
   })
 })

@@ -64,7 +64,10 @@ export default function Tickets() {
                     <tr key={r.id} className="cursor-pointer" onClick={() => navigate(`/tickets/${r.id}`)}>
                       <td><Mono>{r.id}</Mono></td>
                       <td className="max-w-md">
-                        <Link to={`/tickets/${r.id}`} className="block truncate text-ink hover:text-accent" onClick={(e) => e.stopPropagation()}>{r.subject}</Link>
+                        <div className="flex items-center gap-2">
+                          <Link to={`/tickets/${r.id}`} className="block truncate text-ink hover:text-accent" onClick={(e) => e.stopPropagation()}>{r.subject}</Link>
+                          {r.channel === 'WIDGET' && <span className="shrink-0 rounded-md border border-line px-1.5 text-xs text-ink-3">{t('channel.WIDGET')}</span>}
+                        </div>
                       </td>
                       <td className="max-w-56 truncate text-ink-2">{r.company_name}</td>
                       <td><Badge value={r.status} /></td>

@@ -1,12 +1,13 @@
 import { Collapsible } from '@base-ui/react/collapsible'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
 import type { Action, Review, Run, Step } from '../types'
-import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, Spinner, cn, when } from '../ui'
+import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText, stripMarkers } from '../text'
 import { Signature } from './TicketDetail'
 
@@ -56,7 +57,7 @@ export default function RunDetail() {
                 </div>
               ))}
             </dl>
-            {live && <Card className="mb-6"><div className="px-5 py-4"><Spinner label={t('run.running')} /></div></Card>}
+            {live && <LiveProgress since={run.created_at} />}
             {run.failure_code && (
               <p role="alert" className="mb-6 rounded-xl border border-bad/20 bg-bad-soft px-5 py-3 text-[13px] text-bad">
                 {t('run.failure')}: <Mono className="text-bad">{run.failure_code}</Mono>
@@ -221,5 +222,30 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
       <div className="px-6 empty:hidden"><ErrorText error={approve.error ?? reject.error} /></div>
     </section>
     </div>
+  )
+}
+
+// Adımlar worker'ın tek transaction'ında yazılır, görev bitmeden görünmez: dürüst gösterge = belirsiz çubuk + geçen süre.
+function LiveProgress({ since }: { since: string }) {
+  const { t } = useTranslation()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const secs = Math.max(0, Math.round((now - new Date(since).getTime()) / 1000))
+  return (
+    <Card className="mb-6">
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <div className="flex items-baseline justify-between gap-4 text-[13px]">
+          <span className="text-ink">{t('run.running')}</span>
+          <Mono>{t('run.elapsed', { n: secs })}</Mono>
+        </div>
+        <div role="progressbar" aria-label={t('run.running')} aria-busy="true" className="h-1 overflow-hidden rounded-full bg-raised">
+          <div className="indeterminate h-full w-2/5 rounded-full bg-accent" />
+        </div>
+        <p className="text-xs text-ink-3">{t('run.liveHint')}</p>
+      </div>
+    </Card>
   )
 }

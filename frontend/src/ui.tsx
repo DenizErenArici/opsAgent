@@ -34,7 +34,7 @@ export function Button({ variant, size, className, type = 'button', ...props }:
 const TONE: Record<string, string> = {
   OPEN: 'bg-accent', IN_PROGRESS: 'bg-accent', RUNNING: 'bg-accent',
   WAITING: 'bg-ink-3', WAITING_APPROVAL: 'bg-wait', PENDING: 'bg-wait', DRAFT: 'bg-wait',
-  RESOLVED: 'bg-ok', DONE: 'bg-ok', APPROVED: 'bg-ok', EXECUTED: 'bg-ok', PUBLISHED: 'bg-ok', REPLY: 'bg-ok',
+  RESOLVED: 'bg-ok', DONE: 'bg-ok', DELIVERED: 'bg-ok', APPROVED: 'bg-ok', EXECUTED: 'bg-ok', PUBLISHED: 'bg-ok', REPLY: 'bg-ok',
   FAILED: 'bg-bad', REJECTED: 'bg-bad', HIGH: 'bg-bad', MEDIUM: 'bg-wait', LOW: 'bg-ink-3',
 }
 
@@ -42,7 +42,7 @@ export function Badge({ value, group = 'status' }: { value: string; group?: stri
   const { t } = useTranslation()
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap text-ink-2">
-      <span aria-hidden className={cn('size-1.5 rounded-full', TONE[value] ?? 'bg-ink-3')} />
+      <span aria-hidden className={cn('size-1.5 rounded-full', TONE[value] ?? 'bg-ink-3', value === 'RUNNING' && 'pulse')} />
       {t(`${group}.${value}`, value)}
     </span>
   )

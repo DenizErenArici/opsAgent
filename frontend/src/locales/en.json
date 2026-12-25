@@ -14,7 +14,10 @@
     "language": "Türkçe",
     "overview": "Overview",
     "quality": "Quality",
-    "theme": "Theme: {{mode}}"
+    "theme": "Theme: {{mode}}",
+    "webhooks": "Webhooks",
+    "data": "Data import/export",
+    "widget": "Widget"
   },
   "common": {
     "loading": "Loading…",
@@ -41,7 +44,8 @@
     "PENDING": "Pending",
     "APPROVED": "Approved",
     "EXECUTED": "Executed",
-    "REJECTED": "Rejected"
+    "REJECTED": "Rejected",
+    "DELIVERED": "Delivered"
   },
   "priority": {
     "LOW": "Low",
@@ -131,7 +135,9 @@
     "field": "Field",
     "change": "Change",
     "tool": "Tool",
-    "awaitingSignature": "Awaiting signature"
+    "awaitingSignature": "Awaiting signature",
+    "elapsed": "{{n}} s elapsed",
+    "liveHint": "Steps and the trace appear here when the run finishes."
   },
   "plans": {
     "title": "Plans",
@@ -309,90 +315,224 @@
     "nav": "Site menu",
     "navHow": "How it works",
     "navTrust": "Security",
+    "navWidget": "Widget",
     "navNumbers": "Measurements",
-    "login": "Log in",
+    "login": "Open the panel",
     "eyebrow": "An AI agent for support teams",
-    "title": "The agent drafts support replies, your team approves them",
-    "subtitle": "OpsAgent reads the ticket, the customer record and your help center, then drafts a reply where every claim cites a source. Every write, like a status or plan change, waits for a human and is signed into the audit log.",
-    "howTitle": "How it works",
-    "howLead": "The agent prepares the work, people keep the decision. Every step shows in the run trace.",
-    "how": {
-      "read": {
-        "title": "Reads",
-        "text": "Reads the ticket, the customer's plan and help articles through tools. Customer text is marked as data, not instructions."
+    "title": "OpsAgent prepares, your support team approves",
+    "subtitle": "It reads the ticket, the customer record and your help center, then writes a reply draft that cites its sources. Every action, like a plan or status change, waits for a person to approve it.",
+    "preview": {
+      "window": "defterix · Tickets",
+      "cols": {
+        "id": "Ticket",
+        "subject": "Subject",
+        "plan": "Plan",
+        "status": "Status"
       },
-      "cite": {
-        "title": "Cites",
-        "text": "Every fact in the reply links to a retrieved paragraph. Citing anything not retrieved is rejected in code."
-      },
-      "propose": {
-        "title": "Proposes",
-        "text": "It never closes a ticket or changes a plan itself; it prepares an action slip with its reasoning."
-      },
-      "sign": {
-        "title": "Gets signed",
-        "text": "An approver sees the slip, approves it or rejects it with a reason. Who, when, before and after are recorded."
-      }
+      "task": "Draft a reply to the customer for ticket #282",
+      "draft": "Reply draft"
     },
-    "trustTitle": "Security by design",
-    "trustLead": "In a multi-tenant product the costliest bug is one company seeing another's data. So the checks live in the database and the code, not the prompt.",
+    "how": {
+      "title": "Four steps from one ticket to an approved action",
+      "lead": "The agent prepares the work, a person makes the call. Every step shows up in the run trace.",
+      "steps": {
+        "ticket": {
+          "label": "A ticket arrives",
+          "text": "From the form, the panel or the API. Customer text is marked as data, not as instructions."
+        },
+        "trace": {
+          "label": "The agent reads",
+          "text": "It reads the ticket, the customer's plan and the help articles through tools."
+        },
+        "draft": {
+          "label": "A cited draft",
+          "text": "Every fact links to a retrieved paragraph; the draft is checked before it reaches the customer."
+        },
+        "receipt": {
+          "label": "A person approves",
+          "text": "A status or plan change becomes an action receipt; nothing is applied without approval."
+        }
+      },
+      "channel": "Channel: form",
+      "result": "result",
+      "checks": {
+        "source": "Sources come from passages retrieved in this run",
+        "claims": "No claim of an action that was not done",
+        "lure": "Asks for no password, card or unknown address"
+      },
+      "approve": "Approve",
+      "approved": "Approved"
+    },
     "trust": {
+      "title": "Controls live in code and in the database, not in the prompt",
+      "lead": "In a multi-tenant product the costliest mistakes are one company seeing another's data, or the agent changing a record without approval.",
       "tenancy": {
         "title": "Tenant isolation",
-        "text": "Every table belongs to a tenant; Postgres row-level security hides other companies' rows at query level."
+        "text": "Every table belongs to a tenant; Postgres row-level security (RLS) hides other companies' rows at query level."
       },
       "pii": {
-        "title": "PII masking",
-        "text": "Emails, phones, tax IDs and names are tokenized before reaching the model; it never sees the real values."
+        "title": "Personal data masking",
+        "text": "Emails, phones, tax numbers and names are replaced with tags before they reach the model.",
+        "show": "Show raw text",
+        "hide": "Show masked"
       },
       "injection": {
         "title": "Against prompt injection",
-        "text": "Customer text is marked, suspicious content goes through a pre-classifier, and claims of undone actions can't enter a draft."
+        "text": "Customer text goes into a marked block; suspicious content passes a pre-classifier first."
       },
       "citations": {
         "title": "No invented sources",
-        "text": "If a citation isn't one of the chunks retrieved in this run, the reply is sent back."
+        "text": "If a citation is not one of the passages retrieved in this run, the draft is sent back."
+      },
+      "supervisor": {
+        "title": "Supervisor agent",
+        "text": "A second model compares the draft with its sources; if it objects, the draft is rewritten."
       },
       "approval": {
         "title": "No unapproved writes",
-        "text": "Write tools only create proposals; the only path that changes a record is a human approval."
+        "text": "Write tools only produce proposals; the only way to change a record is a person's approval."
       },
       "audit": {
         "title": "Append-only audit log",
-        "text": "Every change goes into an append-only log; draft versions and decisions are signed."
+        "text": "Every approval, rejection and draft version is recorded with who and when; entries cannot be changed."
       }
     },
-    "numbersTitle": "Built by measuring",
-    "numbersLead": "Each feature was measured, added, then measured again. Numbers come from a local model (qwen3:8b) on synthetic data.",
+    "widget": {
+      "title": "One line on your customer's site",
+      "lead": "The support button suggests help articles first; a customer who finds nothing opens a ticket. The agent starts on its own, and the customer follows the ticket through the link in their email.",
+      "points": {
+        "frame": "The form opens in its own frame; only the sites you allow can embed it",
+        "spam": "Honeypot field, signed form stamp and a per-IP limit",
+        "dedupe": "A similar ticket from the same customer within 7 days is merged into the open one"
+      },
+      "site": "defterix.example / pricing",
+      "toggle": "Support",
+      "close": "Close",
+      "header": "Defterix Support",
+      "search": "What are you looking for?",
+      "suggested": "Suggested articles",
+      "write": "Didn't find it? Write to us",
+      "email": "Email",
+      "company": "Company",
+      "subject": "Subject",
+      "send": "Send"
+    },
+    "webhooks": {
+      "title": "Approved decisions reach your systems, signed",
+      "lead": "The event is first written to an outbox in the database, then sent. If the receiver does not answer, it is retried at growing intervals; the signature follows Standard Webhooks and verifies with off-the-shelf libraries.",
+      "attempt": "Attempt {{n}}",
+      "after": "after {{t}}",
+      "first": "right away",
+      "retry": "will retry",
+      "note": "At most 6 attempts: 1 min, 5 min, 30 min, 2 h, 6 h. After that it counts as failed and shows up in the panel."
+    },
     "numbers": {
-      "source": {
-        "label": "Citation accuracy",
-        "value": "1.00",
-        "note": "40-case agent eval, 3 repeats; 0.70 before the citation check"
+      "title": "Built by measuring",
+      "lead": "Each feature was measured, added, then measured again. Numbers come from synthetic data with the local model qwen3:8b.",
+      "before": "before",
+      "after": "after",
+      "rows": {
+        "source": {
+          "label": "Source accuracy",
+          "why": "A citation that is not one of the passages retrieved in the run is sent back",
+          "note": "40 cases, 3 repeats"
+        },
+        "task": {
+          "label": "Task success",
+          "why": "Source check, draft check and lure rule",
+          "note": "first run 40 cases, latest 50 cases"
+        },
+        "mrr": {
+          "label": "Search: how high the right article ranks (MRR)",
+          "why": "Full text + vector fusion, then reranking with the local model",
+          "note": "56 questions"
+        },
+        "search": {
+          "label": "Ticket search under row-level security",
+          "why": "The search function was marked LEAKPROOF so the index could be used",
+          "note": "100k tickets"
+        },
+        "p95": {
+          "label": "Agent run completion time (p95)",
+          "why": "The bottleneck was worker capacity: 4 concurrent jobs",
+          "note": "load test"
+        }
       },
-      "task": {
-        "label": "Task success",
-        "value": "0.79",
-        "note": "Same set; 0.60 before. The gate reruns on every change"
-      },
-      "scale": {
-        "label": "Load test",
-        "value": "1,000",
-        "note": "tenants, 998k tickets, with per-tenant isolation intact"
-      },
-      "search": {
-        "label": "Ticket search",
-        "value": "2 ms",
-        "note": "under row-level security; 120 ms before the index fix"
+      "facts": {
+        "scale": "Tenant isolation held across 1,000 companies and 998k tickets",
+        "safety": "0 unapproved writes and 0 personal data leaks across 150 runs"
       }
     },
-    "ctaTitle": "Try the panel",
-    "ctaText": "With sample company Defterix's data; the login code arrives by email.",
-    "footer": "an approved agent for support operations",
+    "ctaTitle": "Try the panel with sample company data",
+    "ctaText": "Tickets and articles of Defterix, a fictional company; the sign-in code arrives by email.",
+    "footer": "Demo running on synthetic data",
     "source": "Source code",
-    "preview": {
-      "title": "Draft a reply to the customer for ticket #99999",
-      "target": "Ticket #99999 · Status"
+    "stack": {
+      "title": "Under the hood",
+      "lead": "Six layers, each a decision. Pick a layer to see the decision and what it guarantees.",
+      "repo": "Source code on GitHub",
+      "layers": {
+        "panel": {
+          "name": "Panel",
+          "sub": "React 19 · strict CSP",
+          "text": "The panel is served from built files: no inline scripts or styles, and no other site can frame the page.",
+          "facts": [
+            "No inline scripts",
+            "Cannot be framed by other sites",
+            "Turkish / English"
+          ]
+        },
+        "api": {
+          "name": "API",
+          "sub": "FastAPI · roles · CSRF",
+          "text": "Every state-changing request carries the session's CSRF value. Email-code sign-in in the panel, per-tenant keys for the API.",
+          "facts": [
+            "Email-code sign-in",
+            "4 roles: owner, approver, agent, viewer",
+            "Rate limiting"
+          ]
+        },
+        "queue": {
+          "name": "Queue",
+          "sub": "Postgres · SKIP LOCKED",
+          "text": "Agent runs happen outside the request, in a separate worker. Two workers never take the same job; a job is written in the same transaction as the record that caused it. No Redis.",
+          "facts": [
+            "No Redis",
+            "Two workers never take the same job",
+            "Stalled jobs are picked up again"
+          ]
+        },
+        "agent": {
+          "name": "Agent",
+          "sub": "loop · masking · checks",
+          "text": "No agent framework, our own loop. If a citation does not belong to a passage retrieved in the run, the draft is sent back.",
+          "facts": [
+            "Personal data reaches the model masked",
+            "Made-up sources are rejected",
+            "Writes wait for a human"
+          ]
+        },
+        "model": {
+          "name": "Model",
+          "sub": "Gemini → Ollama",
+          "text": "One provider-agnostic adapter. If Gemini fails or runs out of quota, local qwen3:8b takes over; which model answered each step is recorded.",
+          "facts": [
+            "Gemini → local qwen3:8b",
+            "The answering model is recorded",
+            "Tokens and cost on every step"
+          ]
+        },
+        "data": {
+          "name": "Data",
+          "sub": "Postgres · RLS · pgvector",
+          "text": "Every table belongs to a tenant; row-level security hides other companies' rows at query level. Search is vector + Turkish full text + reranking.",
+          "facts": [
+            "Measured with 1,000 tenants",
+            "Row-level tenant isolation",
+            "Hybrid search + reranking"
+          ]
+        }
+      }
     }
   },
   "quality": {
@@ -469,5 +609,78 @@
       "off_topic": "off topic",
       "injected": "instruction from ticket"
     }
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "hint": "Approved actions and replies are sent here, signed. Up to 5 addresses.",
+    "new": "New address",
+    "url": "URL",
+    "events": "Events",
+    "add": "Add",
+    "secretTitle": "Signing secret",
+    "secretOnce": "This secret is shown only once; copy it into your system.",
+    "endpoints": "Addresses",
+    "active": "Active",
+    "inactive": "Inactive",
+    "enable": "Enable",
+    "disable": "Disable",
+    "test": "Send test",
+    "rotate": "Rotate secret",
+    "delete": "Delete",
+    "confirmDelete": "Delete the address and its delivery history?",
+    "deliveries": "Deliveries",
+    "show": "Deliveries",
+    "attempts": "{{n}} attempts",
+    "resend": "Resend",
+    "nextAttempt": "Next attempt {{at}}"
+  },
+  "event": {
+    "action.executed": "Action executed",
+    "reply.approved": "Reply approved",
+    "webhook.test": "Test"
+  },
+  "dataio": {
+    "title": "Data import/export",
+    "hint": "CSV (UTF-8, ',' or ';'). Preview first; if any row fails nothing is saved. Nothing is deleted.",
+    "plans": "Plans",
+    "customers": "Customers",
+    "plansFile": "Plans file",
+    "customersFile": "Customers file",
+    "plansExport": "Export plans",
+    "customersExport": "Export customers",
+    "plansSave": "Save plans",
+    "customersSave": "Save customers",
+    "columns": "Columns: {{cols}}",
+    "created": "New",
+    "updated": "Changed",
+    "unchanged": "Same",
+    "row": "Row {{n}}",
+    "saved": "Saved"
+  },
+  "widget": {
+    "title": "Widget",
+    "hint": "Customers open tickets from the form on your site; the agent drafts a reply automatically.",
+    "settings": "Settings",
+    "enabled": "Widget on",
+    "origins": "Allowed sites",
+    "originsHint": "Sites that may show the form, one per line (https://example.com). Empty means nowhere.",
+    "placement": "Placement",
+    "launcher": "Corner button",
+    "inline": "Inline",
+    "color": "Color",
+    "language": "Language",
+    "save": "Save",
+    "snippet": "Line to add to your site",
+    "snippetHint": "Add this line to your site's pages. The key is not secret.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "rotate": "Rotate key",
+    "rotateConfirm": "The old key stops working immediately; you must update the line on your site. Continue?",
+    "preview": "Preview"
+  },
+  "channel": {
+    "WIDGET": "Form",
+    "PANEL": "Panel",
+    "SEED": "Seed"
   }
 }

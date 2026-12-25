@@ -11,7 +11,7 @@ export function mockApi(routes: Record<string, unknown | ((n: number) => unknown
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input).replace('/api/v1', '').split('?')[0]
     const method = init?.method ?? 'GET'
-    calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined, headers: new Headers(init?.headers) })
+    calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body, headers: new Headers(init?.headers) })
     const key = `${method} ${url}`
     const entry = routes[key] ?? routes[url]
     counts[key] = (counts[key] ?? 0) + 1

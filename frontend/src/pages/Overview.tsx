@@ -68,7 +68,7 @@ function Heat({ days }: { days: HeatDay[] }) {
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img"
           aria-label={t('overview.heatLabel', { day: DAY_LONG.format(local(days[peak.d].day)), hour: hh(peak.h), n: peak.v })}>
           {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-            <text key={h} x={PL - 8} y={PT + h * (CH + GAP) + CH - 3} textAnchor="end" className="fill-ink-3 font-mono text-[10px]">{hh(h)}</text>
+            <text key={h} x={PL - 8} y={PT + h * (CH + GAP) + CH - 3} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{hh(h)}</text>
           ))}
           {days.map((d, di) => {
             const x = PL + di * cw
@@ -82,16 +82,16 @@ function Heat({ days }: { days: HeatDay[] }) {
                     <title>{t('overview.heatCell', { day: DAY_LONG.format(local(d.day)), hour: hh(h), n: v })}</title>
                   </rect>
                 ))}
-                <text x={x + cw / 2} y={PT + gridH + 14} textAnchor="middle" className="fill-ink-2 font-mono text-[10px]">
+                <text x={x + cw / 2} y={PT + gridH + 14} textAnchor="middle" className="fill-ink-2 font-mono text-[11px]">
                   {d.hours.reduce((a, v) => a + v, 0)}
                 </text>
               </g>
             )
           })}
-          <text x={PL - 8} y={PT + gridH + 14} textAnchor="end" className="fill-ink-3 text-[10px]">{t('overview.heatTotal')}</text>
+          <text x={PL - 8} y={PT + gridH + 14} textAnchor="end" className="fill-ink-3 text-[11px]">{t('overview.heatTotal')}</text>
           {peak.v > 0 && (
             <text x={PL + peak.d * cw + cw / 2} y={PT + peak.h * (CH + GAP) + CH - 3.5} textAnchor="middle"
-              className="pointer-events-none fill-card font-mono text-[10px] font-medium">{peak.v}</text>
+              className="pointer-events-none fill-card font-mono text-[11px] font-medium">{peak.v}</text>
           )}
           <rect x={PL + last * cw - 1} y={PT - 24} width={cw + 2} height={gridH + 46} rx={5} fill="none" className="stroke-ink" strokeWidth={1.25} />
         </svg>
@@ -208,12 +208,12 @@ function Waits({ waits, pending }: { waits: number[]; pending: string[] }) {
           {Array.from({ length: 9 }, (_, h) => (
             <g key={h}>
               <line x1={X(h * 60)} x2={X(h * 60)} y1={TOP} y2={AX} className="stroke-line" />
-              <text x={X(h * 60)} y={H - 4} textAnchor="middle" className="fill-ink-3 font-mono text-[10px]">{h ? `${h} sa` : '0'}</text>
+              <text x={X(h * 60)} y={H - 4} textAnchor="middle" className="fill-ink-3 font-mono text-[11px]">{h ? `${h} sa` : '0'}</text>
             </g>
           ))}
           <line x1={LW} x2={W - PR} y1={AX} y2={AX} className="stroke-line-strong" />
           <text x={0} y={TOP + BAND / 2 - 2} className="fill-ink-2 text-[11px]">{t('overview.decided')}</text>
-          <text x={0} y={TOP + BAND / 2 + 13} className="fill-ink-3 text-[10px]">{t('overview.decidedN', { n: waits.length })}</text>
+          <text x={0} y={TOP + BAND / 2 + 13} className="fill-ink-3 text-[11px]">{t('overview.decidedN', { n: waits.length })}</text>
           {waits.map((v, j) => (
             <circle key={j} cx={X(v)} cy={TOP + 9 + jitter(j * 3.7 + 1) * (BAND - 18)} r={3.4} className="fill-ink-2/50">
               <title>{fmtMin(v)}</title>
@@ -309,7 +309,7 @@ export function RunsChart({ days }: { days: DayRuns[] }) {
         {[0, 1, 2, 3, 4].map((i) => (
           <g key={i}>
             <line x1={PAD_L} x2={W} y1={y(i * step)} y2={y(i * step)} className="stroke-line" strokeWidth={1} />
-            <text x={PAD_L - 8} y={y(i * step) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[10px]">{i * step}</text>
+            <text x={PAD_L - 8} y={y(i * step) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{i * step}</text>
           </g>
         ))}
         {days.map((d, i) => {
@@ -327,7 +327,7 @@ export function RunsChart({ days }: { days: DayRuns[] }) {
                 return <rect key={s.key} x={x} y={y0} width={bar} height={Math.max(h - 1, 1)} rx={3} className={s.cls} />
               })}
               {(i % 2 === days.length % 2 || today) && (
-                <text x={x + bar / 2} y={H - 6} textAnchor="middle" className={cn('font-mono text-[10px]', today ? 'fill-ink' : 'fill-ink-3')}>
+                <text x={x + bar / 2} y={H - 6} textAnchor="middle" className={cn('font-mono text-[11px]', today ? 'fill-ink' : 'fill-ink-3')}>
                   {today ? t('overview.today') : fmt.format(new Date(d.day))}
                 </text>
               )}

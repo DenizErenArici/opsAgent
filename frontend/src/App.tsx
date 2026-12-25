@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags } from 'lucide-react'
+import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
@@ -10,6 +10,8 @@ import Agent from './pages/Agent'
 import ArticleEdit from './pages/ArticleEdit'
 import Articles from './pages/Articles'
 import Audit from './pages/Audit'
+import DataIO from './pages/DataIO'
+import WidgetSettings from './pages/WidgetSettings'
 import Overview from './pages/Overview'
 import Plans from './pages/Plans'
 import Quality from './pages/Quality'
@@ -17,6 +19,8 @@ import RunCompare from './pages/RunCompare'
 import RunDetail from './pages/RunDetail'
 import TicketDetail from './pages/TicketDetail'
 import Tickets from './pages/Tickets'
+import Webhooks from './pages/Webhooks'
+import { LogoMark } from './Logo'
 
 function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string }) {
   return (
@@ -101,7 +105,7 @@ export default function App() {
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="flex flex-col border-b border-line bg-raised/60 px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0">
         <div className="mb-6 px-2.5">
-          <p className="text-base leading-5 font-semibold tracking-[-0.01em]">OpsAgent</p>
+          <p className="flex items-center gap-2 text-base leading-5 font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
           <p className="truncate text-xs text-ink-3">{me?.tenant_name ?? ' '}</p>
         </div>
         <nav aria-label={t('nav.main')} className="flex-1">
@@ -118,6 +122,9 @@ export default function App() {
           {can(me, 'OWNER') && (
             <Group label={t('nav.admin')}>
               <Item to="/audit" icon={ScrollText} label={t('nav.audit')} />
+              <Item to="/settings/webhooks" icon={Webhook} label={t('nav.webhooks')} />
+              <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
+              <Item to="/settings/widget" icon={MessageSquare} label={t('nav.widget')} />
             </Group>
           )}
         </nav>
@@ -139,6 +146,9 @@ export default function App() {
             <Route path="/articles/new" element={<ArticleEdit />} />
             <Route path="/articles/:id/edit" element={<ArticleEdit />} />
             <Route path="/audit" element={<Audit />} />
+            <Route path="/settings/webhooks" element={<Webhooks />} />
+            <Route path="/settings/data" element={<DataIO />} />
+            <Route path="/settings/widget" element={<WidgetSettings />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
         </div>

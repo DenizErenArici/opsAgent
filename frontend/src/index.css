@@ -109,9 +109,14 @@
   }
 
   .spin { animation: spin 0.9s linear infinite; }
+  /* Canlı durum: sadece gerçekten çalışan şeyde (RUNNING noktası, ajan ilerleme çubuğu). */
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  .indeterminate { animation: indeterminate 1.4s ease-in-out infinite; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -139,4 +144,87 @@
   }
   [data-theme="dark"] .stamp { mix-blend-mode: screen; }
   .stamp small { font-size: 10px; font-weight: 400; letter-spacing: 0; }
+}
+
+/* Tanıtım sayfası: components katmanında, böylece Tailwind yardımcıları (delay-*, [animation-delay:*]) bunları ezebilir. */
+@layer components {
+  /* Tanıtım sayfası hareketleri. Hareket azaltma tercihinde hepsi kapalı, öğeler düz ve görünür.
+     .reveal: ekrana girince kayarak belirir (useReveal, IntersectionObserver: her tarayıcıda çalışır).
+     .hero-in: açılışta sırayla belirir. .hero-window: kaydırınca düzleşir (sadece animation-timeline
+     destekleyen tarayıcıda; yoksa düz durur). JS'li yapışkan kısım: --p / --x (useScrollProgress). */
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { opacity: 0; transform: translateY(28px); transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }
+    .reveal[data-in] { opacity: 1; transform: none; }
+    .hero-in { animation: reveal 800ms var(--ease-out) both; }
+    @supports (animation-timeline: scroll()) {
+      .hero-window {
+        transform-origin: 50% 0;
+        animation: hero-flatten linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 60vh;
+      }
+    }
+  }
+  @keyframes hero-flatten { from { transform: perspective(1600px) rotateX(16deg) scale(0.94); } to { transform: none; } }
+  @keyframes reveal { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  /* Pencere alttan zemine karışır: kesik kenar yok, sonraki bölüme nefes payı. */
+  .hero-stage { height: min(560px, 62vh); mask: linear-gradient(#000 55%, transparent); }
+  .hero-window { height: 100%; }
+
+  .rail-fill { transform-origin: 50% 0; transform: scaleY(var(--p, 0)); }
+
+  /* Masaüstünde dört kart aynı hücrede üst üste; etkin olan önde, geçmişler arkada küçülerek kalır. */
+  @media (min-width: 768px) {
+    .step-stack { grid-template-areas: "stack"; }
+    /* Dönüşüm/saydamlık ayrı katman açar ve öndeki kartın üstüne çizilir: sırayı z-index belirler.
+       Arkadaki kartların içeriği gizlenir, sadece kenarları deste gibi görünür. */
+    .step-card {
+      grid-area: stack; position: relative; z-index: 3;
+      transition: opacity 450ms var(--ease-out), transform 450ms var(--ease-out);
+    }
+    .step-card > * { transition: opacity 300ms var(--ease-out); }
+    .step-card[data-state="past"] > * { opacity: 0; }
+    .step-card[data-state="past"][data-depth="1"] { z-index: 2; }
+    .step-card[data-state="past"][data-depth="2"] { z-index: 1; }
+    .step-card[data-state="next"] { opacity: 0; transform: translateY(48px); pointer-events: none; }
+    .step-card[data-state="past"] { pointer-events: none; }
+    .step-card[data-state="past"][data-depth="1"] { opacity: 0.6; transform: translateY(-20px) scale(0.95); }
+    .step-card[data-state="past"][data-depth="2"] { opacity: 0.3; transform: translateY(-36px) scale(0.9); }
+    .trust-track { transform: translateX(var(--x, 0)); will-change: transform; }
+  }
+
+  .widget-panel { transform-origin: 100% 100%; transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out), visibility 250ms; }
+  .widget-panel[data-open="false"] { opacity: 0; transform: translateY(8px) scale(0.97); pointer-events: none; visibility: hidden; }
+
+  /* Canlı hero (Hero.tsx PanelWindow): data-on="false" öğe gizli ve biraz aşağıda; adım gelince belirir. */
+  .live-in { transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out); }
+  .live-in[data-on="false"] { opacity: 0; transform: translateY(8px); }
+  .live-slot { display: grid; grid-template-areas: "slot"; }
+  .live-slot > * { grid-area: slot; align-self: start; }
+  .live-stamp { transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out); }
+  .live-stamp[data-on="false"] { opacity: 0; transform: rotate(-6deg) scale(1.35); }
+
+  /* Ölçüm çubukları (Measured.tsx): satır ekrana girince soldan dolar; "sonra" çubuğu biraz gecikir. */
+  .bar { transform-origin: 0 50%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar { transform: scaleX(0); transition: transform 900ms var(--ease-out); }
+    .bar-after { transition-delay: 250ms; }
+    .reveal[data-in] .bar { transform: none; }
+  }
+
+  /* Kaputun altı (Measured.tsx Stack): eğik yığın, DOM sırası aşağıdan yukarı; seçili katman yükselir.
+     Katmanlar opak: alttakinin yazısı üsttekinden sızmaz. Sahne overflow gizli: yığın başlığa taşmaz. */
+  .iso-scene { height: 460px; perspective: 1400px; display: grid; place-items: center; overflow: hidden; }
+  .iso { position: relative; width: 260px; height: 170px; transform: translateY(80px) rotateX(58deg) rotateZ(-38deg); transform-style: preserve-3d; }
+  .slab {
+    position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px;
+    border: 1px solid var(--color-line-strong); border-radius: 14px;
+    background: var(--color-card); color: var(--color-ink-3);
+    transform: translateZ(calc(var(--z) * 30px));
+    transition: transform 400ms var(--ease-out), background-color 300ms var(--ease-out), border-color 300ms var(--ease-out), color 300ms var(--ease-out);
+  }
+  .slab:nth-child(2) { --z: 1; } .slab:nth-child(3) { --z: 2; } .slab:nth-child(4) { --z: 3; }
+  .slab:nth-child(5) { --z: 4; } .slab:nth-child(6) { --z: 5; }
+  .slab:nth-child(1) { --z: 0; }
+  .slab[data-on="true"] { transform: translateZ(calc(var(--z) * 30px + 16px)); background: var(--color-raised); border-color: var(--color-accent-ink); color: var(--color-accent-ink); }
 }

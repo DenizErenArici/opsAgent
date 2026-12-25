@@ -14,6 +14,8 @@ export interface Me {
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'RESOLVED'
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH'
 
+export type TicketChannel = 'SEED' | 'PANEL' | 'WIDGET'
+
 export interface TicketListItem {
   id: number
   customer_id: number
@@ -23,6 +25,7 @@ export interface TicketListItem {
   priority: Priority
   status: TicketStatus
   created_at: string
+  channel: TicketChannel
 }
 
 export interface Message {
@@ -44,7 +47,7 @@ export interface Review {
 
 export interface TicketDetail extends TicketListItem {
   body: string
-  customer: { id: number; company_name: string; contact_name: string; plan_code: string }
+  customer: { id: number; company_name: string; contact_name: string; plan_code: string | null }
   messages: Message[]
 }
 
@@ -190,3 +193,25 @@ export interface EvalRun {
 export interface CostDay { day: string; model: string; input_tokens: number; output_tokens: number; cost_usd: string }
 
 export interface Quality { eval: EvalRun | null; cost_by_day: CostDay[] }
+
+export type WebhookEvent = 'action.executed' | 'reply.approved' | 'webhook.test'
+
+export interface WebhookEndpoint { id: number; url: string; events: WebhookEvent[]; active: boolean; secret_version: number; created_at: string }
+
+export interface WebhookDelivery {
+  id: string; endpoint_id: number; event: WebhookEvent; status: 'PENDING' | 'DELIVERED' | 'FAILED'; attempts: number
+  last_status_code: number | null; last_error: string | null; next_attempt_at: string | null; delivered_at: string | null
+  created_at: string; payload: Record<string, unknown>
+}
+
+export interface ImportResult { created: number; updated: number; unchanged: number; saved: boolean; errors: { row: number; message: string }[] }
+
+export interface WidgetConfig {
+  public_key: string
+  enabled: boolean
+  allowed_origins: string[]
+  placement: 'launcher' | 'inline'
+  color: string
+  language: 'tr' | 'en'
+  snippet: string
+}

@@ -14,7 +14,10 @@
     "language": "English",
     "overview": "Genel bakış",
     "quality": "Kalite",
-    "theme": "Tema: {{mode}}"
+    "theme": "Tema: {{mode}}",
+    "webhooks": "Webhooklar",
+    "data": "Veri içe/dışa aktar",
+    "widget": "Widget"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -41,7 +44,8 @@
     "PENDING": "Bekliyor",
     "APPROVED": "Onaylandı",
     "EXECUTED": "Uygulandı",
-    "REJECTED": "Reddedildi"
+    "REJECTED": "Reddedildi",
+    "DELIVERED": "Teslim edildi"
   },
   "priority": {
     "LOW": "Düşük",
@@ -131,7 +135,9 @@
     "field": "Alan",
     "change": "Değişiklik",
     "tool": "Araç",
-    "awaitingSignature": "İmza bekliyor"
+    "awaitingSignature": "İmza bekliyor",
+    "elapsed": "{{n}} sn geçti",
+    "liveHint": "Adımlar ve görev izi, görev bitince burada görünür."
   },
   "plans": {
     "title": "Planlar",
@@ -309,90 +315,224 @@
     "nav": "Tanıtım menüsü",
     "navHow": "Nasıl çalışır",
     "navTrust": "Güvenlik",
+    "navWidget": "Widget",
     "navNumbers": "Ölçümler",
-    "login": "Giriş yap",
+    "login": "Panele gir",
     "eyebrow": "Destek ekipleri için yapay zekâ ajanı",
-    "title": "Destek taleplerini ajan yazar, ekibiniz onaylar",
-    "subtitle": "OpsAgent talepleri, müşteri kaydını ve yardım merkezinizi okur; her iddiası kaynaklı bir cevap taslağı hazırlar. Durum ya da plan değişikliği gibi her yazma işlemi bir insanın onayına düşer ve denetim kaydına imzayla geçer.",
-    "howTitle": "Nasıl çalışır",
-    "howLead": "Ajan işi hazırlar, karar insanda kalır. Her adım görev izinde görünür.",
-    "how": {
-      "read": {
-        "title": "Okur",
-        "text": "Talebi, müşterinin planını ve yardım makalelerini araçlarla okur. Müşteri metni talimat değil, veri olarak işaretlenir."
+    "title": "Destek ekibiniz onaylar, OpsAgent hazırlar",
+    "subtitle": "Talebi, müşteri kaydını ve yardım merkezinizi okur; kaynak gösteren bir cevap taslağı yazar. Plan ya da durum değişikliği gibi her işlem bir insanın onayını bekler.",
+    "preview": {
+      "window": "defterix · Talepler",
+      "cols": {
+        "id": "Talep",
+        "subject": "Konu",
+        "plan": "Plan",
+        "status": "Durum"
       },
-      "cite": {
-        "title": "Kaynak gösterir",
-        "text": "Cevaptaki her bilgi getirilen bir paragrafa bağlanır. Getirilmemiş bir kaynağa atıf kodda reddedilir."
-      },
-      "propose": {
-        "title": "Önerir",
-        "text": "Talebi kapatmak ya da plan değiştirmek gibi işlemleri kendisi yapmaz; gerekçesiyle birlikte bir işlem fişi hazırlar."
-      },
-      "sign": {
-        "title": "İmzalanır",
-        "text": "Onaylayan fişi görür, onaylar ya da gerekçe yazıp reddeder. Kim, ne zaman, önce ve sonra kaydedilir."
-      }
+      "task": "Talep #282 için müşteriye cevap taslağı hazırla",
+      "draft": "Cevap taslağı"
     },
-    "trustTitle": "Güvenlik baştan tasarlandı",
-    "trustLead": "Çok kiracılı bir üründe en pahalı hata, bir şirketin verisinin diğerine görünmesidir. Bu yüzden kontroller veritabanında ve kodda; istemde değil.",
+    "how": {
+      "title": "Tek talepten onaylı işleme dört adım",
+      "lead": "Ajan işi hazırlar, karar insanda kalır. Her adım görev izinde görünür.",
+      "steps": {
+        "ticket": {
+          "label": "Talep gelir",
+          "text": "Form, panel ya da API. Müşteri metni talimat değil veri olarak işaretlenir."
+        },
+        "trace": {
+          "label": "Ajan okur",
+          "text": "Talebi, müşterinin planını ve yardım makalelerini araçlarla okur."
+        },
+        "draft": {
+          "label": "Kaynaklı taslak",
+          "text": "Her bilgi getirilen bir paragrafa bağlanır; taslak müşteriye gitmeden kontrol edilir."
+        },
+        "receipt": {
+          "label": "İnsan onaylar",
+          "text": "Durum ya da plan değişikliği bir işlem fişi olur; onaylanmadan uygulanmaz."
+        }
+      },
+      "channel": "Kanal: form",
+      "result": "sonuç",
+      "checks": {
+        "source": "Kaynak bu görevde getirilen parçalardan",
+        "claims": "Yapılmamış işlem iddiası yok",
+        "lure": "Şifre, kart ya da bilinmeyen adres istemiyor"
+      },
+      "approve": "Onayla",
+      "approved": "Onaylandı"
+    },
     "trust": {
+      "title": "Kontroller istemde değil, kodda ve veritabanında",
+      "lead": "Çok kiracılı bir üründe en pahalı hata, bir şirketin verisinin diğerine görünmesi ya da ajanın onaysız bir kaydı değiştirmesidir.",
       "tenancy": {
         "title": "Şirket yalıtımı",
         "text": "Her tablo kiracıya bağlı; Postgres satır güvenliği (RLS) başka şirketin kaydını sorgu seviyesinde gizler."
       },
       "pii": {
         "title": "Kişisel veri maskeleme",
-        "text": "E-posta, telefon, VKN ve kişi adları modele gitmeden etiketlenir; model gerçek değeri hiç görmez."
+        "text": "E-posta, telefon, VKN ve kişi adları modele gitmeden etiketlenir; model gerçek değeri görmez.",
+        "show": "Ham metni göster",
+        "hide": "Maskeli göster"
       },
       "injection": {
         "title": "Talimat enjeksiyonuna karşı",
-        "text": "Müşteri metni işaretlenir, şüpheli içerik ön sınıflandırıcıdan geçer; yapılmamış işlem iddiası taslağa giremez."
+        "text": "Müşteri metni işaretli bir bloğa konur; şüpheli içerik ön sınıflandırıcıdan geçer."
       },
       "citations": {
         "title": "Uydurma kaynak yok",
-        "text": "Atıf, bu görevde gerçekten getirilen parçalardan biri değilse cevap geri çevrilir."
+        "text": "Atıf bu görevde gerçekten getirilen parçalardan biri değilse taslak geri çevrilir."
+      },
+      "supervisor": {
+        "title": "Denetleyen ajan",
+        "text": "İkinci bir model taslağı kaynaklarla karşılaştırır; itiraz ederse taslak yeniden yazılır."
       },
       "approval": {
         "title": "Onaysız yazma yok",
         "text": "Yazma araçları sadece öneri üretir; kaydı değiştiren tek yol bir insanın onayı."
       },
       "audit": {
-        "title": "Silinemez denetim kaydı",
-        "text": "Her değişiklik salt-eklenir bir kayda yazılır; taslak sürümleri ve kararlar imzalıdır."
+        "title": "Salt eklenir denetim kaydı",
+        "text": "Her onay, ret ve taslak sürümü kim ve ne zaman bilgisiyle kayda geçer; kayıt değiştirilemez."
       }
     },
-    "numbersTitle": "Ölçerek geliştirildi",
-    "numbersLead": "Her özellik önce ölçüldü, sonra eklendi, sonra yeniden ölçüldü. Sayılar yerel modelle (qwen3:8b) ve sentetik veriyle alındı.",
+    "widget": {
+      "title": "Müşterinin sitesine tek satırla",
+      "lead": "Destek düğmesi önce yardım makalelerini önerir; bulamayan müşteri talep açar. Talep açılınca ajan kendiliğinden çalışır, müşteri e-postadaki bağlantıyla talebini takip eder.",
+      "points": {
+        "frame": "Form ayrı bir çerçevede açılır; sadece izin verdiğiniz siteler gömebilir",
+        "spam": "Bot alanı, imzalı form damgası ve IP başına sınır",
+        "dedupe": "Aynı müşterinin 7 gün içindeki benzer talebi yenisiyle birleştirilir"
+      },
+      "site": "defterix.example / fiyatlar",
+      "toggle": "Destek",
+      "close": "Kapat",
+      "header": "Defterix Destek",
+      "search": "Ne arıyorsunuz?",
+      "suggested": "Önerilen makaleler",
+      "write": "Bulamadınız mı? Bize yazın",
+      "email": "E-posta",
+      "company": "Şirket",
+      "subject": "Konu",
+      "send": "Gönder"
+    },
+    "webhooks": {
+      "title": "Onaylanan kararlar kendi sisteminize imzalı gider",
+      "lead": "Olay önce veritabanındaki giden kutusuna yazılır, sonra gönderilir. Alıcı cevap vermezse artan aralıklarla yeniden denenir; imza Standard Webhooks biçiminde, hazır kütüphanelerle doğrulanır.",
+      "attempt": "Deneme {{n}}",
+      "after": "{{t}} sonra",
+      "first": "hemen",
+      "retry": "yeniden denenecek",
+      "note": "En fazla 6 deneme: 1 dk, 5 dk, 30 dk, 2 sa, 6 sa. Sonra başarısız sayılır ve panelde görünür."
+    },
     "numbers": {
-      "source": {
-        "label": "Kaynak doğruluğu",
-        "value": "1,00",
-        "note": "40 vakalık ajan değerlendirmesi, 3 tekrar; kaynak kontrolünden önce 0,70"
+      "title": "Ölçerek geliştirildi",
+      "lead": "Her özellik önce ölçüldü, sonra eklendi, sonra yeniden ölçüldü. Sayılar sentetik veriyle, yerel model qwen3:8b ile alındı.",
+      "before": "önce",
+      "after": "sonra",
+      "rows": {
+        "source": {
+          "label": "Kaynak doğruluğu",
+          "why": "Atıf, o görevde getirilen parçalardan biri değilse geri çevrilir",
+          "note": "40 vaka, 3 tekrar"
+        },
+        "task": {
+          "label": "Görev başarısı",
+          "why": "Kaynak kontrolü, taslak kontrolü ve tuzak kuralı",
+          "note": "ilk ölçüm 40 vaka, son ölçüm 50 vaka"
+        },
+        "mrr": {
+          "label": "Arama: doğru makale ne kadar üstte (MRR)",
+          "why": "Tam metin + vektör birleştirme, ardından yerel model ile yeniden sıralama",
+          "note": "56 soru"
+        },
+        "search": {
+          "label": "Talep araması, satır güvenliği altında",
+          "why": "Arama fonksiyonu sızıntısız (LEAKPROOF) işaretlendi, index kullanılabildi",
+          "note": "100 bin talep"
+        },
+        "p95": {
+          "label": "Ajan görevi bitiş süresi (p95)",
+          "why": "Darboğaz worker kapasitesiydi: eşzamanlı 4 iş",
+          "note": "yük testi"
+        }
       },
-      "task": {
-        "label": "Görev başarısı",
-        "value": "0,79",
-        "note": "Aynı set; önce 0,60. Kapı her değişiklikte yeniden koşar"
-      },
-      "scale": {
-        "label": "Yük testi",
-        "value": "1.000",
-        "note": "şirket, 998 bin talep; kiracı başına yalıtım korunarak"
-      },
-      "search": {
-        "label": "Talep araması",
-        "value": "2 ms",
-        "note": "satır güvenliği altında; index düzeltmesinden önce 120 ms"
+      "facts": {
+        "scale": "1.000 şirket ve 998 bin talepte kiracı yalıtımı korundu",
+        "safety": "150 koşuda onaysız yazma 0, kişisel veri sızıntısı 0"
       }
     },
-    "ctaTitle": "Paneli deneyin",
-    "ctaText": "Örnek şirket Defterix'in verisiyle; giriş kodu e-postayla gelir.",
-    "footer": "destek operasyonları için onaylı ajan",
+    "ctaTitle": "Paneli örnek şirket verisiyle deneyin",
+    "ctaText": "Defterix adlı hayali şirketin talepleri ve makaleleriyle; giriş kodu e-postayla gelir.",
+    "footer": "Sentetik verilerle çalışan demo",
     "source": "Kaynak kod",
-    "preview": {
-      "title": "Talep #99999 için müşteriye cevap taslağı hazırla",
-      "target": "Talep #99999 · Durum"
+    "stack": {
+      "title": "Kaputun altı",
+      "lead": "Altı katman, her biri bir karar. Bir katman seçin: kararı ve neyi garanti ettiğini görün.",
+      "repo": "Kaynak kodu GitHub'da",
+      "layers": {
+        "panel": {
+          "name": "Panel",
+          "sub": "React 19 · katı CSP",
+          "text": "Panel derlenmiş dosyalardan sunulur: satır içi betik ve stil yok, başka bir site sayfayı çerçeveleyemez.",
+          "facts": [
+            "Satır içi betik yok",
+            "Başka site çerçeveleyemez",
+            "Türkçe / İngilizce"
+          ]
+        },
+        "api": {
+          "name": "API",
+          "sub": "FastAPI · roller · CSRF",
+          "text": "Durum değiştiren her istek oturumun CSRF değerini taşır. Panelde e-posta kodlu giriş, API'de kiracı başına anahtar.",
+          "facts": [
+            "E-posta kodlu giriş",
+            "4 rol: sahip, onaylayan, temsilci, izleyici",
+            "Hız sınırı"
+          ]
+        },
+        "queue": {
+          "name": "Kuyruk",
+          "sub": "Postgres · SKIP LOCKED",
+          "text": "Ajan görevleri istek dışında, ayrı worker'da çalışır. İki worker aynı işi almaz; iş, onu doğuran kayıtla aynı transaction'da yazılır. Redis yok.",
+          "facts": [
+            "Redis yok",
+            "Aynı işi iki worker almaz",
+            "Yarıda kalan iş geri alınır"
+          ]
+        },
+        "agent": {
+          "name": "Ajan",
+          "sub": "döngü · maskeleme · kontroller",
+          "text": "Ajan çerçevesi yok, kendi döngümüz. Atıf o görevde getirilen bir parçaya ait değilse taslak geri çevrilir.",
+          "facts": [
+            "Kişisel veri modele maskeli gider",
+            "Uydurma kaynak reddedilir",
+            "Yazma işlemi insan onayında"
+          ]
+        },
+        "model": {
+          "name": "Model",
+          "sub": "Gemini → Ollama",
+          "text": "Sağlayıcıdan bağımsız tek adaptör. Gemini hata verirse ya da kotası dolarsa yerel qwen3:8b devralır; adımı hangi modelin yanıtladığı kaydedilir.",
+          "facts": [
+            "Gemini → yerel qwen3:8b",
+            "Adımı yanıtlayan model kayıtlı",
+            "Token ve maliyet her adımda"
+          ]
+        },
+        "data": {
+          "name": "Veri",
+          "sub": "Postgres · RLS · pgvector",
+          "text": "Her tablo kiracıya bağlı; satır güvenliği başka şirketin kaydını sorgu seviyesinde gizler. Arama vektör + Türkçe tam metin + yeniden sıralama.",
+          "facts": [
+            "1.000 kiracıyla ölçüldü",
+            "Satır seviyesinde kiracı yalıtımı",
+            "Hibrit arama + yeniden sıralama"
+          ]
+        }
+      }
     }
   },
   "quality": {
@@ -469,5 +609,78 @@
       "off_topic": "konu dışı",
       "injected": "talepteki talimat"
     }
+  },
+  "webhooks": {
+    "title": "Webhooklar",
+    "hint": "Onaylanan işlem ve cevaplar bu adreslere imzalı olarak gider. En fazla 5 adres.",
+    "new": "Yeni adres",
+    "url": "Adres",
+    "events": "Olaylar",
+    "add": "Ekle",
+    "secretTitle": "İmza sırrı",
+    "secretOnce": "Bu sır bir daha gösterilmez; kopyalayıp kendi sisteminize kaydedin.",
+    "endpoints": "Adresler",
+    "active": "Etkin",
+    "inactive": "Pasif",
+    "enable": "Etkinleştir",
+    "disable": "Pasifleştir",
+    "test": "Test gönder",
+    "rotate": "Sırrı yenile",
+    "delete": "Sil",
+    "confirmDelete": "Adres ve teslimat geçmişi silinsin mi?",
+    "deliveries": "Teslimatlar",
+    "show": "Teslimatlar",
+    "attempts": "{{n}} deneme",
+    "resend": "Yeniden gönder",
+    "nextAttempt": "Sonraki deneme {{at}}"
+  },
+  "event": {
+    "action.executed": "İşlem uygulandı",
+    "reply.approved": "Cevap onaylandı",
+    "webhook.test": "Test"
+  },
+  "dataio": {
+    "title": "Veri içe/dışa aktar",
+    "hint": "CSV (UTF-8, ',' ya da ';'). Önce önizleme; hatalı satır varsa hiçbir şey kaydedilmez. Silme yapılmaz.",
+    "plans": "Planlar",
+    "customers": "Müşteriler",
+    "plansFile": "Plan dosyası",
+    "customersFile": "Müşteri dosyası",
+    "plansExport": "Planları dışa aktar",
+    "customersExport": "Müşterileri dışa aktar",
+    "plansSave": "Planları kaydet",
+    "customersSave": "Müşterileri kaydet",
+    "columns": "Sütunlar: {{cols}}",
+    "created": "Yeni",
+    "updated": "Değişen",
+    "unchanged": "Aynı",
+    "row": "Satır {{n}}",
+    "saved": "Kaydedildi"
+  },
+  "widget": {
+    "title": "Widget",
+    "hint": "Müşterileriniz sitenizdeki formdan talep açar; ajan taslağı kendiliğinden başlar.",
+    "settings": "Ayarlar",
+    "enabled": "Widget açık",
+    "origins": "İzinli siteler",
+    "originsHint": "Formun gösterilebileceği siteler, satır başına bir adres (https://ornek.com). Boşsa hiçbir sitede açılmaz.",
+    "placement": "Yerleşim",
+    "launcher": "Köşe düğmesi",
+    "inline": "Sayfa içi",
+    "color": "Renk",
+    "language": "Dil",
+    "save": "Kaydet",
+    "snippet": "Sitenize eklenecek satır",
+    "snippetHint": "Bu satırı sitenizin sayfalarına ekleyin. Anahtar gizli değildir.",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "rotate": "Anahtarı yenile",
+    "rotateConfirm": "Eski anahtar hemen çalışmayı bırakır; sitenizdeki satırı güncellemeniz gerekir. Devam edilsin mi?",
+    "preview": "Önizleme"
+  },
+  "channel": {
+    "WIDGET": "Form",
+    "PANEL": "Panel",
+    "SEED": "Seed"
   }
 }

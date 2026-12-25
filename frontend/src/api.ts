@@ -15,13 +15,14 @@ export function setCsrf(token: string | null) {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const form = body instanceof FormData  // dosya yükleme: tarayıcı multipart sınırını kendisi yazar
+  if (body !== undefined && !form) headers.set('Content-Type', 'application/json')
   if (method !== 'GET' && csrf) headers.set('X-CSRF-Token', csrf)
   const res = await fetch(`/api/v1${path}`, {
     method,
     headers,
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   })
   const json = await res.json().catch(() => null)
   if (res.status === 401) window.location.assign('/login')
@@ -36,4 +37,6 @@ export const api = {
   post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  del: <T>(path: string) => request<T>('DELETE', path),
+  upload: <T>(path: string, form: FormData) => request<T>('POST', path, form),
 }
