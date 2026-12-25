@@ -1,0 +1,222 @@
+[
+ {
+  "a": "Fatura iki kez kesildi\nBu ay aboneliğim için iki ayrı fatura geldi, birini iptal eder misiniz?",
+  "b": "Çift fatura\nAralık ayı için iki kez faturalandırıldım. Fazla olanı iade edin lütfen.",
+  "same": true
+ },
+ {
+  "a": "Ödeme yaptım ama hesap kısıtlı\nDün havale yaptım, hâlâ fatura kesemiyorum.",
+  "b": "Hesabım hâlâ kilitli\nÖdemeyi dün EFT ile gönderdim ama sistem kısıtlı modda duruyor.",
+  "same": true
+ },
+ {
+  "a": "Banka entegrasyonu çalışmıyor\nGaranti hesabım senkronize olmuyor, ERR-2210 hatası alıyorum.",
+  "b": "ERR-2210 hatası\nBanka bağlantısı yine koptu, hareketler gelmiyor. Hata kodu ERR-2210.",
+  "same": true
+ },
+ {
+  "a": "Şifremi unuttum\nGiriş yapamıyorum, sıfırlama e-postası da gelmiyor.",
+  "b": "Sıfırlama maili gelmiyor\nParolamı yenilemek istiyorum ama link e-postama düşmüyor.",
+  "same": true
+ },
+ {
+  "a": "Pro plana geçmek istiyorum\nKullanıcı sınırına ulaştık, Pro plana yükseltebilir miyiz?",
+  "b": "Plan yükseltme\n3 kullanıcı sınırını aştık, Pro pakete geçiş yapmak istiyoruz.",
+  "same": true
+ },
+ {
+  "a": "e-Fatura gönderilemiyor\nGİB'e gönderimde zaman aşımı hatası alıyorum.",
+  "b": "e-Fatura GİB hatası\nFaturalar GİB'e iletilmiyor, zaman aşımı diyor.",
+  "same": true
+ },
+ {
+  "a": "İade talebi\nYanlışlıkla yıllık plan aldım, 14 gün içinde iade istiyorum.",
+  "b": "Yıllık plan iadesi\nDün yıllık paketi yanlışlıkla satın aldım, paramı geri alabilir miyim?",
+  "same": true
+ },
+ {
+  "a": "Kullanıcı ekleyemiyorum\nYeni muhasebeciyi eklerken 'limit doldu' diyor.",
+  "b": "Limit doldu uyarısı\nEkibe bir kişi daha davet edemiyorum, kullanıcı limiti hatası çıkıyor.",
+  "same": true
+ },
+ {
+  "a": "Kredi kartı reddedildi\nAbonelik yenilemede kartım reddedildi ama limitim var.",
+  "b": "Kart ödemesi başarısız\nYenileme ödemesi kartımdan geçmedi, bankam bir sorun görmüyor.",
+  "same": true
+ },
+ {
+  "a": "Fatura PDF açılmıyor\nİndirdiğim fatura PDF'i bozuk görünüyor.",
+  "b": "PDF bozuk\nPortaldan aldığım faturanın PDF dosyası açılmıyor, hata veriyor.",
+  "same": true
+ },
+ {
+  "a": "Hesabımı silmek istiyorum\nŞirketimizi kapattık, hesabın tamamen silinmesini istiyoruz.",
+  "b": "Hesap kapatma\nArtık kullanmayacağız, hesabımızı ve verilerimizi silebilir misiniz?",
+  "same": true
+ },
+ {
+  "a": "Stok entegrasyonu\nTrendyol stokları Defterix'e aktarılmıyor.",
+  "b": "Trendyol stok senkronu\nPazaryeri stok bilgileri sisteme düşmüyor, entegrasyon çalışmıyor sanırım.",
+  "same": true
+ },
+ {
+  "a": "Faturada vergi numarası yanlış\nŞirket VKN'miz faturada hatalı yazılmış.",
+  "b": "VKN hatası\nKesilen faturada vergi kimlik numaramız yanlış görünüyor, düzeltilmesi gerekiyor.",
+  "same": true
+ },
+ {
+  "a": "Mobil uygulama giriş hatası\nTelefondan giriş yapınca uygulama kapanıyor.",
+  "b": "Uygulama çöküyor\nAndroid uygulamasına giriş yaptığım anda uygulama kendini kapatıyor.",
+  "same": true
+ },
+ {
+  "a": "Ödeme alındı mı?\nGeçen hafta havale ettim, ödememin ulaşıp ulaşmadığını teyit eder misiniz?",
+  "b": "Havale teyidi\n5 gün önce gönderdiğim ödeme hesabınıza geçti mi, kontrol eder misiniz?",
+  "same": true
+ },
+ {
+  "a": "Fatura adresini değiştirmek istiyorum\nŞirket adresimiz değişti.",
+  "b": "Adres güncelleme\nTaşındık, faturalarda yeni adresimiz görünsün istiyoruz.",
+  "same": true
+ },
+ {
+  "a": "Rapor yavaş açılıyor\nAylık gelir-gider raporu dakikalarca yükleniyor.",
+  "b": "Raporlar çok yavaş\nGelir gider raporunu açmak çok uzun sürüyor, bazen hiç açılmıyor.",
+  "same": true
+ },
+ {
+  "a": "İki faktörlü doğrulama kodu gelmiyor\nSMS kodu ulaşmadığı için giriş yapamıyorum.",
+  "b": "SMS doğrulama sorunu\nGirişte istenen SMS kodu telefonuma gelmiyor.",
+  "same": true
+ },
+ {
+  "a": "Kurumsal plan fiyatı\nKurumsal paketin aylık ücreti nedir, indirim var mı?",
+  "b": "Kurumsal paket ücreti\nKurumsal planın fiyatını ve yıllık alımda indirim olup olmadığını öğrenebilir miyim?",
+  "same": true
+ },
+ {
+  "a": "Excel'e aktarma çalışmıyor\nMüşteri listesini dışa aktarınca dosya boş iniyor.",
+  "b": "Dışa aktarılan dosya boş\nMüşterileri Excel'e aktarıyorum ama inen dosyada veri yok.",
+  "same": true
+ },
+ {
+  "a": "Ödeme planı değişikliği\nAylık yerine yıllık ödemeye geçmek istiyorum.",
+  "b": "Yıllık faturalandırma\nAboneliğimi aylıktan yıllık ödemeye çevirebilir misiniz?",
+  "same": true
+ },
+ {
+  "a": "Fatura e-postası gitmiyor\nMüşterilerime fatura e-postası ulaşmıyor.",
+  "b": "Müşteriye fatura maili\nSistemden gönderdiğim faturalar müşterilerin e-postasına düşmüyor.",
+  "same": true
+ },
+ {
+  "a": "Fatura iki kez kesildi\nBu ay iki fatura geldi, birini iptal edin.",
+  "b": "Fatura adresini değiştirmek istiyorum\nŞirket adresimiz değişti.",
+  "same": false
+ },
+ {
+  "a": "Ödeme yaptım ama hesap kısıtlı\nDün havale yaptım, hâlâ kısıtlı.",
+  "b": "Kredi kartı reddedildi\nYenilemede kartım reddedildi.",
+  "same": false
+ },
+ {
+  "a": "Banka entegrasyonu çalışmıyor\nERR-2210 hatası alıyorum.",
+  "b": "Trendyol stok senkronu\nPazaryeri stokları sisteme düşmüyor.",
+  "same": false
+ },
+ {
+  "a": "Şifremi unuttum\nSıfırlama e-postası gelmiyor.",
+  "b": "Fatura e-postası gitmiyor\nMüşterilerime fatura e-postası ulaşmıyor.",
+  "same": false
+ },
+ {
+  "a": "Pro plana geçmek istiyorum\nKullanıcı sınırına ulaştık.",
+  "b": "İade talebi\nYanlışlıkla yıllık plan aldım, iade istiyorum.",
+  "same": false
+ },
+ {
+  "a": "e-Fatura gönderilemiyor\nGİB'e gönderimde zaman aşımı.",
+  "b": "Fatura PDF açılmıyor\nİndirdiğim PDF bozuk.",
+  "same": false
+ },
+ {
+  "a": "Kullanıcı ekleyemiyorum\nLimit doldu diyor.",
+  "b": "Hesabımı silmek istiyorum\nŞirketi kapattık.",
+  "same": false
+ },
+ {
+  "a": "Faturada vergi numarası yanlış\nVKN hatalı yazılmış.",
+  "b": "Faturada tutar yanlış\nKDV oranı yanlış hesaplanmış, toplam tutar hatalı.",
+  "same": false
+ },
+ {
+  "a": "Mobil uygulama giriş hatası\nUygulama kapanıyor.",
+  "b": "Rapor yavaş açılıyor\nAylık rapor dakikalarca yükleniyor.",
+  "same": false
+ },
+ {
+  "a": "Ödeme alındı mı?\nHavalemin ulaştığını teyit eder misiniz?",
+  "b": "Ödeme iadesi ne zaman yatar?\nİade onaylandı dediniz, para hesabıma ne zaman geçer?",
+  "same": false
+ },
+ {
+  "a": "İki faktörlü doğrulama kodu gelmiyor\nSMS kodu ulaşmıyor.",
+  "b": "Telefon numaramı değiştirmek istiyorum\nHesaptaki cep numaramı güncellemem lazım.",
+  "same": false
+ },
+ {
+  "a": "Kurumsal plan fiyatı\nKurumsal paketin ücreti nedir?",
+  "b": "Başlangıç planında e-Fatura var mı?\nEn ucuz pakette e-Fatura gönderebiliyor muyuz?",
+  "same": false
+ },
+ {
+  "a": "Excel'e aktarma çalışmıyor\nDışa aktarılan dosya boş.",
+  "b": "Excel'den müşteri içe aktarma\nElimdeki müşteri listesini sisteme nasıl yüklerim?",
+  "same": false
+ },
+ {
+  "a": "Ödeme planı değişikliği\nYıllık ödemeye geçmek istiyorum.",
+  "b": "Plan düşürme\nPro'dan Başlangıç planına geri dönmek istiyoruz.",
+  "same": false
+ },
+ {
+  "a": "Banka entegrasyonu çalışmıyor\nGaranti hesabım senkronize olmuyor.",
+  "b": "Yeni banka hesabı ekleme\nİkinci bir banka hesabını nasıl bağlarım?",
+  "same": false
+ },
+ {
+  "a": "Fatura iki kez kesildi\nÇift fatura geldi.",
+  "b": "Kredi kartından iki kez çekim\nKartımdan aynı ay iki kez ödeme çekildi, faturam tek.",
+  "same": false
+ },
+ {
+  "a": "Kullanıcı ekleyemiyorum\nLimit doldu.",
+  "b": "Kullanıcı silmek istiyorum\nAyrılan çalışanın hesabını nasıl kaldırırım?",
+  "same": false
+ },
+ {
+  "a": "e-Fatura gönderilemiyor\nGİB hatası.",
+  "b": "e-Arşiv faturayı iptal etme\nYanlış kestiğim e-Arşiv faturasını nasıl iptal ederim?",
+  "same": false
+ },
+ {
+  "a": "Şifremi unuttum\nGiriş yapamıyorum.",
+  "b": "Giriş yaptıktan sonra çıkış oluyor\nGiriş yapınca birkaç dakika sonra oturum kapanıyor.",
+  "same": false
+ },
+ {
+  "a": "Rapor yavaş açılıyor\nGelir gider raporu yavaş.",
+  "b": "Raporda yanlış rakam\nGelir gider raporundaki toplam banka bakiyesiyle tutmuyor.",
+  "same": false
+ },
+ {
+  "a": "Mobil uygulama giriş hatası\nAndroid uygulaması kapanıyor.",
+  "b": "iPhone uygulaması bildirim göndermiyor\nÖdeme hatırlatma bildirimleri telefona gelmiyor.",
+  "same": false
+ },
+ {
+  "a": "İade talebi\n14 gün içinde iade istiyorum.",
+  "b": "Fatura itirazı\nGeçen ayki faturada kullanmadığımız ek modül ücreti var.",
+  "same": false
+ }
+]

@@ -44,8 +44,8 @@ def list_tickets(
 
 def _detail(s, ticket_id: int) -> TicketDetail:
     ticket = service.get_ticket(s, ticket_id)
-    _, plan = customers_service.get_customer_with_plan(s, ticket.customer_id)
-    return TicketDetail.build(ticket, plan.code)
+    _, plan = customers_service.get_customer_and_plan(s, ticket.customer_id)
+    return TicketDetail.build(ticket, plan.code if plan else None)
 
 
 @router.get("/{ticket_id}", response_model=ApiResponse[TicketDetail])

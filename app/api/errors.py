@@ -18,9 +18,17 @@ log = logging.getLogger(__name__)
 _HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
 
 
+JSON_PUBLIC = ("/submit", "/suggest")  # widget'ın fetch ile çağırdığı herkese açık uçlar
+
+
 def _respond(request: Request, status: int, code: str, message: str):
-    if request.url.path.startswith("/api"):
+    path = request.url.path
+    if path.startswith("/api") or (path.startswith("/w/") and path.endswith(JSON_PUBLIC)):
         return JSONResponse(status_code=status, content=fail(code, message))
+    if path.startswith(("/w/", "/t/")):
+        from app.web.widget_routes import render_message  # müşteri panel hata sayfasını (menü) görmesin
+
+        return render_message(request, status, message)
     from app.web.templating import render_error  # web katmanı sadece burada gerekli
 
     return render_error(request, status, message)

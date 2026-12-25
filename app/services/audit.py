@@ -24,6 +24,13 @@ MEMBER_REMOVED = "member.removed"
 API_KEY_CREATED = "api_key.created"
 API_KEY_REVOKED = "api_key.revoked"
 CUSTOMER_PLAN_CHANGED = "customer.plan_changed"
+WEBHOOK_CREATED = "webhook.created"
+WEBHOOK_UPDATED = "webhook.updated"
+WEBHOOK_DELETED = "webhook.deleted"
+IMPORT_PLANS = "import.plans"
+IMPORT_CUSTOMERS = "import.customers"
+WIDGET_SUBMITTED = "widget.submitted"
+WIDGET_UPDATED = "widget.updated"
 
 _KEY = "actor"
 

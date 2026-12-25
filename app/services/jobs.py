@@ -28,8 +28,10 @@ INTERACTIVE = {"agent_run", "agent_continue"}
 AGING = timedelta(seconds=30)
 
 
-def enqueue(s: Session, kind: str, payload: dict) -> Job:
+def enqueue(s: Session, kind: str, payload: dict, run_after: datetime | None = None) -> Job:
     job = Job(kind=kind, payload=payload, status=JobStatus.QUEUED, attempts=0)
+    if run_after is not None:  # boşsa veritabanı now() yazar
+        job.run_after = run_after
     s.add(job)
     s.flush()
     return job

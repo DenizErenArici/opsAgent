@@ -26,7 +26,7 @@ code { background: #eef1f5; padding: 1px 4px; border-radius: 4px; }
 /* Üst menü */
 .topbar { display: flex; align-items: center; gap: 24px; padding: 0 16px; height: 52px;
           background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; text-decoration: none; color: var(--text); }
+.brand { font-weight: 600; text-decoration: none; color: var(--text); }
 .brand span { font-weight: 400; color: var(--muted); }
 .topbar nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .topbar nav a, .topbar nav .soon { padding: 6px 10px; border-radius: 6px; text-decoration: none;
@@ -38,7 +38,7 @@ code { background: #eef1f5; padding: 1px 4px; border-radius: 4px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .card, .panel { background: var(--surface); border: 1px solid var(--line);
                 border-radius: var(--radius); padding: 16px; }
-.price { font-size: 1.6rem; font-weight: 700; margin: 4px 0 12px; }
+.price { font-size: 1.6rem; font-weight: 500; margin: 4px 0 12px; }
 .price small { font-size: .9rem; color: var(--muted); font-weight: 400; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
 dt { color: var(--muted); }

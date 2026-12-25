@@ -4,7 +4,6 @@ Onaylı araçların kodu yok: kayıt defteri (app/agent/tools/__init__.py) onlar
 app/services/actions.py::propose'a yönlendirir; kaydı değiştiren tek yol insanın approve()'u.
 """
 from collections.abc import Callable
-from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -101,6 +100,6 @@ class UpdateStatusArgs(BaseModel):
 
 class ChangePlanArgs(BaseModel):
     customer_id: int
-    plan_code: Literal["STARTER", "PRO", "ENTERPRISE"]
+    plan_code: str = Field(min_length=1, max_length=32)  # kiracının planları (list_plans); öneride doğrulanır
     reason: str = REASON
 

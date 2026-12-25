@@ -71,8 +71,15 @@ def test_templates_have_no_inline_script_or_style():  # CSP bunları engeller
         assert not re.search(r"<script(?![^>]*\bsrc=)|\sstyle=|\son[a-z]+=", f.read_text("utf-8")), f
 
 
+# Müşteriye açık widget sayfaları (Aşama 5b): oturum yok, CSRF token'ı yerine Origin kontrolü
+# (app/web/widget_routes.py::_check_origin; testler test_widget_routes / test_track).
+PUBLIC_TEMPLATES = {"widget_form.html", "track.html"}
+
+
 def test_every_state_changing_form_has_csrf_field():
     for f in TEMPLATES.glob("*.html"):
+        if f.name in PUBLIC_TEMPLATES:
+            continue
         for form in re.findall(r"<form[^>]*method=\"post\".*?</form>", f.read_text("utf-8"), re.S):
             assert 'name="csrf_token"' in form, f
 

@@ -24,7 +24,17 @@ async def security_headers(request: Request, call_next):
         # Beklenmeyen hata normalde en dış katmanda (ServerErrorMiddleware) cevaplanır, başlıklar kaçar.
         # Aynı işleyiciyi (app/api/errors.py::unexpected_error: loglar, genel mesaj) burada çağırıyoruz.
         response = await request.app.exception_handlers[Exception](request, exc)
-    response.headers.update(HEADERS)
+    # setdefault: yol kendi değerini koyduysa (takip sayfası Referrer-Policy: no-referrer) o kalır.
+    for name, value in HEADERS.items():
+        response.headers.setdefault(name, value)
     if not request.url.path.startswith(NO_CSP):
         response.headers["Content-Security-Policy"] = CSP
+    # Widget form sayfası (Aşama 5b): sadece kiracının izinli sitelerinde çerçevelenebilir. Liste şemada
+    # doğrulanır (app/schemas/widget.py: ';' ve boşluk giremez). Boş liste = 'none' (çerçeve yasak).
+    ancestors = getattr(request.state, "frame_ancestors", None)
+    if ancestors is not None:
+        value = " ".join(ancestors) or "'none'"
+        response.headers["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", f"frame-ancestors {value}")
+        if ancestors:
+            del response.headers["X-Frame-Options"]  # eski başlık tek köken destekler; modern tarayıcı CSP'ye bakar
     return response

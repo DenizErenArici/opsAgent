@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Kiracının sitesi gibi davranan örnek sayfa (Aşama 5b). Çalıştırma:
+       python -m http.server 8030 --bind 127.0.0.1 --directory examples/widget_demo
+     Panel > Ayarlar > Widget: widget'ı aç, izinli sitelere http://127.0.0.1:8030 ekle,
+     aşağıdaki satırı paneldeki "Sitenize eklenecek satır" ile değiştir. -->
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Örnek Kiracı Sitesi</title>
+</head>
+<body>
+  <h1>Örnek kiracı sitesi</h1>
+  <p>Sağ alttaki düğme destek panelini açar. Form OpsAgent'ın kendi adresinden çerçeve içinde yüklenir;
+     bu sayfa formdaki veriyi okuyamaz.</p>
+  <script src="http://127.0.0.1:8010/static/widget.js" data-key="WIDGET_ANAHTARI" data-placement="launcher"
+          data-color="#2f5d50" data-origin="http://127.0.0.1:8010" defer></script>
+</body>
+</html>

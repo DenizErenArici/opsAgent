@@ -111,7 +111,7 @@ def tickets_page(
 
 def detail_context(s: Session, ticket_id: int, **extra) -> dict:
     ticket = tickets_service.get_ticket(s, ticket_id)  # yoksa NotFoundError -> 404 sayfası
-    _, plan = customers_service.get_customer_with_plan(s, ticket.customer_id)
+    _, plan = customers_service.get_customer_and_plan(s, ticket.customer_id)
     return {
         "t": ticket,
         "plan": plan,

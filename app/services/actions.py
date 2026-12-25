@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, can_transition
-from app.models.tables import PendingAction
-from app.services import audit
+from app.models.tables import PendingAction, Plan
+from app.services import audit, webhooks
 from app.services import customers as customers_service
 from app.services import tickets as tickets_service
 
@@ -28,6 +28,9 @@ def _check_ticket_status(s: Session, args: dict) -> None:
 
 def _check_plan_change(s: Session, args: dict) -> None:
     _, plan = customers_service.get_customer_with_plan(s, args["customer_id"])
+    codes = sorted(s.scalars(select(Plan.code)))  # plan kodları kiracının (RLS), sabit liste değil
+    if args["plan_code"] not in codes:
+        raise InvalidTransitionError(f"plan_code {args['plan_code']} bu şirkette yok; geçerli kodlar: {', '.join(codes)}")
     if plan.code == args["plan_code"]:
         raise InvalidTransitionError(f"Müşteri zaten {plan.code} planında")
 
@@ -94,6 +97,11 @@ def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
         action.status = ActionStatus.FAILED
         action.decision_note = getattr(e, "message", str(e))
     s.flush()
+    if action.status == ActionStatus.EXECUTED:  # FAILED işlem dışarıya "oldu" diye gitmez
+        a = action.args
+        webhooks.emit(s, "action.executed", {
+            "action_id": str(action.id), "tool_name": action.tool_name, "args": a, "decided_by": decided_by,
+            **{k: a[k] for k in ("ticket_id", "customer_id") if k in a}})
     audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"},
                  {"status": str(action.status), "note": action.decision_note})
     return action

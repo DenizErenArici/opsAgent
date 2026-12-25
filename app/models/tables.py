@@ -25,13 +25,16 @@ from .enums import (
     ActionStatus,
     ArticleKind,
     ArticleStatus,
+    DeliveryStatus,
     JobStatus,
     MessageKind,
     Priority,
     Role,
     RunStatus,
     StepType,
+    SubmissionStatus,
     TicketCategory,
+    TicketChannel,
     TicketStatus,
 )
 
@@ -162,6 +165,10 @@ class Ticket(TenantScoped, Base):
     status: Mapped[TicketStatus] = mapped_column(
         enum_col(TicketStatus), default=TicketStatus.OPEN)
     created_at: Mapped[datetime] = created_at_col()
+    channel: Mapped[TicketChannel] = mapped_column(enum_col(TicketChannel), default=TicketChannel.SEED,
+                                                   server_default="SEED")
+    # Müşterinin takip bağlantısındaki anahtarın SHA-256'sı (Aşama 5b); anahtarın kendisi saklanmaz.
+    access_hash: Mapped[str | None] = mapped_column(String(64))
 
     customer: Mapped[Customer] = relationship()  # sadece Python tarafı; şema değişmez
     messages: Mapped[list["TicketMessage"]] = relationship(
@@ -174,6 +181,8 @@ class Ticket(TenantScoped, Base):
         # "Bu hafta açılanlar" -> tarih aralığı.
         Index("ix_tickets_created_at", "tenant_id", "created_at"),
         Index("ix_tickets_customer_id", "tenant_id", "customer_id"),
+        Index("uq_tickets_access_hash", "tenant_id", "access_hash", unique=True,
+              postgresql_where=text("access_hash IS NOT NULL")),
     )
 
 
@@ -333,6 +342,82 @@ class AuditEvent(TenantScoped, Base):
                       Index("ix_audit_events_at", "tenant_id", "at"))
 
 
+# ---------- Webhook (Aşama 5a) ----------
+
+class WebhookEndpoint(TenantScoped, Base):
+    """Kiracının olay alacağı adres. Sır saklanmaz: secret_version'dan türetilir (services/webhooks.py::secret_for)."""
+    __tablename__ = "webhook_endpoints"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(500))
+    events: Mapped[list] = mapped_column(JSONB)  # abone olunan olay adları
+    active: Mapped[bool] = mapped_column(default=True)
+    secret_version: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class WebhookDelivery(TenantScoped, Base):
+    """Giden kutusu satırı: olay onayla aynı transaction'da yazılır; id aynı zamanda webhook-id (tekrar ayıklama)."""
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("webhook_endpoints.id", ondelete="CASCADE"))
+    event: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[DeliveryStatus] = mapped_column(enum_col(DeliveryStatus), default=DeliveryStatus.PENDING)
+    attempts: Mapped[int] = mapped_column(default=0)
+    last_status_code: Mapped[int | None] = mapped_column()
+    last_error: Mapped[str | None] = mapped_column(Text)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+    endpoint: Mapped[WebhookEndpoint] = relationship()
+
+    __table_args__ = (Index("ix_webhook_deliveries_tenant_created", "tenant_id", "created_at"),
+                      Index("ix_webhook_deliveries_endpoint_created", "endpoint_id", "created_at"))
+
+
+# ---------- Widget (Aşama 5b) ----------
+
+class WidgetConfig(Base):
+    """Kiracının gömülebilir formu. Platform tablosu (RLS yok): herkese açık istek kiracıyı public_key ile bulur.
+    public_key gizli değil (kiracının sitesinde görünür); döndürülünce eski anahtar çalışmaz."""
+    __tablename__ = "widget_configs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), unique=True)
+    public_key: Mapped[str] = mapped_column(String(40), unique=True)
+    enabled: Mapped[bool] = mapped_column(default=False)
+    allowed_origins: Mapped[list] = mapped_column(JSONB, default=list)
+    placement: Mapped[str] = mapped_column(String(10), default="launcher")
+    color: Mapped[str] = mapped_column(String(7), default="#2f5d50")
+    language: Mapped[str] = mapped_column(String(2), default="tr")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class WidgetSubmission(TenantScoped, Base):
+    """Formdan gelen her gönderim. Ham IP ve ham anahtar saklanmaz (özetleri)."""
+    __tablename__ = "widget_submissions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(200))
+    contact_name: Mapped[str] = mapped_column(String(100))
+    company_name: Mapped[str] = mapped_column(String(200))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)  # GÜVENİLMEYEN VERİ
+    category: Mapped[TicketCategory] = mapped_column(enum_col(TicketCategory))
+    token_hash: Mapped[str | None] = mapped_column(String(64))  # doğrulama anahtarının SHA-256'sı
+    status: Mapped[SubmissionStatus] = mapped_column(enum_col(SubmissionStatus))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
+    ip_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = created_at_col()
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_widget_submissions_token", "tenant_id", "token_hash"),)
+
+
 # ---------- İş kuyruğu ----------
 
 class Job(Base):
@@ -455,4 +540,5 @@ class RateLimit(Base):
 
 # Kiracıya ait tablolar: RLS politikası (migration a1b2c3d4e5f6) ve sızıntı testleri bu listeyi kullanır.
 TENANT_TABLES = [m.__tablename__ for m in (Plan, Customer, Subscription, Ticket, TicketMessage, Article,
-                                           DocChunk, AgentRun, PendingAction, AgentStep, AuditEvent)]
+                                           DocChunk, AgentRun, PendingAction, AgentStep, AuditEvent,
+                                           WidgetSubmission)]

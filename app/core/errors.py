@@ -49,6 +49,12 @@ class TenantRequired(AuthRequired):
     location = "/select-tenant"
 
 
+class InvalidInputError(AppError):
+    """Dış kaynaktan (herkese açık form) gelen alan geçersiz. Mesaj alanı söyler, kayıt varlığı hakkında bilgi vermez."""
+    code = "INVALID_INPUT"
+    status = 422
+
+
 class TooManyRequestsError(AppError):
     code = "RATE_LIMITED"
     status = 429

@@ -19,6 +19,10 @@ CODE_PER_IP = (20, timedelta(minutes=15))
 VERIFY_PER_IP = (30, timedelta(minutes=15))
 # Çok IP'li kaba kuvvete karşı: 6 hane, e-posta başına saatte 10 deneme (kurbanı kilitleyebilir: KNOWN_GAPS).
 VERIFY_PER_EMAIL = (10, timedelta(hours=1))
+# Herkese açık widget formu (Aşama 5b, spec §6.1/§6.5; sabit, .env yok).
+FORM_PER_IP = (5, timedelta(hours=1))
+FORM_PER_EMAIL = (10, timedelta(days=1))
+SUGGEST_PER_IP = (60, timedelta(hours=1))
 AGENT_RUNS_PER_TENANT = (config.AGENT_RUNS_PER_HOUR, timedelta(hours=1))
 
 

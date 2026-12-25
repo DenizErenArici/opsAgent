@@ -1,0 +1,30 @@
+{% extends "widget_base.html" %}
+{% block title %}Talep #{{ ticket.id }}{% endblock %}
+{% block body %}
+<main class="w-card">
+  <header class="w-head"><b>Talep #{{ ticket.id }}</b><span class="w-status">{{ status }}</span></header>
+  <section class="w-section">
+    <h1>{{ ticket.subject }}</h1>
+    {% for m in messages %}
+    <article class="w-msg{% if m.us %} us{% endif %}">
+      <div class="w-msg-meta">{{ "Destek ekibi" if m.us else "Siz" }} · {{ m.at | dt }}</div>
+      <p class="w-msg-body">{{ m.body }}</p>
+    </article>
+    {% endfor %}
+    {% if not messages[1:] | selectattr("us") | list %}
+    <p class="w-muted">Talebiniz inceleniyor. Cevabımız onaylanınca burada görünür.</p>
+    {% endif %}
+  </section>
+  <section class="w-section">
+    {% if closed %}
+    <p class="w-muted">Bu talep kapandı. Yeni bir sorunuz varsa destek formundan yeni talep açın.</p>
+    {% else %}
+    <h2>Yanıt ekle</h2>
+    <form method="post" action="/t/{{ slug }}/{{ token }}/reply">
+      <label>Mesajınız<textarea name="body" required maxlength="5000" rows="4"></textarea></label>
+      <button type="submit" class="w-send">Gönder</button>
+    </form>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

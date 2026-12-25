@@ -17,6 +17,7 @@ from app.core.security_headers import security_headers
 from app.web.auth_routes import router as auth_router
 from app.web import spa
 from app.web.routes import router as web_router
+from app.web.widget_routes import router as widget_router
 
 app = FastAPI(
     title="OpsAgent",
@@ -35,6 +36,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(auth_router)
 app.include_router(web_router)
+app.include_router(widget_router)
 spa.mount(app)  # React panel /app (frontend/dist)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"),
           name="static")

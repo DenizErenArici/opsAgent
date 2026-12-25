@@ -67,13 +67,13 @@ class TicketIdArgs(BaseModel):
 
 def get_ticket(s: Session, a: TicketIdArgs) -> dict:
     t = tickets_service.get_ticket(s, a.ticket_id)
-    _, plan = customers_service.get_customer_with_plan(s, t.customer_id)
+    _, plan = customers_service.get_customer_and_plan(s, t.customer_id)
     return {
         "id": t.id, "subject": t.subject, "category": t.category, "priority": t.priority,
         "status": t.status, "created_at": t.created_at.date().isoformat(),
         "body": t.body[:MAX_TEXT],
         "customer": {"id": t.customer_id, "company_name": t.customer.company_name,
-                     "plan_code": plan.code},
+                     "plan_code": plan.code if plan else None},
         "messages": [{"kind": m.kind, "author": m.author, "body": m.body[:MAX_TEXT]}
                      for m in t.messages[-MAX_MESSAGES:]],
     }
@@ -86,8 +86,9 @@ class CustomerIdArgs(BaseModel):
 
 
 def get_customer_plan(s: Session, a: CustomerIdArgs) -> dict:
-    c, plan = customers_service.get_customer_with_plan(s, a.customer_id)
-    return {"customer_id": c.id, "company_name": c.company_name, "plan": _plan_dict(plan)}
+    c, plan = customers_service.get_customer_and_plan(s, a.customer_id)
+    # None: aboneliksiz müşteri (widget'tan gelen yeni kişi); plan bilgisi uydurulmamalı.
+    return {"customer_id": c.id, "company_name": c.company_name, "plan": _plan_dict(plan) if plan else None}
 
 
 class NoArgs(BaseModel):

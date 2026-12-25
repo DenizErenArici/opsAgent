@@ -51,6 +51,22 @@ class RunStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class TicketChannel(StrEnum):
+    """Talebin geldiği yer (Aşama 5b): SEED örnek veri, PANEL ekip açtı, WIDGET müşteri formu."""
+    SEED = "SEED"
+    PANEL = "PANEL"
+    WIDGET = "WIDGET"
+
+
+class SubmissionStatus(StrEnum):
+    """Widget gönderimi: UNVERIFIED e-posta doğrulaması bekliyor, ACCEPTED talep açıldı,
+    MERGED mevcut talebe eklendi, EXPIRED doğrulama süresi doldu."""
+    UNVERIFIED = "UNVERIFIED"
+    ACCEPTED = "ACCEPTED"
+    MERGED = "MERGED"
+    EXPIRED = "EXPIRED"
+
+
 class ActionStatus(StrEnum):
     PENDING = "PENDING"
     APPROVED = "APPROVED"
@@ -63,6 +79,13 @@ class JobStatus(StrEnum):
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
     DONE = "DONE"
+    FAILED = "FAILED"
+
+
+class DeliveryStatus(StrEnum):
+    """Webhook teslimatı (Aşama 5a): PENDING denenecek, DELIVERED 2xx aldı, FAILED denemeler bitti / 410 / adres reddi."""
+    PENDING = "PENDING"
+    DELIVERED = "DELIVERED"
     FAILED = "FAILED"
 
 

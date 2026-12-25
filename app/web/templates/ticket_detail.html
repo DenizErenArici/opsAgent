@@ -34,6 +34,7 @@
       </section>
 
       <section class="panel">
+        {% if plan %}
         <h2>Plan: {{ plan.name }}</h2>
         <dl>
           <dt>Ücret</dt><dd>{{ plan.monthly_price | tl }} / ay</dd>
@@ -41,6 +42,9 @@
           <dt>Kullanıcı</dt><dd>{{ plan.user_limit | limit }}</dd>
           <dt>Avantaj</dt><dd>{{ plan.perks }}</dd>
         </dl>
+        {% else %}
+        <h2>Plan yok</h2>
+        {% endif %}
       </section>
     </aside>
   </div>

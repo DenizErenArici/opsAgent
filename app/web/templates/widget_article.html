@@ -1,0 +1,14 @@
+{% extends "widget_base.html" %}
+{% block title %}{{ article.title }} · {{ tenant }}{% endblock %}
+{% block body %}
+<main class="w-card">
+  <header class="w-head">
+    <a class="w-back" href="/w/{{ key }}">&larr; {{ t.back }}</a><span class="w-sub">{{ tenant }}</span>
+    <button type="button" id="close" class="w-close" hidden aria-label="{{ t.close }}">&times;</button>
+  </header>
+  <article class="w-section">
+    <h1>{{ article.title }}</h1>
+    {% for p in paragraphs %}<p class="w-msg-body">{{ p }}</p>{% endfor %}
+  </article>
+</main>
+{% endblock %}

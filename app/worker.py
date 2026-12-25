@@ -21,7 +21,7 @@ from app.core.db import SessionLocal
 from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import AgentRun, Article, Job
-from app.services import agent_runs, audit, docs, jobs
+from app.services import agent_runs, audit, docs, jobs, webhooks
 
 logger = logging.getLogger("opsagent.worker")
 
@@ -44,6 +44,7 @@ HANDLERS: dict[str, Callable[[Session, dict], None]] = {
     "agent_run": _agent_run,
     "agent_continue": _agent_continue,
     "reindex_article": _reindex_article,
+    "webhook": webhooks.deliver,  # hata fırlatmaz, kendi takvimiyle yeniden kuyruğa koyar
 }
 
 POLL_SECONDS = 1.0

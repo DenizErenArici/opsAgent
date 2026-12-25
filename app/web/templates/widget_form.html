@@ -1,0 +1,36 @@
+{% extends "widget_base.html" %}
+{% block title %}{{ tenant }} · {{ t.title }}{% endblock %}
+{% block body %}
+<main class="w-card">
+  <header class="w-head">
+    <b>{{ tenant }}</b><span class="w-sub">{{ t.title }}</span>
+    <button type="button" id="close" class="w-close" hidden aria-label="{{ t.close }}">&times;</button>
+  </header>
+  <section class="w-section">
+    <label>{{ t.search }}<input id="suggest-q" type="search" maxlength="200" autocomplete="off" data-url="/w/{{ key }}/suggest"></label>
+    <div id="suggest" hidden>
+      <p class="w-muted">{{ t.found }}</p>
+      <ul class="w-list" id="suggest-list"></ul>
+    </div>
+  </section>
+  <section class="w-section">
+    <h2>{{ t.notFound }}</h2>
+    <form id="ticket-form" action="/w/{{ key }}/submit" method="post" data-error="{{ t.error }}">
+      <label>{{ t.email }}<input name="email" type="email" required maxlength="200" autocomplete="email"></label>
+      <label>{{ t.name }}<input name="contact_name" required maxlength="100" autocomplete="name"></label>
+      <label>{{ t.company }}<input name="company_name" required maxlength="200" autocomplete="organization"></label>
+      <label>{{ t.category }}
+        <select name="category">{% for c in categories %}<option value="{{ c }}"{% if c == 'OTHER' %} selected{% endif %}>{{ t.categories[c] }}</option>{% endfor %}</select>
+      </label>
+      <label>{{ t.subject }}<input name="subject" id="subject" required maxlength="200"></label>
+      <label>{{ t.message }}<textarea name="body" required maxlength="5000" rows="5"></textarea></label>
+      {# Bal küpü: insan görmez (ekran dışında), bot doldurur. #}
+      <label class="w-hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <input type="hidden" name="stamp" value="{{ stamp }}">
+      <p id="form-status" class="w-error" role="alert"></p>
+      <button type="submit" class="w-send">{{ t.send }}</button>
+    </form>
+    <div id="done" class="w-done" hidden role="status"><p id="done-text"></p></div>
+  </section>
+</main>
+{% endblock %}

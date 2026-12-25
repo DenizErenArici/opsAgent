@@ -18,7 +18,7 @@ from app.models.enums import (
 )
 from app.models.tables import AuditEvent, Ticket, TicketMessage
 from app.repositories import tickets as repo
-from app.services import audit
+from app.services import audit, webhooks
 
 MAX_LIMIT = 200
 
@@ -166,6 +166,9 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
                  {"kind": "REPLY", "author": approver[:100], "body": m.body})
     m.kind, m.author = MessageKind.REPLY, approver[:100]
     s.flush()
+    # Cevabı müşteriye kiracının kendi sistemi gönderir: olay onayla aynı transaction'da kuyruğa.
+    webhooks.emit(s, "reply.approved", {"ticket_id": ticket_id, "message_id": m.id, "body": m.body,
+                                        "approved_by": approver[:100], "customer_email": m.ticket.customer.email})
     return m
 
 

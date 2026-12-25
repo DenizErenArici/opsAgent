@@ -12,4 +12,4 @@ class CustomerOut(BaseModel):
     email: str
     phone: str | None
     created_at: datetime
-    plan: PlanOut  # aktif plan
+    plan: PlanOut | None  # aktif plan; None = aboneliksiz (widget'tan gelen yeni kişi)

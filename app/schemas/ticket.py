@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
-from app.models.enums import MessageKind, Priority, TicketCategory, TicketStatus
+from app.models.enums import MessageKind, Priority, TicketCategory, TicketChannel, TicketStatus
 from app.models.tables import Ticket
 
 
@@ -68,19 +68,20 @@ class TicketListItem(BaseModel):
     priority: Priority
     status: TicketStatus
     created_at: datetime
+    channel: TicketChannel = TicketChannel.SEED
 
     @classmethod
     def from_ticket(cls, t: Ticket) -> "TicketListItem":
         return cls(id=t.id, customer_id=t.customer_id, company_name=t.customer.company_name,
                    subject=t.subject, category=t.category, priority=t.priority,
-                   status=t.status, created_at=t.created_at)
+                   status=t.status, created_at=t.created_at, channel=t.channel)
 
 
 class TicketCustomer(BaseModel):
     id: int
     company_name: str
     contact_name: str
-    plan_code: str
+    plan_code: str | None  # None: aboneliksiz müşteri
 
 
 class TicketDetail(TicketListItem):
@@ -89,7 +90,7 @@ class TicketDetail(TicketListItem):
     messages: list[MessageOut]
 
     @classmethod
-    def build(cls, t: Ticket, plan_code: str) -> "TicketDetail":
+    def build(cls, t: Ticket, plan_code: str | None) -> "TicketDetail":
         base = TicketListItem.from_ticket(t).model_dump()
         return cls(
             **base,

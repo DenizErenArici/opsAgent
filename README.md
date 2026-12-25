@@ -35,6 +35,9 @@ Support staff search tickets and read help articles. They can also ask the agent
   - Strict CSP and security headers.
   - Rate limits on login and agent runs.
   - A route-by-route auth matrix test.
+- **Support widget.** Tenants paste one `<script>` line into their site: a corner button (or inline block) opens a form served from OpsAgent's own origin in an iframe, so the host page cannot read what the customer types. `frame-ancestors` is set per tenant from an allow-list. While typing, the form suggests up to three published help articles. A submission from a known customer opens a ticket and starts the agent; an unknown email first gets a verification link. Spam controls: a honeypot field, a signed minimum fill time, 5 submissions per IP per hour and 10 per email per day, and the form answers the same way in every case, so it never reveals whether an email is a customer. A near-duplicate of the same customer's open ticket from the last 7 days (embedding similarity, threshold measured on labelled pairs) is appended to that ticket instead of starting another agent run. Customers follow their ticket and reply on a tracking page that shows only their own messages and approved replies.
+- **Webhooks.** Approved actions and approved replies are sent to the tenant's own URL, signed with the [Standard Webhooks](https://www.standardwebhooks.com/) scheme (`webhook-id`, `webhook-timestamp`, `webhook-signature`). The event is written in the same transaction as the approval (outbox), and a worker delivers it with retries after 1 min, 5 min, 30 min, 2 h and 6 h. A `410 Gone` disables the endpoint. URLs must be `https` and resolve only to public IPs (SSRF guard, checked at save and at every send). Owners manage endpoints, see deliveries and resend failures in the panel. `examples/tenant_server` is a minimal receiver that verifies signatures.
+- **CSV import/export.** Owners upload plans and customers as CSV (UTF-8, `,` or `;`): a preview shows new / changed / same counts and row errors, and nothing is saved if any row fails. Exports are Excel-friendly (BOM, `;`) and guard against formula injection. Plan codes come from the tenant's own plans.
 - **Background jobs.** A Postgres job queue (`SKIP LOCKED`) with a separate worker process. Agent runs and indexing happen outside the request.
 - **MCP server.** A read-only MCP server exposes the read tools, with PII masked.
 - **Load test.** A traffic generator, `EXPLAIN` helpers and a latency report.
@@ -145,3 +148,9 @@ Database tests run inside a transaction that is rolled back, so they don't chang
 | `python -m loadtest --base-url http://127.0.0.1:8010 --api-key oa_...` | Load test (set `AGENT_RUNS_PER_HOUR` high on the server) |
 | `python -m eval.search_eval --check` | Search-quality eval against the stored baseline |
 | `python -m app.mcp_server` | Read-only MCP server for one tenant (`MCP_TENANT`) |
+| `python -m uvicorn examples.tenant_server.app:app --port 8020` | Example webhook receiver (set `TENANT_WEBHOOK_SECRET`; for a local `http://127.0.0.1` URL the API and worker need `WEBHOOK_ALLOW_HTTP_LOCAL=1`, development only) |
+| `python -m http.server 8030 --bind 127.0.0.1 --directory examples/widget_demo` | Example tenant page with the widget (add `http://127.0.0.1:8030` to allowed sites and paste the panel's snippet) |
+| `python -m loadtest.widget` | Widget submission timing and rate-limit check (rolled back) |
+| `python -m eval.dedupe_eval` | Duplicate-ticket threshold on labelled pairs (needs Ollama) |
+| `python -m eval.widget_injection` | Poisoned tickets through the form; checks nothing executes without approval |
+| `python -m loadtest.webhooks --events 2000 --fail-rate 0.2` | Webhook delivery load test; `--explain` and `--csv` measure the delivery list query and a 10k-row customer import |

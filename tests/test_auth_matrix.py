@@ -9,11 +9,12 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, customers, overview, plans, quality, tickets
+from app.api.v1 import agent, articles, audit, customers, overview, plans, quality, tickets, webhooks, data_io, widget
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
 from app.web.routes import router as web_router
+from app.web.widget_routes import router as widget_router
 from app.web.spa import router as spa_router
 
 V, AG, AP = Role.VIEWER, Role.AGENT, Role.APPROVER
@@ -23,10 +24,14 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, customers, overview, plans, quality, tickets)))
-          | _routes(web_router) | _routes(auth_router) | _routes(spa_router))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, customers, overview, plans, quality, tickets, webhooks, data_io, widget)))
+          | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
+# Widget (Aşama 5b): müşteriye açık; kimlik yerine widget anahtarı / takip anahtarı + hız sınırı.
+PUBLIC |= {("GET", "/w/{public_key}"), ("POST", "/w/{public_key}/submit"), ("GET", "/w/{slug}/verify/{token}"),
+           ("GET", "/t/{slug}/{token}"), ("GET", "/w/{public_key}/suggest"), ("GET", "/w/{public_key}/a/{slug}"),
+           ("POST", "/t/{slug}/{token}/reply")}
 MIN_ROLE = {
     ("GET", "/api/v1/plans"): V, ("GET", "/api/v1/customers/{customer_id}"): V,
     ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
@@ -41,6 +46,13 @@ MIN_ROLE = {
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
     ("GET", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/versions"): V,
+    **{(m, "/api/v1/webhooks" + p): Role.OWNER for m, p in [
+        ("GET", ""), ("POST", ""), ("PATCH", "/{endpoint_id}"), ("DELETE", "/{endpoint_id}"),
+        ("POST", "/{endpoint_id}/rotate"), ("POST", "/{endpoint_id}/test"), ("GET", "/{endpoint_id}/deliveries"),
+        ("POST", "/deliveries/{delivery_id}/resend")]},
+    ("POST", "/api/v1/import/{kind}"): Role.OWNER,
+    ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
+    ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/export/{kind}.csv"): Role.OWNER,
     ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
     ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
     ("POST", "/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
@@ -58,7 +70,8 @@ MIN_ROLE = {
 def _url(path: str) -> str:
     def fill(m):
         name = m.group(1)
-        return {"run_id": str(uuid.uuid4()), "action_id": str(uuid.uuid4()), "decision": "approve"}.get(name, "1")
+        return {"run_id": str(uuid.uuid4()), "action_id": str(uuid.uuid4()), "delivery_id": str(uuid.uuid4()), "kind": "plans",
+                "decision": "approve"}.get(name, "1")
     return re.sub(r"\{([^}]+)\}", fill, path)
 
 
@@ -78,7 +91,7 @@ def test_route_list_is_complete():
     api = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
     assert api == {r for r in ROUTES if r[1].startswith("/api/")}
     # Panel router'ları şemada yok; uygulamaya dörtten fazla router eklenirse (api, auth, web, spa) matris eksik kalır.
-    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 4
+    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 5  # + widget (5b)
 
 
 @pytest.mark.parametrize(("method", "path"), sorted(set(MIN_ROLE)))

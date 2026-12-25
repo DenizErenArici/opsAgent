@@ -101,7 +101,8 @@ class IndexMismatchError(AppError):
     status = 409
 
 
-def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
+def search(s: Session, query: str, k: int = TOP_K, *, rerank: bool = True) -> list[dict]:
+    """rerank=False: widget önerisi (yazarken, hızlı olmalı); reranker ve cevaplanabilirlik kapısı atlanır."""
     embedder = get_embedder()
     # Farklı modelin vektörüyle kosinüs sayı üretir ama anlamsızdır: sessiz yanlış yerine hata.
     other = s.scalar(select(DocChunk.embedder).where(DocChunk.embedder != embedder.name).limit(1))
@@ -124,7 +125,7 @@ def search(s: Session, query: str, k: int = TOP_K) -> list[dict]:
     # Aday ya vektör eşiğini geçer ya da kelimesi eşleşir. Sadece vektör eşiği uygulanınca tam
     # metnin bulduğu (ERR-2210, 403) parçalar eleniyordu, hit@5 baseline'ın altına düştü (DECISIONS #25).
     matched = set(fts)
-    reranker = get_reranker()
+    reranker = get_reranker() if rerank else None
     pool = max(k, RERANK_POOL) if reranker else k
     ids = [c for c in _rrf([c for c, _ in vec], fts)
            if sim.get(c, 0) >= embedder.min_score or c in matched][:pool]

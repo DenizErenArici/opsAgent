@@ -21,6 +21,15 @@ def get_customer_with_plan(s: Session, customer_id: int) -> tuple[Customer, Plan
     return customer, plan
 
 
+def get_customer_and_plan(s: Session, customer_id: int) -> tuple[Customer, Plan | None]:
+    """Okuma yolları için: widget'tan gelen tanınmayan kişi aboneliksiz müşteri olarak açılır (Aşama 5b);
+    burada hata değil 'plan yok' (None). Yazma yolları katı get_customer_with_plan'da kalır."""
+    customer = repo.get(s, customer_id)
+    if customer is None:
+        raise NotFoundError(f"Müşteri {customer_id} bulunamadı")
+    return customer, repo.active_plan(s, customer_id)
+
+
 def plan_history(s: Session, customer_id: int) -> list[Subscription]:
     return list(s.scalars(select(Subscription).where(Subscription.customer_id == customer_id)
                           .order_by(Subscription.started_at, Subscription.id)))
@@ -32,22 +41,23 @@ def change_plan(s: Session, customer_id: int, plan_code: str, *, changed_by: str
 
     Sadece onaylı bekleyen işlemden çağrılır (app/services/actions.py).
     """
-    _, current = get_customer_with_plan(s, customer_id)
+    _, current = get_customer_and_plan(s, customer_id)  # None: aboneliksiz (widget), ilk abonelik açılır
     new_plan = s.scalar(select(Plan).where(Plan.code == plan_code))
     if new_plan is None:
         raise NotFoundError(f"Plan {plan_code} bulunamadı")
-    if new_plan.id == current.id:
+    if current is not None and new_plan.id == current.id:
         raise ConflictError(f"Müşteri {customer_id} zaten {plan_code} planında")
 
     now = datetime.now(timezone.utc)
-    active = s.scalar(select(Subscription).where(Subscription.customer_id == customer_id,
-                                                 Subscription.ended_at.is_(None)))
-    active.ended_at = now
-    s.flush()  # kısmi unique index: yeni aktif satırdan önce eskisi kapanmış olmalı
+    if current is not None:
+        active = s.scalar(select(Subscription).where(Subscription.customer_id == customer_id,
+                                                     Subscription.ended_at.is_(None)))
+        active.ended_at = now
+        s.flush()  # kısmi unique index: yeni aktif satırdan önce eskisi kapanmış olmalı
     sub = Subscription(customer_id=customer_id, plan_id=new_plan.id, started_at=now,
                        changed_by=changed_by, change_reason=reason)
     s.add(sub)
     s.flush()
-    audit.record(s, audit.CUSTOMER_PLAN_CHANGED, "customer", customer_id, {"plan": current.code},
+    audit.record(s, audit.CUSTOMER_PLAN_CHANGED, "customer", customer_id, {"plan": current.code if current else None},
                  {"plan": plan_code, "reason": reason})
     return sub
