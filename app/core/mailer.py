@@ -3,12 +3,13 @@
 - console: geliştirme. Metni sadece süreç çıktısına (stdout) yazar; log sistemine değil, böylece giriş
   kodu log dosyasına ya da uzak log toplayıcıya hiç düşmez (spec §6.3 "kod asla ağdan okunamaz").
 - fake: testler. Gönderilenleri listede tutar.
-- smtp: gerçek gönderim (STARTTLS). Servis e-posta aşamasında seçilir; ayarları kullanıcı .env'e ekler.
+- smtp: gerçek gönderim (STARTTLS, sertifika + alan adı doğrulanır). Servis e-posta aşamasında seçilir; ayarları kullanıcı .env'e ekler.
 
 Hepsi önce başlık enjeksiyonunu reddeder: alıcı ya da konuda CR/LF varsa saldırgan "Bcc:" gibi
 yeni bir başlık ekleyebilirdi (spec §6.4).
 """
 import smtplib
+import ssl
 import sys
 from email.message import EmailMessage
 from typing import Protocol
@@ -51,7 +52,8 @@ class SmtpMailer:
         msg["From"], msg["To"], msg["Subject"] = self.sender, check_header(to), check_header(subject)
         msg.set_content(body)
         with smtplib.SMTP(self.host, self.port, timeout=15) as smtp:
-            smtp.starttls()  # şifresiz bağlantıda kod okunabilirdi
+            # Bağlamsız starttls() sertifikayı doğrulamaz: araya giren sahte sunucu kodu okuyabilirdi.
+            smtp.starttls(context=ssl.create_default_context())
             if self.user:
                 smtp.login(self.user, self.password)
             smtp.send_message(msg)

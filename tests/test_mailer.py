@@ -42,7 +42,7 @@ def test_smtp_mailer_uses_starttls(monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def starttls(self):
+        def starttls(self, context=None):
             calls.append(("starttls",))
 
         def login(self, user, password):
@@ -57,6 +57,26 @@ def test_smtp_mailer_uses_starttls(monkeypatch):
     assert calls == [("connect", "smtp.example.com", 587), ("starttls",), ("login", "kullanici"),
                      ("send", "a@example.com", "Kod", "noreply@example.com")]
 
+
+
+def test_smtp_starttls_verifies_certificate(monkeypatch):
+    """Bağlamsız starttls() sunucu sertifikasını doğrulamaz: araya giren biri giriş kodunu okuyabilirdi."""
+    import ssl
+    seen = {}
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, context=None): seen["context"] = context
+        def login(self, user, password): pass
+        def send_message(self, msg): pass
+
+    monkeypatch.setattr(mailer_mod.smtplib, "SMTP", FakeSMTP)
+    SmtpMailer("smtp.example.com", 587, "", "", "noreply@example.com").send("a@example.com", "Kod", "1")
+    ctx = seen["context"]
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
 
 def test_get_mailer_fake_is_shared(monkeypatch):
     monkeypatch.setattr(mailer_mod.config, "MAILER", "fake")
