@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
-from app.models.enums import ArticleKind, ArticleStatus
+from app.models.enums import ArticleKind, ArticleSource, ArticleStatus
 from app.models.tables import Article
 from app.repositories import articles as repo
 from app.schemas.article import ArticleIn
@@ -47,6 +47,13 @@ def create_article(s: Session, data: ArticleIn) -> Article:
 
 def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
     article = get_article(s, article_id)
+    if article.source == ArticleSource.CRAWL:
+        # Form satır sonlarını CRLF gönderir; karşılaştırma ve kayıt saklanan metinle (\n) yapılır.
+        data = data.model_copy(update={"body": data.body.replace("\r\n", "\n")})
+    if article.source == ArticleSource.CRAWL and (data.slug, data.title, data.body.strip(), data.kind) != (
+            article.slug, article.title, article.body.strip(), article.kind):
+        # Metin yardım merkezinden gelir; burada düzenlense sonraki taramada ezilirdi. Durum değişebilir.
+        raise ConflictError("Taranan makale düzenlenemez; yalnızca yayından kaldırılabilir.")
     _ensure_slug_free(s, data.slug, own_id=article_id)
     before = _snapshot(article)
     for field, value in data.model_dump().items():

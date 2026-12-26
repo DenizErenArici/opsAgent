@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import ArticleKind, ArticleStatus
+from app.models.enums import ArticleKind, ArticleSource, ArticleStatus
 
 
 class ArticleIn(BaseModel):
@@ -19,3 +19,5 @@ class ArticleOut(ArticleIn):
 
     id: int
     updated_at: datetime
+    source: ArticleSource  # CRAWL: yardım merkezinden tarandı, düzenlenemez
+    source_url: str | None

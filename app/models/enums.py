@@ -39,6 +39,11 @@ class ArticleKind(StrEnum):
     POLICY = "POLICY"  # iç politika (iade, SLA, KVKK...)
 
 
+class ArticleSource(StrEnum):
+    MANUAL = "MANUAL"  # panelde yazıldı, düzenlenebilir
+    CRAWL = "CRAWL"  # yardım merkezinden tarandı (Aşama 5c), düzenlenemez; kaynak sayfa kalkınca taslağa düşer
+
+
 class ArticleStatus(StrEnum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"  # sadece bunlar RAG'e girer

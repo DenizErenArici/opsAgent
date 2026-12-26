@@ -9,7 +9,7 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, customers, overview, plans, quality, tickets, webhooks, data_io, widget
+from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
@@ -24,7 +24,7 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, customers, overview, plans, quality, tickets, webhooks, data_io, widget)))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget)))
           | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
@@ -52,7 +52,8 @@ MIN_ROLE = {
         ("POST", "/deliveries/{delivery_id}/resend")]},
     ("POST", "/api/v1/import/{kind}"): Role.OWNER,
     ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
-    ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/export/{kind}.csv"): Role.OWNER,
+    ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/crawl"): Role.OWNER, ("PUT", "/api/v1/crawl"): Role.OWNER,
+    ("POST", "/api/v1/crawl/run"): Role.OWNER, ("GET", "/api/v1/export/{kind}.csv"): Role.OWNER,
     ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
     ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
     ("POST", "/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,

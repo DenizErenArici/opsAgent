@@ -5,13 +5,14 @@
   <h1>{{ "Makaleyi düzenle" if article_id else "Yeni makale" }}</h1>
 
   {% for e in errors %}<p class="error-text">{{ e }}</p>{% endfor %}
+  {% if crawled_from %}<p class="muted">Yardım merkezinden tarandı ({{ crawled_from }}). Metin orada değişir; burada yalnızca durum.</p>{% endif %}
 
   <form method="post" class="panel stack"
         action="{{ '/articles/%d/edit' % article_id if article_id else '/articles/new' }}">
     <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
-    <label>Başlık <input name="title" value="{{ form.title }}" maxlength="200" required></label>
+    <label>Başlık <input name="title" value="{{ form.title }}" maxlength="200" required {{ 'readonly' if crawled_from }}></label>
     <label>Slug (küçük harf, rakam ve tire; kaynak gösterirken kullanılır)
-      <input name="slug" value="{{ form.slug }}" maxlength="100" required pattern="[a-z0-9-]{3,100}">
+      <input name="slug" value="{{ form.slug }}" maxlength="100" required pattern="[a-z0-9-]{3,100}" {{ 'readonly' if crawled_from }}>
     </label>
     <div class="row">
       <label>Tür
@@ -25,7 +26,7 @@
         </select>
       </label>
     </div>
-    <label>Metin <textarea name="body" rows="16" required>{{ form.body }}</textarea></label>
+    <label>Metin <textarea name="body" rows="16" required {{ 'readonly' if crawled_from }}>{{ form.body }}</textarea></label>
     <div><button type="submit">Kaydet</button></div>
   </form>
 {% endblock %}

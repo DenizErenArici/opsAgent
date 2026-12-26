@@ -16,7 +16,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.egress import UnsafeUrl, check_url
+from app.core.egress import UnsafeUrl, check_url, safe_request
 from app.core.errors import AppError, ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import DeliveryStatus
 from app.models.tables import WebhookDelivery, WebhookEndpoint
@@ -80,7 +80,12 @@ def _fail(d: WebhookDelivery, error: str) -> None:
     d.status, d.next_attempt_at, d.last_error = DeliveryStatus.FAILED, None, error[:ERROR_MAX]
 
 
-def deliver(s: Session, payload: dict, *, post=httpx.post, now: datetime | None = None) -> None:
+def _post(url: str, *, follow_redirects: bool = False, **kw) -> httpx.Response:
+    """Gerçek gönderim: IP sabitlemeli (egress.safe_request), yönlendirme izlenmez."""
+    return safe_request("POST", url, max_redirects=0, **kw)
+
+
+def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = None) -> None:
     """Worker işleyicisi: bir deneme. Hata fırlatmaz; sonraki denemeyi kendisi kuyruğa koyar
     (jobs'un genel 5 sn'lik yeniden denemesi webhook takvimine uymaz)."""
     now = now or datetime.now(timezone.utc)
@@ -105,6 +110,10 @@ def deliver(s: Session, payload: dict, *, post=httpx.post, now: datetime | None 
     try:
         r = post(ep.url, content=body, headers=headers, timeout=TIMEOUT, follow_redirects=False)
         d.last_status_code, error = r.status_code, (None if 200 <= r.status_code < 300 else f"HTTP {r.status_code}")
+    except UnsafeUrl as e:  # DNS bu arada iç ağa döndü: tekrar denemek anlamsız
+        _fail(d, str(e))
+        s.flush()
+        return
     except httpx.HTTPError as e:
         d.last_status_code, error = None, f"{type(e).__name__}: {e}"
     if error is None:

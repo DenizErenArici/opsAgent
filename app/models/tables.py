@@ -6,6 +6,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Enum,
     ForeignKey,
     Index,
@@ -24,6 +25,7 @@ from sqlalchemy.types import DateTime
 from .enums import (
     ActionStatus,
     ArticleKind,
+    ArticleSource,
     ArticleStatus,
     DeliveryStatus,
     JobStatus,
@@ -217,10 +219,14 @@ class Article(TenantScoped, Base):
     kind: Mapped[ArticleKind] = mapped_column(enum_col(ArticleKind))
     status: Mapped[ArticleStatus] = mapped_column(
         enum_col(ArticleStatus), default=ArticleStatus.DRAFT)
+    source: Mapped[ArticleSource] = mapped_column(enum_col(ArticleSource), default=ArticleSource.MANUAL)
+    source_url: Mapped[str | None] = mapped_column(String(1000))  # taranan sayfanın adresi
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
-    __table_args__ = (UniqueConstraint("tenant_id", "slug", name="uq_articles_tenant_slug"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "slug", name="uq_articles_tenant_slug"),
+                      Index("uq_articles_source_url", "tenant_id", "source_url", unique=True,
+                            postgresql_where=text("source_url IS NOT NULL")))
 
 
 class DocChunk(TenantScoped, Base):
@@ -542,3 +548,29 @@ class RateLimit(Base):
 TENANT_TABLES = [m.__tablename__ for m in (Plan, Customer, Subscription, Ticket, TicketMessage, Article,
                                            DocChunk, AgentRun, PendingAction, AgentStep, AuditEvent,
                                            WidgetSubmission)]
+
+
+# ---------- Bilgi kaynağı: tarayıcı (Aşama 5c) ----------
+
+class CrawlSource(TenantScoped, Base):
+    """Kiracının yardım merkezi adresi + tarama sınırları + son taramanın özeti. Kiracı başına tek satır."""
+    __tablename__ = "crawl_sources"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    start_url: Mapped[str] = mapped_column(String(500))
+    active: Mapped[bool] = mapped_column(default=True)
+    max_pages: Mapped[int] = mapped_column(default=200)
+    max_depth: Mapped[int] = mapped_column(default=3)
+    interval_days: Mapped[int] = mapped_column(default=7)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(20))  # RUNNING / OK / LIMIT / FAILED
+    last_error: Mapped[str | None] = mapped_column(Text)
+    pages_seen: Mapped[int] = mapped_column(default=0)
+    pages_changed: Mapped[int] = mapped_column(default=0)
+    pages_removed: Mapped[int] = mapped_column(default=0)
+
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_crawl_sources_tenant"),
+                      CheckConstraint("max_pages BETWEEN 1 AND 1000", name="ck_crawl_max_pages"),
+                      CheckConstraint("max_depth BETWEEN 0 AND 5", name="ck_crawl_max_depth"),
+                      CheckConstraint("interval_days BETWEEN 1 AND 30", name="ck_crawl_interval"))

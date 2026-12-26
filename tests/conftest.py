@@ -21,6 +21,7 @@ os.environ["ANSWERABLE_MIN"] = ""  # kapı testlerde açıkça monkeypatch ile a
 os.environ.setdefault("SECRET_KEY", "test-secret-key")  # giriş kodu HMAC anahtarı (CI'da .env yok)
 os.environ["MAILER"] = "fake"  # giriş kodu testlerde app.core.mailer._fake listesine düşer
 os.environ["WEBHOOK_ALLOW_HTTP_LOCAL"] = ""  # .env'de açık olsa da testler sadece https kabul eder
+os.environ["EGRESS_ALLOW_HTTP_LOCAL"] = ""
 os.environ["EMBEDDER"] = "fake"  # gerçek embedding modeli (~1,2 GB) testlerde yüklenmez
 
 import pytest  # noqa: E402

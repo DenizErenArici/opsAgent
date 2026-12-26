@@ -7,7 +7,7 @@ import { can, useMe } from '../session'
 import type { Article } from '../types'
 import { Button, Card, ErrorText, Field, Loader, PageHeader } from '../ui'
 
-const EMPTY: Omit<Article, 'id' | 'updated_at'> = { slug: '', title: '', body: '', kind: 'HELP', status: 'DRAFT' }
+const EMPTY: Omit<Article, 'id' | 'updated_at' | 'source' | 'source_url'> = { slug: '', title: '', body: '', kind: 'HELP', status: 'DRAFT' }
 
 export default function ArticleEdit() {
   const id = useParams().id
@@ -16,7 +16,7 @@ export default function ArticleEdit() {
   return <Loader q={q}>{(a) => <Form initial={a} id={a.id} />}</Loader>
 }
 
-function Form({ initial, id }: { initial: typeof EMPTY; id?: number }) {
+function Form({ initial, id }: { initial: typeof EMPTY & Pick<Article, 'source' | 'source_url'>; id?: number }) {
   const { t } = useTranslation()
   const me = useMe().data
   const qc = useQueryClient()
@@ -27,12 +27,14 @@ function Form({ initial, id }: { initial: typeof EMPTY; id?: number }) {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['articles'] }); navigate('/articles') },
   })
   const readOnly = !can(me, 'AGENT')
+  // Taranan makalenin metni yardım merkezinden gelir: sadece durum değişir (sunucu da 409 ile korur).
+  const crawled = initial.source === 'CRAWL'
   return (
     <>
       <PageHeader
         back={<Link to="/articles" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('articles.title')}</Link>}
         title={id ? initial.title : t('articles.new')}
-        meta={readOnly ? t('articles.readOnly') : t('articles.reindexHint')}
+        meta={readOnly ? t('articles.readOnly') : crawled ? t('articles.crawledHint', { url: initial.source_url }) : t('articles.reindexHint')}
       />
       <form onSubmit={(e) => {
         e.preventDefault()
@@ -41,17 +43,18 @@ function Form({ initial, id }: { initial: typeof EMPTY; id?: number }) {
         <fieldset disabled={readOnly || save.isPending} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <Card>
             <div className="flex flex-col gap-4 p-5">
-              <Field label={t('articles.titleField')}><input name="title" defaultValue={initial.title} required maxLength={200} className="control" /></Field>
+              <Field label={t('articles.titleField')}><input name="title" defaultValue={initial.title} readOnly={crawled} required maxLength={200} className="control" /></Field>
               <Field label={t('articles.body')} hint={t('articles.bodyHint')}>
-                <textarea name="body" rows={20} defaultValue={initial.body} required className="control font-mono text-[13px]" />
+                <textarea name="body" rows={20} defaultValue={initial.body} readOnly={crawled} required className="control font-mono text-[13px]" />
               </Field>
             </div>
           </Card>
           <Card>
             <div className="flex flex-col gap-4 p-5">
-              <Field label={t('articles.slug')} hint="a-z, 0-9, -"><input name="slug" defaultValue={initial.slug} required maxLength={100} pattern="[a-z0-9-]+" className="control font-mono text-[13px]" /></Field>
+              <Field label={t('articles.slug')} hint="a-z, 0-9, -"><input name="slug" defaultValue={initial.slug} readOnly={crawled} required maxLength={100} pattern="[a-z0-9-]+" className="control font-mono text-[13px]" /></Field>
               <Field label={t('articles.kind')}>
-                <select name="kind" defaultValue={initial.kind} className="control">
+                {crawled && <input type="hidden" name="kind" value={initial.kind} />}
+                <select name={crawled ? undefined : 'kind'} disabled={crawled} defaultValue={initial.kind} className="control">
                   <option value="HELP">{t('articleKind.HELP')}</option><option value="POLICY">{t('articleKind.POLICY')}</option>
                 </select>
               </Field>

@@ -35,6 +35,7 @@ export default function Articles() {
                       <td>
                         <Link to={`/articles/${a.id}/edit`} className="hover:text-accent" onClick={(e) => e.stopPropagation()}>{a.title}</Link>
                         <Mono className="ml-2">{a.slug}</Mono>
+                        {a.source === 'CRAWL' && <span className="ml-2 text-xs text-ink-3">{t('articles.crawled')}</span>}
                       </td>
                       <td className="text-[13px] text-ink-2">{t(`articleKind.${a.kind}`)}</td>
                       <td><Badge value={a.status} group="articleStatus" /></td>

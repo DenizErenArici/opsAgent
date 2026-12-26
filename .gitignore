@@ -33,3 +33,6 @@ eval/data/external/
 # React panel: bağımlılıklar ve derleme çıktısı (npm install / npm run build ile üretilir)
 frontend/node_modules/
 frontend/dist/
+
+# Üretilen örnek yardım merkezi (python -m examples.help_site)
+examples/help_site/www/

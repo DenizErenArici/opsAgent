@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare } from 'lucide-react'
+import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
@@ -12,6 +12,7 @@ import Articles from './pages/Articles'
 import Audit from './pages/Audit'
 import DataIO from './pages/DataIO'
 import WidgetSettings from './pages/WidgetSettings'
+import CrawlSettings from './pages/CrawlSettings'
 import Overview from './pages/Overview'
 import Plans from './pages/Plans'
 import Quality from './pages/Quality'
@@ -125,6 +126,7 @@ export default function App() {
               <Item to="/settings/webhooks" icon={Webhook} label={t('nav.webhooks')} />
               <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
               <Item to="/settings/widget" icon={MessageSquare} label={t('nav.widget')} />
+              <Item to="/settings/crawl" icon={Globe} label={t('nav.crawl')} />
             </Group>
           )}
         </nav>
@@ -149,6 +151,7 @@ export default function App() {
             <Route path="/settings/webhooks" element={<Webhooks />} />
             <Route path="/settings/data" element={<DataIO />} />
             <Route path="/settings/widget" element={<WidgetSettings />} />
+            <Route path="/settings/crawl" element={<CrawlSettings />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
         </div>

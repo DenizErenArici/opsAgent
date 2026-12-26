@@ -2,6 +2,9 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
+import ArticleEdit from './ArticleEdit'
+import Articles from './Articles'
+import CrawlSettings from './CrawlSettings'
 import DataIO from './DataIO'
 import Overview from './Overview'
 import Quality from './Quality'
@@ -216,5 +219,41 @@ describe('Tickets', () => {
     renderAt('/tickets', '/tickets', <Tickets />)
     expect(await screen.findByText('Konu 1')).toBeInTheDocument()
     expect(screen.getAllByText('Form')).toHaveLength(1)
+  })
+})
+
+const crawlSrc = { start_url: 'https://help.example.com/', active: true, max_pages: 200, max_depth: 3, interval_days: 7,
+  last_started_at: '2026-12-26T10:00:00Z', last_finished_at: '2026-12-26T10:03:00Z', last_status: 'OK', last_error: null,
+  pages_seen: 42, pages_changed: 5, pages_removed: 1 }
+
+describe('CrawlSettings', () => {
+  it('adresi kaydeder, şimdi tarar, son tarama özetini gösterir', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/crawl': null, 'PUT /crawl': crawlSrc, 'POST /crawl/run': { queued: true } })
+    renderAt('/settings/crawl', '/settings/crawl', <CrawlSettings />)
+    await userEvent.type(await screen.findByLabelText('Yardım merkezi adresi'), 'https://help.example.com/')
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ start_url: 'https://help.example.com/', max_pages: 200 })
+    expect(await screen.findByText(/42 sayfa/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Şimdi tara' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(await screen.findByText(/Tarama kuyruğa alındı/)).toBeInTheDocument()
+  })
+})
+
+describe('Taranan makale', () => {
+  const art = { id: 7, slug: 'fatura', title: 'Fatura', body: 'metin', kind: 'HELP', status: 'PUBLISHED', updated_at: '2026-12-26T10:00:00Z',
+    source: 'CRAWL', source_url: 'https://help.example.com/fatura.html' }
+  it('listede rozet, düzenleme ekranında metin kilitli', async () => {
+    mockApi({ '/me': me('AGENT'), '/articles': [art], '/articles/7': art })
+    renderAt('/articles', '/articles', <Articles />)
+    expect(await screen.findByText('Taranan')).toBeInTheDocument()
+  })
+  it('düzenleme ekranında sadece durum değişir', async () => {
+    mockApi({ '/me': me('AGENT'), '/articles/7': art })
+    renderAt('/articles/7/edit', '/articles/:id/edit', <ArticleEdit />)
+    expect(await screen.findByText(/help.example.com\/fatura.html/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue('metin')).toHaveAttribute('readonly')
+    expect(screen.getByDisplayValue('Fatura')).toHaveAttribute('readonly')
   })
 })

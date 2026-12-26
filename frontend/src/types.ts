@@ -69,6 +69,23 @@ export interface Article {
   kind: 'POLICY' | 'HELP'
   status: 'DRAFT' | 'PUBLISHED'
   updated_at: string
+  source?: 'MANUAL' | 'CRAWL'
+  source_url?: string | null
+}
+
+export interface CrawlSource {
+  start_url: string
+  active: boolean
+  max_pages: number
+  max_depth: number
+  interval_days: number
+  last_started_at: string | null
+  last_finished_at: string | null
+  last_status: 'RUNNING' | 'OK' | 'LIMIT' | 'FAILED' | null
+  last_error: string | null
+  pages_seen: number
+  pages_changed: number
+  pages_removed: number
 }
 
 export type RunStatus = 'RUNNING' | 'WAITING_APPROVAL' | 'DONE' | 'FAILED'

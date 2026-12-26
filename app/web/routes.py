@@ -16,6 +16,7 @@ from app.core.errors import AppError, ConflictError, InvalidTransitionError, Not
 from app.models.enums import (
     TICKET_TRANSITIONS,
     ArticleKind,
+    ArticleSource,
     ArticleStatus,
     MessageKind,
     Priority,
@@ -228,14 +229,19 @@ def articles_page(request: Request, s: SessionDep, status: str | None = None,
 
 
 def _form_page(request: Request, form: dict, article_id: int | None = None,
-               errors: list[str] | None = None):
+               errors: list[str] | None = None, crawled_from: str | None = None):
+    """crawled_from: taranan makalenin adresi; form o zaman sadece durumu değiştirir (Aşama 5c)."""
     return templates.TemplateResponse(request, "article_form.html", {
-        "form": form, "article_id": article_id, "errors": errors or [],
+        "form": form, "article_id": article_id, "errors": errors or [], "crawled_from": crawled_from,
         "statuses": list(ArticleStatus), "kinds": list(ArticleKind),
     })
 
 
-def _save_article(request: Request, s: Session, form: dict, article_id: int | None):
+def _crawled_from(a) -> str | None:
+    return a.source_url if a.source == ArticleSource.CRAWL else None
+
+
+def _save_article(request: Request, s: Session, form: dict, article_id: int | None, crawled_from: str | None = None):
     """Formu doğrular ve kaydeder. Hata varsa formu, yazılanlar kaybolmadan, mesajla geri döner."""
     try:
         data = ArticleIn(**form)
@@ -243,14 +249,14 @@ def _save_article(request: Request, s: Session, form: dict, article_id: int | No
         errors = [f"{FIELD_NAMES.get(str(err['loc'][0]), err['loc'][0])}: geçersiz değer"
                   + (" (küçük harf, rakam ve tire; 3-100 karakter)" if err["loc"][0] == "slug" else "")
                   for err in e.errors()]
-        return _form_page(request, form, article_id, errors)
+        return _form_page(request, form, article_id, errors, crawled_from)
     try:
         if article_id is None:
             article = articles_service.create_article(s, data)
         else:
             article = articles_service.update_article(s, article_id, data)
     except ConflictError as e:
-        return _form_page(request, form, article_id, [e.message])
+        return _form_page(request, form, article_id, [e.message], crawled_from)
     # Post/Redirect/Get: sayfa yenilenince form tekrar gönderilmesin.
     return RedirectResponse(f"/articles/{article.id}", status_code=303)
 
@@ -279,7 +285,7 @@ def article_view(article_id: int, request: Request, s: SessionDep):
 @router.get("/articles/{article_id}/edit")
 def article_edit_form(article_id: int, request: Request, s: SessionDep):
     a = articles_service.get_article(s, article_id)
-    return _form_page(request, {f: getattr(a, f) for f in ARTICLE_FIELDS}, article_id)
+    return _form_page(request, {f: getattr(a, f) for f in ARTICLE_FIELDS}, article_id, crawled_from=_crawled_from(a))
 
 
 @router.post("/articles/{article_id}/edit", dependencies=[Depends(require(Role.AGENT))])
@@ -287,9 +293,9 @@ def article_update(article_id: int, request: Request, s: SessionDep,
                    title: Annotated[str, Form()] = "", slug: Annotated[str, Form()] = "",
                    kind: Annotated[str, Form()] = "", status: Annotated[str, Form()] = "",
                    body: Annotated[str, Form()] = ""):
-    articles_service.get_article(s, article_id)  # yoksa 404 sayfası
+    a = articles_service.get_article(s, article_id)  # yoksa 404 sayfası
     form = dict(zip(ARTICLE_FIELDS, (title, slug.strip(), kind, status, body)))
-    return _save_article(request, s, form, article_id)
+    return _save_article(request, s, form, article_id, _crawled_from(a))
 
 
 # ---------- Ajan ----------

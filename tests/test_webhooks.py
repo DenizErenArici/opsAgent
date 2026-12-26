@@ -196,3 +196,13 @@ def test_already_delivered_is_noop(db, public_dns):
     post = FakePost(204)
     webhooks.deliver(db, {"delivery_id": str(d.id)}, post=post, now=NOW)  # aynı iş iki kez alındı
     assert post.calls == [] and d.attempts == 1
+
+
+def test_rebinding_at_send_fails_without_retry(db, public_dns):
+    """Gönderim anında adres iç ağa döndüyse (safe_request UnsafeUrl): yeniden deneme yok, FAILED."""
+    from app.core.egress import UnsafeUrl
+    _endpoint(db)
+    [d] = webhooks.emit(db, "webhook.test", {})
+    webhooks.deliver(db, {"delivery_id": str(d.id)}, post=FakePost(exc=UnsafeUrl("Adres iç ağa çıkıyor (10.0.0.5)")), now=NOW)
+    assert d.status == DeliveryStatus.FAILED and "iç ağ" in d.last_error
+    assert len(_webhook_jobs(db, d.id)) == 1
