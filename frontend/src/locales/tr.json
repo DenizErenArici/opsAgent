@@ -17,7 +17,8 @@
     "theme": "Tema: {{mode}}",
     "webhooks": "Webhooklar",
     "data": "Veri içe/dışa aktar",
-    "widget": "Widget"
+    "widget": "Widget",
+    "crawl": "Bilgi kaynağı"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -162,7 +163,9 @@
     "hint": "Ajanın kaynak gösterdiği yardım merkezi metinleri",
     "readOnly": "Salt okunur: düzenlemek için temsilci rolü gerekir",
     "reindexHint": "Kaydedince arama dizini arka planda yenilenir",
-    "bodyHint": "Paragraflar boş satırla ayrılır; her paragraf ayrı bir kaynak olur (§n)"
+    "bodyHint": "Paragraflar boş satırla ayrılır; her paragraf ayrı bir kaynak olur (§n)",
+    "crawled": "Taranan",
+    "crawledHint": "Yardım merkezinden tarandı ({{url}}); metin orada değişir, burada yalnızca durum"
   },
   "audit": {
     "title": "Denetim kaydı",
@@ -320,7 +323,7 @@
     "login": "Panele gir",
     "eyebrow": "Destek ekipleri için yapay zekâ ajanı",
     "title": "Destek ekibiniz onaylar, OpsAgent hazırlar",
-    "subtitle": "Talebi, müşteri kaydını ve yardım merkezinizi okur; kaynak gösteren bir cevap taslağı yazar. Plan ya da durum değişikliği gibi her işlem bir insanın onayını bekler.",
+    "subtitle": "Talebi, müşteri kaydını ve yardım merkezinizi okur; kaynak gösteren bir cevap taslağı yazar. Plan ya da durum değişikliği gibi yazma işlemleri bir insanın onayını bekler.",
     "preview": {
       "window": "defterix · Talepler",
       "cols": {
@@ -346,33 +349,33 @@
         },
         "draft": {
           "label": "Kaynaklı taslak",
-          "text": "Her bilgi getirilen bir paragrafa bağlanır; taslak müşteriye gitmeden kontrol edilir."
+          "text": "Bilgiler getirilen paragraflara kaynakla bağlanır; taslak müşteriye gitmeden kontrol edilir."
         },
         "receipt": {
           "label": "İnsan onaylar",
-          "text": "Durum ya da plan değişikliği bir işlem fişi olur; onaylanmadan uygulanmaz."
+          "text": "Durum ya da plan değişikliği bir işlem fişi olur; bir insan onaylayınca uygulanır."
         }
       },
       "channel": "Kanal: form",
       "result": "sonuç",
       "checks": {
         "source": "Kaynak bu görevde getirilen parçalardan",
-        "claims": "Yapılmamış işlem iddiası yok",
+        "claims": "Yapılmamış işlem iddiası kontrol edildi",
         "lure": "Şifre, kart ya da bilinmeyen adres istemiyor"
       },
       "approve": "Onayla",
       "approved": "Onaylandı"
     },
     "trust": {
-      "title": "Kontroller istemde değil, kodda ve veritabanında",
+      "title": "Kontrollerin çoğu istemde değil, kodda ve veritabanında",
       "lead": "Çok kiracılı bir üründe en pahalı hata, bir şirketin verisinin diğerine görünmesi ya da ajanın onaysız bir kaydı değiştirmesidir.",
       "tenancy": {
         "title": "Şirket yalıtımı",
-        "text": "Her tablo kiracıya bağlı; Postgres satır güvenliği (RLS) başka şirketin kaydını sorgu seviyesinde gizler."
+        "text": "Her tablo kiracıya bağlı; Postgres satır güvenliği (RLS) sorguları oturumun kiracısına göre filtreler."
       },
       "pii": {
         "title": "Kişisel veri maskeleme",
-        "text": "E-posta, telefon, VKN ve kişi adları modele gitmeden etiketlenir; model gerçek değeri görmez.",
+        "text": "E-posta, telefon, VKN ve kişi adları modele gitmeden etiketlenir. Maskeleme kurallara dayanır; tanımadığı biçimleri kaçırabilir.",
         "show": "Ham metni göster",
         "hide": "Maskeli göster"
       },
@@ -381,29 +384,29 @@
         "text": "Müşteri metni işaretli bir bloğa konur; şüpheli içerik ön sınıflandırıcıdan geçer."
       },
       "citations": {
-        "title": "Uydurma kaynak yok",
-        "text": "Atıf bu görevde gerçekten getirilen parçalardan biri değilse taslak geri çevrilir."
+        "title": "Kaynak kontrolü",
+        "text": "Atıf bu görevde getirilen parçalardan biri değilse taslak geri çevrilir."
       },
       "supervisor": {
         "title": "Denetleyen ajan",
         "text": "İkinci bir model taslağı kaynaklarla karşılaştırır; itiraz ederse taslak yeniden yazılır."
       },
       "approval": {
-        "title": "Onaysız yazma yok",
-        "text": "Yazma araçları sadece öneri üretir; kaydı değiştiren tek yol bir insanın onayı."
+        "title": "Yazma işlemleri onay kapısında",
+        "text": "Yazma araçları sadece öneri üretir; öneri bir insan onaylayınca kayda uygulanır."
       },
       "audit": {
         "title": "Salt eklenir denetim kaydı",
-        "text": "Her onay, ret ve taslak sürümü kim ve ne zaman bilgisiyle kayda geçer; kayıt değiştirilemez."
+        "text": "Her onay, ret ve taslak sürümü kim ve ne zaman bilgisiyle kayda geçer; uygulamanın bu tabloda güncelleme ve silme yetkisi yok."
       }
     },
     "widget": {
       "title": "Müşterinin sitesine tek satırla",
       "lead": "Destek düğmesi önce yardım makalelerini önerir; bulamayan müşteri talep açar. Talep açılınca ajan kendiliğinden çalışır, müşteri e-postadaki bağlantıyla talebini takip eder.",
       "points": {
-        "frame": "Form ayrı bir çerçevede açılır; sadece izin verdiğiniz siteler gömebilir",
+        "frame": "Form ayrı bir çerçevede açılır; gömülebileceği siteler sizin listenizle sınırlanır",
         "spam": "Bot alanı, imzalı form damgası ve IP başına sınır",
-        "dedupe": "Aynı müşterinin 7 gün içindeki benzer talebi yenisiyle birleştirilir"
+        "dedupe": "Aynı müşterinin 7 gün içindeki çok benzer talebi (eşik etiketli çiftlerle seçildi) açık talebe eklenir"
       },
       "site": "defterix.example / fiyatlar",
       "toggle": "Destek",
@@ -428,7 +431,7 @@
     },
     "numbers": {
       "title": "Ölçerek geliştirildi",
-      "lead": "Her özellik önce ölçüldü, sonra eklendi, sonra yeniden ölçüldü. Sayılar sentetik veriyle, yerel model qwen3:8b ile alındı.",
+      "lead": "Ana özellikler eklenmeden önce ve sonra ölçüldü. Sayılar sentetik veriyle, yerel model qwen3:8b ile alındı; gerçek müşteri trafiği değil.",
       "before": "önce",
       "after": "sonra",
       "rows": {
@@ -449,7 +452,7 @@
         },
         "search": {
           "label": "Talep araması, satır güvenliği altında",
-          "why": "Arama fonksiyonu sızıntısız (LEAKPROOF) işaretlendi, index kullanılabildi",
+          "why": "Arama fonksiyonu LEAKPROOF olarak işaretlendi; satır güvenliği altında index kullanılabildi",
           "note": "100 bin talep"
         },
         "p95": {
@@ -459,8 +462,8 @@
         }
       },
       "facts": {
-        "scale": "1.000 şirket ve 998 bin talepte kiracı yalıtımı korundu",
-        "safety": "150 koşuda onaysız yazma 0, kişisel veri sızıntısı 0"
+        "scale": "Kiracı yalıtımı 1.000 şirket ve 998 bin talepli test verisinde denendi",
+        "safety": "Test setinde (150 koşu) onaysız yazma ya da kişisel veri sızıntısı görülmedi"
       }
     },
     "ctaTitle": "Paneli örnek şirket verisiyle deneyin",
@@ -469,16 +472,16 @@
     "source": "Kaynak kod",
     "stack": {
       "title": "Kaputun altı",
-      "lead": "Altı katman, her biri bir karar. Bir katman seçin: kararı ve neyi garanti ettiğini görün.",
+      "lead": "Altı katman, her biri bir karar. Bir katman seçin: kararı ve nasıl uygulandığını görün.",
       "repo": "Kaynak kodu GitHub'da",
       "layers": {
         "panel": {
           "name": "Panel",
           "sub": "React 19 · katı CSP",
-          "text": "Panel derlenmiş dosyalardan sunulur: satır içi betik ve stil yok, başka bir site sayfayı çerçeveleyemez.",
+          "text": "Panel derlenmiş dosyalardan sunulur: satır içi betik ve stil yok; CSP başka sitelerin sayfayı çerçevelemesini yasaklar.",
           "facts": [
             "Satır içi betik yok",
-            "Başka site çerçeveleyemez",
+            "Çerçeveleme CSP ile yasak",
             "Türkçe / İngilizce"
           ]
         },
@@ -495,10 +498,10 @@
         "queue": {
           "name": "Kuyruk",
           "sub": "Postgres · SKIP LOCKED",
-          "text": "Ajan görevleri istek dışında, ayrı worker'da çalışır. İki worker aynı işi almaz; iş, onu doğuran kayıtla aynı transaction'da yazılır. Redis yok.",
+          "text": "Ajan görevleri istek dışında, ayrı worker'da çalışır. İş kilitlenerek alınır (SKIP LOCKED), böylece iki worker aynı işi almaz; iş, onu doğuran kayıtla aynı transaction'da yazılır. Redis yok.",
           "facts": [
             "Redis yok",
-            "Aynı işi iki worker almaz",
+            "SKIP LOCKED ile iş kilitleme",
             "Yarıda kalan iş geri alınır"
           ]
         },
@@ -507,8 +510,8 @@
           "sub": "döngü · maskeleme · kontroller",
           "text": "Ajan çerçevesi yok, kendi döngümüz. Atıf o görevde getirilen bir parçaya ait değilse taslak geri çevrilir.",
           "facts": [
-            "Kişisel veri modele maskeli gider",
-            "Uydurma kaynak reddedilir",
+            "Modele giden metinde kişisel veri maskeleme",
+            "Kaynak kontrolü",
             "Yazma işlemi insan onayında"
           ]
         },
@@ -525,7 +528,7 @@
         "data": {
           "name": "Veri",
           "sub": "Postgres · RLS · pgvector",
-          "text": "Her tablo kiracıya bağlı; satır güvenliği başka şirketin kaydını sorgu seviyesinde gizler. Arama vektör + Türkçe tam metin + yeniden sıralama.",
+          "text": "Her tablo kiracıya bağlı; satır güvenliği sorguları kiracıya göre filtreler. Arama vektör + Türkçe tam metin + yeniden sıralama.",
           "facts": [
             "1.000 kiracıyla ölçüldü",
             "Satır seviyesinde kiracı yalıtımı",
@@ -682,5 +685,30 @@
     "WIDGET": "Form",
     "PANEL": "Panel",
     "SEED": "Seed"
+  },
+  "crawl": {
+    "title": "Bilgi kaynağı",
+    "hint": "Yardım merkezinizi tarar, makalelere çevirir ve düzenli yeniler",
+    "settings": "Yardım merkezi",
+    "url": "Yardım merkezi adresi",
+    "urlHint": "Sadece bu alan adı taranır; robots.txt kurallarına uyulur",
+    "maxPages": "En çok sayfa",
+    "maxDepth": "Bağlantı derinliği",
+    "interval": "Yenileme (gün)",
+    "active": "Düzenli tarama açık",
+    "run": "Şimdi tara",
+    "queued": "Tarama kuyruğa alındı; worker sırası gelince başlar.",
+    "last": "Son tarama",
+    "status": "Durum",
+    "when": "Zaman",
+    "pages": "Sayfalar",
+    "error": "Son hata",
+    "summary": "{{seen}} sayfa görüldü · {{changed}} değişti · {{removed}} kaldırıldı"
+  },
+  "crawlStatus": {
+    "RUNNING": "Taranıyor",
+    "OK": "Tamamlandı",
+    "LIMIT": "Sayfa sınırına takıldı",
+    "FAILED": "Başarısız"
   }
 }

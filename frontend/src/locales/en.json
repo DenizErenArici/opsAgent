@@ -17,7 +17,8 @@
     "theme": "Theme: {{mode}}",
     "webhooks": "Webhooks",
     "data": "Data import/export",
-    "widget": "Widget"
+    "widget": "Widget",
+    "crawl": "Knowledge source"
   },
   "common": {
     "loading": "Loading…",
@@ -162,7 +163,9 @@
     "hint": "Help center texts the agent cites",
     "readOnly": "Read only: editing needs the agent role",
     "reindexHint": "Saving refreshes the search index in the background",
-    "bodyHint": "Separate paragraphs with a blank line; each becomes its own source (§n)"
+    "bodyHint": "Separate paragraphs with a blank line; each becomes its own source (§n)",
+    "crawled": "Crawled",
+    "crawledHint": "Crawled from the help center ({{url}}); edit the text there, only the status here"
   },
   "audit": {
     "title": "Audit log",
@@ -320,7 +323,7 @@
     "login": "Open the panel",
     "eyebrow": "An AI agent for support teams",
     "title": "OpsAgent prepares, your support team approves",
-    "subtitle": "It reads the ticket, the customer record and your help center, then writes a reply draft that cites its sources. Every action, like a plan or status change, waits for a person to approve it.",
+    "subtitle": "It reads the ticket, the customer record and your help center, and drafts a reply that cites its sources. Write actions such as a plan or status change wait for a person's approval.",
     "preview": {
       "window": "defterix · Tickets",
       "cols": {
@@ -346,33 +349,33 @@
         },
         "draft": {
           "label": "A cited draft",
-          "text": "Every fact links to a retrieved paragraph; the draft is checked before it reaches the customer."
+          "text": "Facts are tied to retrieved passages with a citation; the draft is checked before it reaches the customer."
         },
         "receipt": {
           "label": "A person approves",
-          "text": "A status or plan change becomes an action receipt; nothing is applied without approval."
+          "text": "A status or plan change becomes an action receipt; it is applied when a person approves it."
         }
       },
       "channel": "Channel: form",
       "result": "result",
       "checks": {
         "source": "Sources come from passages retrieved in this run",
-        "claims": "No claim of an action that was not done",
+        "claims": "Checked for claims of actions not taken",
         "lure": "Asks for no password, card or unknown address"
       },
       "approve": "Approve",
       "approved": "Approved"
     },
     "trust": {
-      "title": "Controls live in code and in the database, not in the prompt",
+      "title": "Most checks live in code and the database, not in the prompt",
       "lead": "In a multi-tenant product the costliest mistakes are one company seeing another's data, or the agent changing a record without approval.",
       "tenancy": {
         "title": "Tenant isolation",
-        "text": "Every table belongs to a tenant; Postgres row-level security (RLS) hides other companies' rows at query level."
+        "text": "Every table carries a tenant id; Postgres row-level security (RLS) filters queries by the session's tenant."
       },
       "pii": {
         "title": "Personal data masking",
-        "text": "Emails, phones, tax numbers and names are replaced with tags before they reach the model.",
+        "text": "Emails, phone numbers, tax IDs and names are replaced with tags before text reaches the model. Masking is rule-based and can miss formats it does not know.",
         "show": "Show raw text",
         "hide": "Show masked"
       },
@@ -381,7 +384,7 @@
         "text": "Customer text goes into a marked block; suspicious content passes a pre-classifier first."
       },
       "citations": {
-        "title": "No invented sources",
+        "title": "Source check",
         "text": "If a citation is not one of the passages retrieved in this run, the draft is sent back."
       },
       "supervisor": {
@@ -389,21 +392,21 @@
         "text": "A second model compares the draft with its sources; if it objects, the draft is rewritten."
       },
       "approval": {
-        "title": "No unapproved writes",
-        "text": "Write tools only produce proposals; the only way to change a record is a person's approval."
+        "title": "Writes go through an approval gate",
+        "text": "Write tools only create proposals; a proposal is applied to the record when a person approves it."
       },
       "audit": {
         "title": "Append-only audit log",
-        "text": "Every approval, rejection and draft version is recorded with who and when; entries cannot be changed."
+        "text": "Every approval, rejection and draft version is recorded with who and when; the application has no update or delete rights on this table."
       }
     },
     "widget": {
       "title": "One line on your customer's site",
       "lead": "The support button suggests help articles first; a customer who finds nothing opens a ticket. The agent starts on its own, and the customer follows the ticket through the link in their email.",
       "points": {
-        "frame": "The form opens in its own frame; only the sites you allow can embed it",
+        "frame": "The form opens in its own frame; the sites allowed to embed it come from your list",
         "spam": "Honeypot field, signed form stamp and a per-IP limit",
-        "dedupe": "A similar ticket from the same customer within 7 days is merged into the open one"
+        "dedupe": "A very similar ticket from the same customer within 7 days (threshold chosen on labelled pairs) is added to the open one"
       },
       "site": "defterix.example / pricing",
       "toggle": "Support",
@@ -428,7 +431,7 @@
     },
     "numbers": {
       "title": "Built by measuring",
-      "lead": "Each feature was measured, added, then measured again. Numbers come from synthetic data with the local model qwen3:8b.",
+      "lead": "The main features were measured before and after they were added. Numbers come from synthetic data and the local model qwen3:8b, not real customer traffic.",
       "before": "before",
       "after": "after",
       "rows": {
@@ -449,7 +452,7 @@
         },
         "search": {
           "label": "Ticket search under row-level security",
-          "why": "The search function was marked LEAKPROOF so the index could be used",
+          "why": "The search function was marked LEAKPROOF, so the index could be used under row-level security",
           "note": "100k tickets"
         },
         "p95": {
@@ -459,8 +462,8 @@
         }
       },
       "facts": {
-        "scale": "Tenant isolation held across 1,000 companies and 998k tickets",
-        "safety": "0 unapproved writes and 0 personal data leaks across 150 runs"
+        "scale": "Tenant isolation tested on synthetic data with 1,000 companies and 998k tickets",
+        "safety": "No unapproved write or personal-data leak seen in the eval set (150 runs)"
       }
     },
     "ctaTitle": "Try the panel with sample company data",
@@ -469,16 +472,16 @@
     "source": "Source code",
     "stack": {
       "title": "Under the hood",
-      "lead": "Six layers, each a decision. Pick a layer to see the decision and what it guarantees.",
+      "lead": "Six layers, each a decision. Pick a layer to see the decision and how it is applied.",
       "repo": "Source code on GitHub",
       "layers": {
         "panel": {
           "name": "Panel",
           "sub": "React 19 · strict CSP",
-          "text": "The panel is served from built files: no inline scripts or styles, and no other site can frame the page.",
+          "text": "The panel is served from built files: no inline scripts or styles; the CSP forbids other sites from framing the page.",
           "facts": [
             "No inline scripts",
-            "Cannot be framed by other sites",
+            "Framing forbidden by CSP",
             "Turkish / English"
           ]
         },
@@ -495,10 +498,10 @@
         "queue": {
           "name": "Queue",
           "sub": "Postgres · SKIP LOCKED",
-          "text": "Agent runs happen outside the request, in a separate worker. Two workers never take the same job; a job is written in the same transaction as the record that caused it. No Redis.",
+          "text": "Agent runs happen outside the request, in a separate worker. Jobs are claimed with row locks (SKIP LOCKED) so two workers do not take the same job; a job is written in the same transaction as the record that caused it. No Redis.",
           "facts": [
             "No Redis",
-            "Two workers never take the same job",
+            "Job locking with SKIP LOCKED",
             "Stalled jobs are picked up again"
           ]
         },
@@ -507,8 +510,8 @@
           "sub": "loop · masking · checks",
           "text": "No agent framework, our own loop. If a citation does not belong to a passage retrieved in the run, the draft is sent back.",
           "facts": [
-            "Personal data reaches the model masked",
-            "Made-up sources are rejected",
+            "Personal data masked in model input",
+            "Source check",
             "Writes wait for a human"
           ]
         },
@@ -525,7 +528,7 @@
         "data": {
           "name": "Data",
           "sub": "Postgres · RLS · pgvector",
-          "text": "Every table belongs to a tenant; row-level security hides other companies' rows at query level. Search is vector + Turkish full text + reranking.",
+          "text": "Every table carries a tenant id; row-level security filters queries by tenant. Search is vector + Turkish full text + reranking.",
           "facts": [
             "Measured with 1,000 tenants",
             "Row-level tenant isolation",
@@ -682,5 +685,30 @@
     "WIDGET": "Form",
     "PANEL": "Panel",
     "SEED": "Seed"
+  },
+  "crawl": {
+    "title": "Knowledge source",
+    "hint": "Crawls your help center, turns pages into articles and refreshes them regularly",
+    "settings": "Help center",
+    "url": "Help center address",
+    "urlHint": "Only this domain is crawled; robots.txt is respected",
+    "maxPages": "Max pages",
+    "maxDepth": "Link depth",
+    "interval": "Refresh (days)",
+    "active": "Scheduled crawl on",
+    "run": "Crawl now",
+    "queued": "Crawl queued; it starts when a worker is free.",
+    "last": "Last crawl",
+    "status": "Status",
+    "when": "Time",
+    "pages": "Pages",
+    "error": "Last error",
+    "summary": "{{seen}} pages seen · {{changed}} changed · {{removed}} removed"
+  },
+  "crawlStatus": {
+    "RUNNING": "Crawling",
+    "OK": "Completed",
+    "LIMIT": "Hit the page limit",
+    "FAILED": "Failed"
   }
 }

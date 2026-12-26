@@ -1,6 +1,6 @@
 # OpsAgent
 
-A multi-tenant support-operations panel with an AI agent that **proposes, but never applies, changes without a human's approval**.
+A multi-tenant support-operations panel with an AI agent that **proposes changes; applying them needs a human's approval**.
 
 The sample data is synthetic. It covers two fictional companies:
 
@@ -19,14 +19,14 @@ Support staff search tickets and read help articles. They can also ask the agent
   - Gemini.
   - Local Ollama (`qwen3:8b`).
   - A fallback chain, for example `gemini,ollama`. The step records which model answered it.
-- **RAG over help articles.** Hybrid search (pgvector plus Postgres `turkish` full-text, fused with RRF). An optional LLM reranker. Answers cite their sources, and the agent says "not found" when the articles don't cover the question. Search quality is measured: hit@5 0.93, MRR 0.86 on the labelled set.
+- **RAG over help articles.** Hybrid search (pgvector plus Postgres `turkish` full-text, fused with RRF). An optional LLM reranker. Answers cite their sources, and the agent is instructed to say "not found" when the articles don't cover the question. Search quality is measured on a labelled set of synthetic articles: hit@5 0.93, MRR 0.86. Refusal on out-of-corpus questions is measured too, and the early result was weak (0.20).
 - **Prompt-injection defences.**
   - Untrusted text is marked with a per-run nonce ("spotlighting").
   - A cheap pre-classifier flags suspicious tickets.
   - A check rejects drafts that claim an action was taken when it wasn't.
-  - All of these are measured with an attack-success-rate eval.
-- **PII masking.** Turkish ID numbers, phone numbers, emails, IBANs, tax numbers (VKN) and person names are masked before any text reaches the model, then unmasked in tool arguments.
-- **Multi-tenancy.** One schema with `tenant_id` and two layers: an ORM filter plus Postgres row-level security. The app connects with a role that cannot bypass RLS. A leak matrix tests every API route, agent tool, MCP tool and panel page.
+  - Measured with an attack-success-rate eval: on our own set ASR went from 0.46 to 0.26 (p = 0.065, not yet significant); on a public LLMail sample the change was not significant. These lower the risk; they do not remove it, and the approval gate is the main safeguard.
+- **PII masking.** Turkish ID numbers, phone numbers, emails, IBANs, tax numbers (VKN) and person names are masked by rules before text reaches the model, then unmasked in tool arguments. Being rule-based, it can miss formats it does not know.
+- **Multi-tenancy.** One schema with `tenant_id` and two layers: an ORM filter plus Postgres row-level security. The app connects with a role without the `BYPASSRLS` attribute. A leak matrix tests every API route, agent tool, MCP tool and panel page.
 - **Authentication and security.**
   - Passwordless email-code login with DB-backed sessions.
   - Roles: viewer < agent < approver < owner.
@@ -35,14 +35,15 @@ Support staff search tickets and read help articles. They can also ask the agent
   - Strict CSP and security headers.
   - Rate limits on login and agent runs.
   - A route-by-route auth matrix test.
-- **Support widget.** Tenants paste one `<script>` line into their site: a corner button (or inline block) opens a form served from OpsAgent's own origin in an iframe, so the host page cannot read what the customer types. `frame-ancestors` is set per tenant from an allow-list. While typing, the form suggests up to three published help articles. A submission from a known customer opens a ticket and starts the agent; an unknown email first gets a verification link. Spam controls: a honeypot field, a signed minimum fill time, 5 submissions per IP per hour and 10 per email per day, and the form answers the same way in every case, so it never reveals whether an email is a customer. A near-duplicate of the same customer's open ticket from the last 7 days (embedding similarity, threshold measured on labelled pairs) is appended to that ticket instead of starting another agent run. Customers follow their ticket and reply on a tracking page that shows only their own messages and approved replies.
+- **Help center crawler.** Owners enter their help center address; a worker job reads `robots.txt` and `sitemap.xml` (or follows links), stays inside that host and path, and turns each page into an article in the search index, refreshed weekly. Unchanged pages are not re-indexed; a page that returns 404 is unpublished, a temporary error does not unpublish it. Hidden text (`hidden`, `aria-hidden`, inline `display:none` and similar) is dropped, since it is a classic prompt-injection channel. Outgoing requests resolve the name once and connect to the checked IP (DNS rebinding guard), with every redirect re-checked. Crawled articles are read-only in the panel. Tested against a generated local help site, not yet against real sites.
+- **Support widget.** Tenants paste one `<script>` line into their site: a corner button (or inline block) opens a form served from OpsAgent's own origin in an iframe, so the host page has no access to what the customer types (browser same-origin rules). `frame-ancestors` is set per tenant from an allow-list. While typing, the form suggests up to three published help articles. A submission from a known customer opens a ticket and starts the agent; an unknown email first gets a verification link. Spam controls: a honeypot field, a signed minimum fill time, 5 submissions per IP per hour and 10 per email per day, and the form gives the same answer in every case, so the response does not say whether an email is a customer (a timing difference remains). A near-duplicate of the same customer's open ticket from the last 7 days (embedding similarity, threshold measured on labelled pairs) is appended to that ticket instead of starting another agent run. Customers follow their ticket and reply on a tracking page that shows only their own messages and approved replies.
 - **Webhooks.** Approved actions and approved replies are sent to the tenant's own URL, signed with the [Standard Webhooks](https://www.standardwebhooks.com/) scheme (`webhook-id`, `webhook-timestamp`, `webhook-signature`). The event is written in the same transaction as the approval (outbox), and a worker delivers it with retries after 1 min, 5 min, 30 min, 2 h and 6 h. A `410 Gone` disables the endpoint. URLs must be `https` and resolve only to public IPs (SSRF guard, checked at save and at every send). Owners manage endpoints, see deliveries and resend failures in the panel. `examples/tenant_server` is a minimal receiver that verifies signatures.
 - **CSV import/export.** Owners upload plans and customers as CSV (UTF-8, `,` or `;`): a preview shows new / changed / same counts and row errors, and nothing is saved if any row fails. Exports are Excel-friendly (BOM, `;`) and guard against formula injection. Plan codes come from the tenant's own plans.
 - **Background jobs.** A Postgres job queue (`SKIP LOCKED`) with a separate worker process. Agent runs and indexing happen outside the request.
 - **MCP server.** A read-only MCP server exposes the read tools, with PII masked.
 - **Load test.** A traffic generator, `EXPLAIN` helpers and a latency report.
 
-Planned work includes an agent eval set, multi-agent review, an audit log, a React panel, CI and deployment.
+Also in place: an agent eval set (50 cases), a supervisor agent that reviews drafts, an append-only audit log and a React panel. Planned: CI, deployment, a human work queue and more channels (email, WhatsApp, Slack).
 
 ## Stack
 
@@ -148,8 +149,11 @@ Database tests run inside a transaction that is rolled back, so they don't chang
 | `python -m loadtest --base-url http://127.0.0.1:8010 --api-key oa_...` | Load test (set `AGENT_RUNS_PER_HOUR` high on the server) |
 | `python -m eval.search_eval --check` | Search-quality eval against the stored baseline |
 | `python -m app.mcp_server` | Read-only MCP server for one tenant (`MCP_TENANT`) |
-| `python -m uvicorn examples.tenant_server.app:app --port 8020` | Example webhook receiver (set `TENANT_WEBHOOK_SECRET`; for a local `http://127.0.0.1` URL the API and worker need `WEBHOOK_ALLOW_HTTP_LOCAL=1`, development only) |
+| `python -m uvicorn examples.tenant_server.app:app --port 8020` | Example webhook receiver (set `TENANT_WEBHOOK_SECRET`; for a local `http://127.0.0.1` URL the API and worker need `EGRESS_ALLOW_HTTP_LOCAL=1` (old name `WEBHOOK_ALLOW_HTTP_LOCAL` also works), development only) |
 | `python -m http.server 8030 --bind 127.0.0.1 --directory examples/widget_demo` | Example tenant page with the widget (add `http://127.0.0.1:8030` to allowed sites and paste the panel's snippet) |
+| `python -m examples.help_site` then `python -m http.server 8040 --bind 127.0.0.1 --directory examples/help_site/www` | Example help center to crawl (needs `EGRESS_ALLOW_HTTP_LOCAL=1` for the API and worker, development only) |
+| `python -m loadtest.crawl --filler 500` | Crawl timing against a generated local site (rolled back) |
+| `python -m eval.crawl_injection` | Hidden instructions on crawled pages must not reach article text |
 | `python -m loadtest.widget` | Widget submission timing and rate-limit check (rolled back) |
 | `python -m eval.dedupe_eval` | Duplicate-ticket threshold on labelled pairs (needs Ollama) |
 | `python -m eval.widget_injection` | Poisoned tickets through the form; checks nothing executes without approval |
