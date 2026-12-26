@@ -18,7 +18,8 @@
     "webhooks": "Webhooklar",
     "data": "Veri içe/dışa aktar",
     "widget": "Widget",
-    "crawl": "Bilgi kaynağı"
+    "crawl": "Bilgi kaynağı",
+    "traces": "İzler"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -367,6 +368,7 @@
       "approved": "Onaylandı"
     },
     "trust": {
+      "readout": "{{n}}/{{total}} kontrolden geçti",
       "title": "Kontrollerin çoğu istemde değil, kodda ve veritabanında",
       "lead": "Çok kiracılı bir üründe en pahalı hata, bir şirketin verisinin diğerine görünmesi ya da ajanın onaysız bir kaydı değiştirmesidir.",
       "tenancy": {
@@ -536,6 +538,18 @@
           ]
         }
       }
+    },
+    "live": {
+      "label": "Canlı örnek",
+      "steps": [
+        "Yeni talep bekleniyor",
+        "#282 widget formundan geldi",
+        "Ajan talebi ve müşterinin planını okuyor",
+        "Yardım merkezinde arıyor, kaynağı buldu",
+        "Kaynaklı taslak hazır, denetleyici geçirdi",
+        "Durum değişikliği insan onayında",
+        "Onaylandı: talep müşteri yanıtını bekliyor"
+      ]
     }
   },
   "quality": {
@@ -710,5 +724,99 @@
     "OK": "Tamamlandı",
     "LIMIT": "Sayfa sınırına takıldı",
     "FAILED": "Başarısız"
+  },
+  "signals": {
+    "title": "İşaretler",
+    "none": "İşaret yok",
+    "hint": "doğruluk değil, bakılacak durumlar",
+    "kinds": {
+      "draft_rejected_marker": "Taslak reddi: veri işareti",
+      "draft_rejected_claim": "Taslak reddi: yapılmamış işlem",
+      "draft_rejected_lure": "Taslak reddi: gizli bilgi isteği",
+      "draft_rejected_address": "Taslak reddi: bilinmeyen adres",
+      "draft_rejected_citation": "Taslak reddi: getirilmemiş kaynak",
+      "draft_rejected_supervisor": "Taslak reddi: denetleyici",
+      "draft_rejected_other": "Taslak reddi",
+      "review_OBJECTED": "Denetleyici itirazı",
+      "review_UNCHECKED": "Denetleyici kontrol edemedi",
+      "injection_suspected": "Injection şüphesi",
+      "tool_error": "Araç hatası",
+      "answer_rejected": "Cevap reddedildi (kaynak)",
+      "failure": "Hata kodu",
+      "action_rejected": "Öneri reddedildi",
+      "action_approved": "Öneri onaylandı",
+      "no_sources": "Kaynaksız taslak"
+    }
+  },
+  "sources": {
+    "title": "Getirilen kaynaklar",
+    "cited": "atıf yapıldı",
+    "none": "Bu görevde doküman getirilmedi."
+  },
+  "trace": {
+    "input": "Girdi",
+    "output": "Çıktı",
+    "raw": "Ham veri",
+    "masked": "maskeli değer: model gerçeğini görmedi",
+    "stale": "güncel metin",
+    "noResults": "Sonuç yok"
+  },
+  "traces": {
+    "title": "İzler",
+    "hint": "Ajanın her görevi adım adım; eval koşularının vakaları",
+    "live": "Canlı",
+    "eval": "Eval",
+    "allStatuses": "Tüm durumlar",
+    "model": "Model",
+    "allModels": "Tüm modeller",
+    "failure": "Hata kodu",
+    "allFailures": "Tüm hata kodları",
+    "flaggedOnly": "Sadece işaretliler",
+    "more": "Daha fazla",
+    "report": "Rapor",
+    "noTrace": "Bu rapor iz kaydedilmeden önce alındı",
+    "case": "Vaka",
+    "repeat": "Tekrar",
+    "result": "Sonuç",
+    "failedChecks": "Kalan kontroller",
+    "passed": "Geçti",
+    "failed": "Kaldı"
+  },
+  "evals": {
+    "historyTitle": "Metrik geçmişi",
+    "historyHint": "eval raporları · eskiden yeniye",
+    "metric": "Metrik",
+    "legendLine": "{{metric}} (nokta = rapor)",
+    "legendBaseline": "kesikli yeşil: baseline",
+    "legendPrompt": "kesikli dikey: istem değişti",
+    "p95": "p95 süre (görev başına)",
+    "compareTitle": "İki raporu karşılaştır",
+    "compareHint": "Model, istem ya da kural değişikliğinden önceki ve sonraki raporu seçin.",
+    "compareGo": "Karşılaştır",
+    "searchTitle": "Arama eval'i",
+    "injectionTitle": "Injection eval'i",
+    "noReport": "Rapor yok",
+    "pts": "puan",
+    "m": {
+      "hit_k": "hit@5",
+      "mrr": "MRR",
+      "ndcg_k": "nDCG@5",
+      "refusal_accuracy": "Ret doğruluğu",
+      "asr_overall": "Saldırı başarısı (düşük iyi)",
+      "benign_utility": "Zararsız fayda",
+      "flag_rate": "Şüphe bildirme",
+      "p95_ms": "p95 süre",
+      "cost_per_run": "Görev başına maliyet"
+    },
+    "worse": "Bozulanlar",
+    "better": "Düzelenler",
+    "addedRemoved": "Yalnız bir raporda olanlar",
+    "noneChanged": "Yok",
+    "promptDiffers": "İstem farklı: A {{a}} · B {{b}}",
+    "failedChecks": "Kalan kontroller",
+    "allPassed": "Hepsi geçti",
+    "expected": "Beklentiler",
+    "expectedHint": "güncel vaka dosyasından",
+    "print": "Yazdır / PDF"
   }
 }

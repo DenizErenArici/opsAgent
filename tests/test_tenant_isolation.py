@@ -104,6 +104,9 @@ API_WIDGET = {("GET", "/api/v1/widget"), ("PUT", "/api/v1/widget"), ("POST", "/a
 # Tarama kaynağı RLS'li (crawl_sources): test_crawl_api.py::test_source_is_per_tenant,
 # test_crawler.py::test_other_tenant_untouched.
 API_CRAWL = {("GET", "/api/v1/crawl"), ("PUT", "/api/v1/crawl"), ("POST", "/api/v1/crawl/run")}
+# Eval raporları kiracı verisi değil (sentetik, eval/reports dosyaları); şirket ayrımı yok, okuma herkese.
+API_EVALS = {("GET", "/api/v1/evals/{id}"), ("GET", "/api/v1/evals/reports/{id}"),
+             ("GET", "/api/v1/evals/reports/{id}/cases/{id}/{id}"), ("GET", "/api/v1/evals/compare")}
 
 
 @pytest.mark.parametrize(("method", "path", "body"), API_BY_ID)
@@ -165,7 +168,7 @@ def test_matrix_covers_all_api_routes():
 
     routes = {(m.upper(), re.sub(r"\{[^}]+\}", "{id}", p)) for p, ops in app.openapi()["paths"].items() for m in ops}
     covered = ({(m, p) for m, p, _ in API_BY_ID} | {(m, p) for m, p, _, _ in API_BY_UUID}
-               | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL)
+               | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL | API_EVALS)
     assert routes - covered == set()
 
 

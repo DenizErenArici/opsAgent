@@ -1,14 +1,16 @@
-import { Collapsible } from '@base-ui/react/collapsible'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { Action, Review, Run, Step } from '../types'
+import type { Action, Run } from '../types'
 import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
-import { RichText, stripMarkers } from '../text'
+import { RichText } from '../text'
+import { SignalsCard, SourcesCard } from '../components/Signals'
+import { TraceView } from '../components/TraceView'
+import { PrintButton } from '../components/PrintButton'
 import { Signature } from './TicketDetail'
 
 const LIVE = new Set(['RUNNING'])
@@ -34,15 +36,13 @@ export default function RunDetail() {
       {(run) => {
         const totals = runTotals(run)
         const live = LIVE.has(run.status)
-        // Şelale: adımlar sırayla çalışır, her biri öncekilerin bittiği yerden başlar.
-        const starts = run.steps.map((_, i) => run.steps.slice(0, i).reduce((a, s) => a + (s.latency_ms ?? 0), 0))
-        const totalMs = run.steps.reduce((a, s) => a + (s.latency_ms ?? 0), 0)
         return (
           <>
             <PageHeader
               back={<Link to="/agent" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('agent.title')}</Link>}
               title={run.question}
               meta={<><Badge value={run.status} /><Mono>{run.model}</Mono><span>{run.started_by ?? '—'}</span><Mono>{when(run.created_at)}</Mono></>}
+              actions={<PrintButton />}
             />
             <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
               {[
@@ -71,20 +71,11 @@ export default function RunDetail() {
                     <div className="px-5 py-4 text-sm leading-[22px]"><RichText text={run.answer} /></div>
                   </Card>
                 )}
+                <SignalsCard items={run.signals ?? []} />
                 <Card title={t('run.trace')} actions={<Mono>{t('run.traceHint')}</Mono>}>
-                  <ol className="px-5 py-4">
-                    {run.steps.map((s, i) => (
-                      <StepItem key={s.step_no} s={s} last={i === run.steps.length - 1 && !live}
-                        start={starts[i]} total={totalMs} />
-                    ))}
-                    {live && (
-                      <li className="relative flex gap-3 pb-1">
-                        <span className="mt-1.5 size-2.5 shrink-0 rounded-full border-2 border-accent bg-card" />
-                        <span className="text-[13px] text-ink-3">{t('run.thinking')}</span>
-                      </li>
-                    )}
-                  </ol>
+                  <TraceView steps={run.steps} live={live} liveLabel={t('run.thinking')} />
                 </Card>
+                <SourcesCard sources={run.sources ?? []} />
               </div>
               {run.pending_actions.length > 0 && (
                 <aside className="flex flex-col gap-6 xl:sticky xl:top-8">
@@ -96,66 +87,6 @@ export default function RunDetail() {
         )
       }}
     </Loader>
-  )
-}
-
-const DOT: Record<Step['type'], string> = {
-  TOOL_CALL: 'bg-ink-3', APPROVAL_REQUEST: 'bg-wait', FINAL: 'bg-ok', ERROR: 'bg-bad',
-}
-const BAR: Record<Step['type'], string> = {
-  TOOL_CALL: 'fill-accent/70', APPROVAL_REQUEST: 'fill-wait', FINAL: 'fill-ok', ERROR: 'fill-bad',
-}
-const W = 1000
-
-function args(input: Record<string, unknown> | null) {
-  return Object.entries(input ?? {}).map(([k, v]) => `${k}=${typeof v === 'string' ? v.slice(0, 48) : JSON.stringify(v)}`).join(' ')
-}
-
-function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: number; total: number }) {
-  const { t } = useTranslation()
-  const out = s.output ?? {}
-  const rejected = 'rejected' in out
-  const review = (out as { review?: Review }).review  // draft_reply adımı: denetleyicinin kararı
-  const bad = rejected || s.type === 'ERROR'
-  const title = s.type === 'FINAL' ? t('run.answer') : s.tool_name ?? t(`stepType.${s.type}`, s.type)
-  const detail = s.type === 'FINAL' ? null
-    : rejected ? `${t('run.rejected')}: ${String(out.reason ?? '')}`
-      : s.type === 'ERROR' ? String(out.error ?? out.reason ?? t('common.error'))
-        : args(s.input)
-  return (
-    <li className="relative flex gap-3 pb-5 last:pb-0">
-      {!last && <span aria-hidden className="absolute top-4 bottom-0 left-[4.5px] w-px bg-line-strong" />}
-      <span aria-hidden className={cn('mt-1.5 size-2.5 shrink-0 rounded-full ring-4 ring-card', bad ? DOT.ERROR : DOT[s.type])} />
-      <Collapsible.Root className="min-w-0 flex-1">
-        <Collapsible.Trigger className="group flex w-full items-start gap-3 rounded-md text-left">
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <span className={cn('font-mono text-[13px]', bad ? 'text-bad' : 'text-ink')}>{title}</span>
-              <ChevronRight className="size-3.5 text-ink-3 transition-transform duration-150 group-data-panel-open:rotate-90" strokeWidth={1.5} />
-              {review && <Mono className={review.status === 'OBJECTED' ? 'text-bad' : undefined}>{t(`review.${review.status}`)}</Mono>}
-            </span>
-            {detail && <span className={cn('mt-0.5 block truncate text-[13px]', bad ? 'text-bad' : 'text-ink-3')}>{stripMarkers(detail)}</span>}
-          </span>
-          {s.input_tokens !== null && <Mono className="hidden shrink-0 pt-0.5 sm:inline">{num(s.input_tokens)} → {num(s.output_tokens)} tok</Mono>}
-          <Mono className="w-14 shrink-0 pt-0.5 text-right">{s.latency_ms === null ? '—' : `${(s.latency_ms / 1000).toFixed(1).replace('.', ',')} sn`}</Mono>
-        </Collapsible.Trigger>
-        {total > 0 && s.latency_ms !== null && (
-          // Süre çubuğu: görevin toplam süresi içinde bu adımın yeri. SVG özniteliği, satır içi stil değil (CSP).
-          <svg aria-hidden className="mt-2 block h-1.5 w-full" viewBox={`0 0 ${W} 6`} preserveAspectRatio="none">
-            <rect width={W} height={6} className="fill-raised" />
-            <rect data-bar x={Math.round((start / total) * W)} width={Math.max(Math.round((s.latency_ms / total) * W), 3)} height={6}
-              className={bad ? BAR.ERROR : BAR[s.type]} />
-          </svg>
-        )}
-        <Collapsible.Panel className="mt-2">
-          {/* Ayrıntı: güvenilmeyen veri işaretleri temizlenmiş JSON (metin olarak, HTML değil). */}
-          <pre className="max-h-80 overflow-auto rounded-lg bg-raised p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-ink-2">
-            {stripMarkers(JSON.stringify(s.type === 'FINAL' ? out.text : { input: s.input, output: s.output }, null, 2))}
-          </pre>
-          {s.model && <Mono className="mt-1 block">{s.model}{s.input_tokens !== null && ` · ${s.input_tokens}/${s.output_tokens} token`}</Mono>}
-        </Collapsible.Panel>
-      </Collapsible.Root>
-    </li>
   )
 }
 

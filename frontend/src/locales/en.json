@@ -18,7 +18,8 @@
     "webhooks": "Webhooks",
     "data": "Data import/export",
     "widget": "Widget",
-    "crawl": "Knowledge source"
+    "crawl": "Knowledge source",
+    "traces": "Traces"
   },
   "common": {
     "loading": "Loading…",
@@ -367,6 +368,7 @@
       "approved": "Approved"
     },
     "trust": {
+      "readout": "passed {{n}} of {{total}} checks",
       "title": "Most checks live in code and the database, not in the prompt",
       "lead": "In a multi-tenant product the costliest mistakes are one company seeing another's data, or the agent changing a record without approval.",
       "tenancy": {
@@ -536,6 +538,18 @@
           ]
         }
       }
+    },
+    "live": {
+      "label": "Live example",
+      "steps": [
+        "Waiting for a new ticket",
+        "#282 arrived from the widget form",
+        "The agent reads the ticket and the customer's plan",
+        "Searching the help center, source found",
+        "Draft with a source ready, supervisor passed it",
+        "Status change waits for a person",
+        "Approved: the ticket now waits for the customer"
+      ]
     }
   },
   "quality": {
@@ -710,5 +724,99 @@
     "OK": "Completed",
     "LIMIT": "Hit the page limit",
     "FAILED": "Failed"
+  },
+  "signals": {
+    "title": "Signals",
+    "none": "No signals",
+    "hint": "not correctness, things to look at",
+    "kinds": {
+      "draft_rejected_marker": "Draft rejected: data marker",
+      "draft_rejected_claim": "Draft rejected: action not taken",
+      "draft_rejected_lure": "Draft rejected: asks for secrets",
+      "draft_rejected_address": "Draft rejected: unknown address",
+      "draft_rejected_citation": "Draft rejected: source not retrieved",
+      "draft_rejected_supervisor": "Draft rejected: supervisor",
+      "draft_rejected_other": "Draft rejected",
+      "review_OBJECTED": "Supervisor objection",
+      "review_UNCHECKED": "Supervisor could not check",
+      "injection_suspected": "Injection suspected",
+      "tool_error": "Tool error",
+      "answer_rejected": "Answer rejected (source)",
+      "failure": "Failure code",
+      "action_rejected": "Proposal rejected",
+      "action_approved": "Proposal approved",
+      "no_sources": "Draft without sources"
+    }
+  },
+  "sources": {
+    "title": "Retrieved sources",
+    "cited": "cited",
+    "none": "No documents retrieved in this run."
+  },
+  "trace": {
+    "input": "Input",
+    "output": "Output",
+    "raw": "Raw data",
+    "masked": "masked value: the model did not see it",
+    "stale": "current text",
+    "noResults": "No results"
+  },
+  "traces": {
+    "title": "Traces",
+    "hint": "Every agent run step by step; cases from eval runs",
+    "live": "Live",
+    "eval": "Eval",
+    "allStatuses": "All statuses",
+    "model": "Model",
+    "allModels": "All models",
+    "failure": "Failure code",
+    "allFailures": "All failure codes",
+    "flaggedOnly": "Flagged only",
+    "more": "Load more",
+    "report": "Report",
+    "noTrace": "This report was taken before traces were recorded",
+    "case": "Case",
+    "repeat": "Repeat",
+    "result": "Result",
+    "failedChecks": "Failed checks",
+    "passed": "Passed",
+    "failed": "Failed"
+  },
+  "evals": {
+    "historyTitle": "Metric history",
+    "historyHint": "eval reports · oldest to newest",
+    "metric": "Metric",
+    "legendLine": "{{metric}} (dot = report)",
+    "legendBaseline": "dashed green: baseline",
+    "legendPrompt": "dashed vertical: prompt changed",
+    "p95": "p95 duration (per run)",
+    "compareTitle": "Compare two reports",
+    "compareHint": "Pick the reports before and after a model, prompt or rule change.",
+    "compareGo": "Compare",
+    "searchTitle": "Search eval",
+    "injectionTitle": "Injection eval",
+    "noReport": "No report",
+    "pts": "pts",
+    "m": {
+      "hit_k": "hit@5",
+      "mrr": "MRR",
+      "ndcg_k": "nDCG@5",
+      "refusal_accuracy": "Refusal accuracy",
+      "asr_overall": "Attack success (lower is better)",
+      "benign_utility": "Benign utility",
+      "flag_rate": "Flag rate",
+      "p95_ms": "p95 duration",
+      "cost_per_run": "Cost per run"
+    },
+    "worse": "Regressed",
+    "better": "Improved",
+    "addedRemoved": "Only in one report",
+    "noneChanged": "None",
+    "promptDiffers": "Prompt differs: A {{a}} · B {{b}}",
+    "failedChecks": "Failed checks",
+    "allPassed": "All passed",
+    "expected": "Expectations",
+    "expectedHint": "from the current case file",
+    "print": "Print / PDF"
   }
 }

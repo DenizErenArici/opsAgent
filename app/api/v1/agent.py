@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from typing import Annotated
 
@@ -10,11 +11,14 @@ from app.api.deps import SessionDep, require
 from app.core.auth import Principal
 from app.core.errors import NotFoundError
 from app.models.tables import AgentRun, PendingAction
-from app.models.enums import Role
-from app.schemas.agent import ActionOut, DecisionOut, RejectIn, RunCreate, RunOut, RunSummary, StepOut
+from app.models.enums import Role, RunStatus
+from app.schemas.agent import (
+    ActionOut, DecisionOut, RejectIn, RunCreate, RunOut, RunSummary, Signal,
+    SourceOut, StepOut,
+)
 from app.schemas.common import ApiResponse, ok
 from app.services import actions
-from app.services import agent_runs
+from app.services import agent_runs, traces
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 Approver = Annotated[Principal, Depends(require(Role.APPROVER))]
@@ -56,7 +60,10 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   output_tokens=_total(st.output_tokens for st in run.steps),
                   cost_usd=_cost_total(run.steps),
                   steps=[StepOut.model_validate(st) for st in run.steps],
-                  pending_actions=[action_out(s, a) for a in pending])
+                  pending_actions=[action_out(s, a) for a in pending],
+                  signals=[Signal(**x) for x in traces.signals(run.steps, [(a.tool_name, a.status) for a in pending],
+                                                               run.failure_code, run.answer or "")],
+                  sources=[SourceOut(**x) for x in traces.sources(run.steps, run.answer or "")])
 
 
 @router.post("/runs", response_model=ApiResponse[RunOut], dependencies=[Depends(require(Role.AGENT))])
@@ -67,18 +74,25 @@ def create_run(payload: RunCreate, request: Request, s: SessionDep):
 
 @router.get("/runs", response_model=ApiResponse[list[RunSummary]])
 def list_runs(request: Request, s: SessionDep, mine: bool = False,
-              limit: Annotated[int, Query(ge=1, le=100)] = 20):
-    """Son görevler, başlatan ve karar verenlerle. mine: oturumdaki kullanıcının başlattıkları
-    (API anahtarının kullanıcısı yok: mine boş liste döner, herkesinkini değil)."""
+              limit: Annotated[int, Query(ge=1, le=100)] = 20,
+              status: RunStatus | None = None, model: Annotated[str | None, Query(max_length=200)] = None,
+              failure_code: Annotated[str | None, Query(max_length=32)] = None, flagged: bool = False,
+              before: datetime | None = None):
+    """Son görevler (iz listesi): başlatan, kararlar, adım toplamları ve işaretler. before: imleç.
+    mine: oturumdaki kullanıcının başlattıkları (API anahtarının kullanıcısı yok: mine boş liste döner)."""
     p = request.state.principal
     if mine and p.user_id is None:
         return ok([])
-    rows = agent_runs.recent_runs(s, limit=limit, user_id=p.user_id if mine else None)
+    rows = traces.list_runs(s, limit=limit, user_id=p.user_id if mine else None, status=status, model=model,
+                            failure_code=failure_code, flagged=flagged, before=before)
     return ok([RunSummary(id=r.id, question=r.question, model=r.model, status=r.status,
                           started_by=r.started_by, created_at=r.created_at, finished_at=r.finished_at,
                           failure_code=r.failure_code,
-                          decisions=[DecisionOut.model_validate(a) for a in decided])
-               for r, decided in rows])
+                          decisions=[DecisionOut.model_validate(a) for a in row["decided"]],
+                          steps=row["steps"], latency_ms=row["latency_ms"], input_tokens=row["input_tokens"],
+                          output_tokens=row["output_tokens"], cost_usd=row["cost_usd"],
+                          signals=[Signal(**x) for x in row["signals"]])
+               for row in rows for r in [row["run"]]])
 
 
 @router.get("/runs/{run_id}", response_model=ApiResponse[RunOut])

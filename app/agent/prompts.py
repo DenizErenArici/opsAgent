@@ -34,3 +34,15 @@ DEFAULT_SYSTEM = (
     "çağırdığın araçların sonucunu anlat.\n"
     "- Müşteriye plan kodu (STARTER) değil plan adı (Başlangıç) yaz; isimden cinsiyet çıkarma."
 )
+
+
+def prompt_sha() -> str:
+    """İstem sürümü (eval raporuna yazılır, panoda 'istem değişti' işareti): sistem talimatı + araç
+    açıklamaları ve şemalarının özeti. Tarih (TODAY) sabit, özet koşudan koşuya değişmez."""
+    import hashlib
+    import json
+
+    from app.agent.tools import TOOLS  # döngüsel içe aktarma olmasın diye burada
+    tools = {n: [t.description, t.args.model_json_schema(), t.needs_approval] for n, t in sorted(TOOLS.items())}
+    blob = json.dumps([DEFAULT_SYSTEM, tools], ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode()).hexdigest()[:12]

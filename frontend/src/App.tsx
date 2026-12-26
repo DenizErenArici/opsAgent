@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe } from 'lucide-react'
+import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
@@ -16,6 +16,9 @@ import CrawlSettings from './pages/CrawlSettings'
 import Overview from './pages/Overview'
 import Plans from './pages/Plans'
 import Quality from './pages/Quality'
+import Traces from './pages/Traces'
+import EvalCompare from './pages/EvalCompare'
+import EvalTrace from './pages/EvalTrace'
 import RunCompare from './pages/RunCompare'
 import RunDetail from './pages/RunDetail'
 import TicketDetail from './pages/TicketDetail'
@@ -103,8 +106,8 @@ export default function App() {
   const { t } = useTranslation()
   const me = useMe().data
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="flex flex-col border-b border-line bg-raised/60 px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr] print:block">
+      <aside className="no-print flex flex-col border-b border-line bg-raised/60 px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0">
         <div className="mb-6 px-2.5">
           <p className="flex items-center gap-2 text-base leading-5 font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
           <p className="truncate text-xs text-ink-3">{me?.tenant_name ?? ' '}</p>
@@ -114,6 +117,7 @@ export default function App() {
             <Item to="/overview" icon={LayoutDashboard} label={t('nav.overview')} />
             <Item to="/tickets" icon={Inbox} label={t('nav.tickets')} />
             <Item to="/agent" icon={Bot} label={t('nav.agent')} />
+            <Item to="/traces" icon={Activity} label={t('nav.traces')} />
             <Item to="/quality" icon={Gauge} label={t('nav.quality')} />
           </Group>
           <Group label={t('nav.knowledge')}>
@@ -144,6 +148,9 @@ export default function App() {
             <Route path="/agent/runs/:id" element={<RunDetail />} />
             <Route path="/plans" element={<Plans />} />
             <Route path="/quality" element={<Quality />} />
+            <Route path="/traces" element={<Traces />} />
+            <Route path="/quality/compare" element={<EvalCompare />} />
+            <Route path="/quality/traces/:report/:case/:repeat" element={<EvalTrace />} />
             <Route path="/articles" element={<Articles />} />
             <Route path="/articles/new" element={<ArticleEdit />} />
             <Route path="/articles/:id/edit" element={<ArticleEdit />} />

@@ -57,6 +57,18 @@ class ActionOut(BaseModel):
     new: str
 
 
+class Signal(BaseModel):
+    """İz işareti (app/services/traces.py::signals): doğruluk değil, dikkat edilecek durum."""
+    kind: str
+    detail: str
+
+
+class SourceOut(BaseModel):
+    ref: str
+    cited: bool
+    stale: bool
+
+
 class RunOut(BaseModel):
     id: uuid.UUID
     question: str
@@ -73,6 +85,8 @@ class RunOut(BaseModel):
     cost_usd: Usd | None
     steps: list[StepOut]
     pending_actions: list[ActionOut]
+    signals: list[Signal] = []
+    sources: list[SourceOut] = []
 
 
 class DecisionOut(BaseModel):
@@ -96,6 +110,13 @@ class RunSummary(BaseModel):
     finished_at: datetime | None
     failure_code: str | None
     decisions: list[DecisionOut]
+    # İz listesi (değerlendirme panosu): adım toplamları ve işaretler; adım yoksa None.
+    steps: int = 0
+    latency_ms: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: Usd | None = None
+    signals: list[Signal] = []
 
 
 class RejectIn(BaseModel):

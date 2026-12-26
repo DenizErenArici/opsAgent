@@ -5,6 +5,8 @@ import { api } from '../api'
 import type { CostDay, EvalCase, EvalRun, Overview, Quality as Data } from '../types'
 import { Card, Empty, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { Legend, RunsChart } from './Overview'
+import { EvalHistory, OtherEvals } from './EvalDashboard'
+import { PrintButton } from '../components/PrintButton'
 
 // Kalite: ajanın ölçümü. Karne ve vakalar son eval raporundan (python -m eval.agent_eval),
 // token/maliyet bu şirketin ajan adımlarından (app/services/quality.py).
@@ -14,7 +16,7 @@ export default function Quality() {
   const ov = useQuery({ queryKey: ['overview'], queryFn: () => api.get<Overview>('/overview') })
   return (
     <>
-      <PageHeader title={t('quality.title')} meta={q.data?.eval && <EvalMeta e={q.data.eval} />} />
+      <PageHeader title={t('quality.title')} meta={q.data?.eval && <EvalMeta e={q.data.eval} />} actions={<PrintButton />} />
       <Loader q={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
@@ -28,6 +30,8 @@ export default function Quality() {
                 <Empty>{t('quality.noEval')} <Mono className="text-ink">python -m eval.agent_eval --repeats 3</Mono></Empty>
               </Card>
             )}
+            <EvalHistory />
+            <OtherEvals />
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               <Cost days={d.cost_by_day} />
               <Models days={d.cost_by_day} />

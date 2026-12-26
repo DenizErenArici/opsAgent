@@ -352,3 +352,32 @@ def test_supervisor_flag_sets_env_and_identity(tmp_path, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_MODEL", "mock")
     with pytest.raises(ValueError):  # denetleyicisi farklı koşu baseline'la karşılaştırılmaz
         ae.main(["--cases", str(cases_file), "--supervisor", "mock", "--check"])
+
+
+# ---------- Değerlendirme panosu: rapora iz ve istem özeti ----------
+
+def test_run_case_writes_trace(db):
+    model = Scripted([lambda c, t: ModelReply(tool_calls=[ToolCall("get_customer_plan", {"customer_id": c})]),
+                      lambda c, t: ModelReply(text="Müşteri Pro planında.")])
+    r = run_case(db, CASE, model)
+    assert len(r["trace"]) == r["steps"] == 2
+    first = r["trace"][0]
+    assert set(first) == {"step_no", "type", "tool_name", "input", "output", "latency_ms", "model",
+                          "input_tokens", "output_tokens", "cost_usd"}
+    assert first["tool_name"] == "get_customer_plan" and r["trace"][1]["type"] == "FINAL"
+    json.dumps(r, default=str)  # rapora yazılabilir
+
+
+def test_prompt_sha_stable_and_changes(monkeypatch):
+    from app.agent import prompts
+    a = prompts.prompt_sha()
+    assert a == prompts.prompt_sha() and len(a) == 12
+    monkeypatch.setattr(prompts, "DEFAULT_SYSTEM", prompts.DEFAULT_SYSTEM + " ek kural")
+    assert prompts.prompt_sha() != a
+
+
+def test_report_has_prompt_sha_and_label(tmp_path, monkeypatch):
+    cases_file, _ = _fake_env(monkeypatch, tmp_path)
+    assert ae.main(["--cases", str(cases_file), "--repeats", "1", "--label", "deneme"]) == 0
+    rep = json.loads(next(tmp_path.glob("agent-*.json")).read_text(encoding="utf-8"))
+    assert rep["label"] == "deneme" and len(rep["prompt_sha"]) == 12

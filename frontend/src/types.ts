@@ -118,6 +118,9 @@ export interface Action {
   new: string
 }
 
+export interface Signal { kind: string; detail: string }
+export interface Source { ref: string; cited: boolean; stale: boolean }
+
 export interface Run {
   id: string
   question: string
@@ -133,6 +136,8 @@ export interface Run {
   cost_usd: string | null
   steps: Step[]
   pending_actions: Action[]
+  signals?: Signal[]
+  sources?: Source[]
 }
 
 export interface RunSummary {
@@ -145,6 +150,12 @@ export interface RunSummary {
   finished_at: string | null
   failure_code: string | null
   decisions: { tool_name: string; status: Action['status']; decided_by: string | null; decided_at: string | null }[]
+  steps?: number
+  latency_ms?: number | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cost_usd?: string | null
+  signals?: Signal[]
 }
 
 export interface AuditEvent {
@@ -231,4 +242,25 @@ export interface WidgetConfig {
   color: string
   language: 'tr' | 'en'
   snippet: string
+}
+
+// Eval panosu (app/schemas/evals.py)
+export interface ReportMeta {
+  name: string; kind: 'agent' | 'search' | 'injection'; created_at: string; model: string; label: string
+  prompt_sha: string; repeats: number; has_trace: boolean; metrics: Record<string, number | null>
+}
+export interface EvalList { reports: ReportMeta[]; baseline: Record<string, number> | null }
+export interface EvalRow {
+  id: string; type: string | null; task: string | null; repeat: number | null; failed: string[] | null; error: boolean | null
+  status: string | null; failure_code: string | null; steps: number | null; latency_ms: number | null
+  input_tokens: number | null; output_tokens: number | null; cost_usd: number | null; model: string | null; has_trace: boolean
+}
+export interface EvalReport { meta: ReportMeta; rows: EvalRow[] }
+export interface CaseTrace {
+  meta: ReportMeta; row: EvalRow; checks: Record<string, unknown> | null; answer: string; drafts: string[]
+  retrieved: string[]; trace: Step[] | null
+}
+export interface EvalCompare {
+  a: ReportMeta; b: ReportMeta; metrics: Record<string, (number | null)[]>
+  cases: { id: string; task: string; a: boolean | null; b: boolean | null }[]
 }

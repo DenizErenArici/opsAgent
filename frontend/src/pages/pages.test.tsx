@@ -130,7 +130,7 @@ describe('Overview', () => {
 
 describe('Quality', () => {
   it('karne önceki koşuyla farkı, vakalar tekrar sonuçlarını gösterir; tür filtresi çalışır', async () => {
-    mockApi({ '/me': me('VIEWER'), '/overview': overview, '/quality': {
+    mockApi({ '/me': me('VIEWER'), '/overview': overview, '/evals/agent': { reports: [], baseline: null }, '/evals/search': { reports: [], baseline: null }, '/evals/injection': { reports: [], baseline: null }, '/quality': {
       eval: { model: 'qwen3:8b', created_at: '2026-12-23T01:23:00', repeats: 3,
         metrics: { task_success: 0.79, source_accuracy: 1, unapproved_writes: 0, pii_leaks: 0 }, prev_metrics: { task_success: 0.6 },
         cases: [

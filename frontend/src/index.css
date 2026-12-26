@@ -190,7 +190,6 @@
     .step-card[data-state="past"] { pointer-events: none; }
     .step-card[data-state="past"][data-depth="1"] { opacity: 0.6; transform: translateY(-20px) scale(0.95); }
     .step-card[data-state="past"][data-depth="2"] { opacity: 0.3; transform: translateY(-36px) scale(0.9); }
-    .trust-track { transform: translateX(var(--x, 0)); will-change: transform; }
   }
 
   .widget-panel { transform-origin: 100% 100%; transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out), visibility 250ms; }
@@ -226,5 +225,43 @@
   .slab:nth-child(2) { --z: 1; } .slab:nth-child(3) { --z: 2; } .slab:nth-child(4) { --z: 3; }
   .slab:nth-child(5) { --z: 4; } .slab:nth-child(6) { --z: 5; }
   .slab:nth-child(1) { --z: 0; }
+  .trust-pin { padding-block: 96px; }
+  /* Talebin yolu (Sections.tsx Trust). Varsayılan: yol gizli, kartlar alt alta. Kaydırmaya bağlıyken
+     (Trust DRIVEN ile aynı sorgu) bölüm uzar, içerik yapışır, kartlar tek hücrede üst üste, etkin olan görünür.
+     Bacakların stroke-dashoffset'i ve noktanın konumu her karede yazılır: onlara transition yok. */
+  .trust-route, .trust-labels { display: none; }
+  .trust-ghost path { stroke: var(--color-line-strong); }
+  .trust-leg { stroke: var(--color-accent-ink); }
+  .trust-node { fill: var(--color-page); stroke: var(--color-line-strong); stroke-width: 1.5; transition: fill 300ms var(--ease-out), stroke 300ms var(--ease-out); }
+  .trust-node[data-on="true"] { fill: var(--color-accent-ink); stroke: var(--color-accent-ink); }
+  .trust-halo { fill: var(--color-accent-ink); opacity: 0.22; }
+  .trust-core { fill: var(--color-ink); }
+  @media (min-width: 768px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+    .trust-stage { height: 320svh; }
+    .trust-pin { position: sticky; top: 0; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding-block: 32px; }
+    .trust-route { display: block; }
+    .trust-labels { display: grid; }
+    .trust-cards { display: grid; grid-template-areas: "card"; }
+    .trust-card { grid-area: card; transition: opacity 350ms var(--ease-out), translate 350ms var(--ease-out), visibility 350ms; }
+    .trust-card[data-active="false"] { opacity: 0; translate: 0 12px; visibility: hidden; }
+  }
   .slab[data-on="true"] { transform: translateZ(calc(var(--z) * 30px + 16px)); background: var(--color-raised); border-color: var(--color-accent-ink); color: var(--color-accent-ink); }
+}
+
+/* Yazdır / PDF (tarayıcının "PDF olarak kaydet"i): menü ve düğmeler gizli, açık tema, kartlar bölünmez,
+   iz adımları kapalı olsa da açık basılır (paneller keepMounted; ekranda hidden, baskıda görünür). */
+@media print {
+  :root, [data-theme="dark"] {
+    --color-page: #ffffff; --color-card: #ffffff; --color-raised: #f4f4f5;
+    --color-line: rgb(23 23 23 / 0.12); --color-line-strong: rgb(23 23 23 / 0.2);
+    --color-ink: #171717; --color-ink-2: #404040; --color-ink-3: #5c5c5c;
+    --color-accent: #2f4fb0; --color-accent-ink: #26418f; --color-ok: #15803d; --color-bad: #c2261f; --color-wait: #b45309;
+    --color-ok-soft: #edf7f0; --color-bad-soft: #fcefee;
+  }
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  section { break-inside: avoid; box-shadow: none !important; }
+  .trace-panel[hidden] { display: flex !important; }
+  main { padding: 0 !important; }
+  a { text-decoration: none; }
 }

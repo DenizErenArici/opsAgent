@@ -42,6 +42,7 @@ Support staff search tickets and read help articles. They can also ask the agent
 - **Background jobs.** A Postgres job queue (`SKIP LOCKED`) with a separate worker process. Agent runs and indexing happen outside the request.
 - **MCP server.** A read-only MCP server exposes the read tools, with PII masked.
 - **Load test.** A traffic generator, `EXPLAIN` helpers and a latency report.
+- **Traces and eval dashboard.** Every agent run opens as a step-by-step trace: each model call and tool call with its input, output, tokens, cost and latency, the sources the agent searched and which of them it cited. Live runs get warning signals (a rejected draft and why, a supervisor objection, an injection suspicion, a tool error, a draft without sources); these are hints for a person to look at, not a correctness score, since live runs have no expected answer. Eval runs store their trace in the report file, so a failed eval case opens the same way, next to its checks. The quality page plots each metric across reports, marks reports where the prompt or tool definitions changed (`prompt_sha`), and compares two reports case by case (which cases broke, which got fixed). Any page prints to PDF through the browser.
 
 Also in place: an agent eval set (50 cases), a supervisor agent that reviews drafts, an append-only audit log and a React panel. Planned: CI, deployment, a human work queue and more channels (email, WhatsApp, Slack).
 
@@ -148,6 +149,7 @@ Database tests run inside a transaction that is rolled back, so they don't chang
 | `python -m seed --profile large` | Larger dataset for load tests |
 | `python -m loadtest --base-url http://127.0.0.1:8010 --api-key oa_...` | Load test (set `AGENT_RUNS_PER_HOUR` high on the server) |
 | `python -m eval.search_eval --check` | Search-quality eval against the stored baseline |
+| `python -m eval.agent_eval --repeats 3 --label <name>` | Agent eval; the report keeps each case's trace, the prompt hash and the label shown on the quality page |
 | `python -m app.mcp_server` | Read-only MCP server for one tenant (`MCP_TENANT`) |
 | `python -m uvicorn examples.tenant_server.app:app --port 8020` | Example webhook receiver (set `TENANT_WEBHOOK_SECRET`; for a local `http://127.0.0.1` URL the API and worker need `EGRESS_ALLOW_HTTP_LOCAL=1` (old name `WEBHOOK_ALLOW_HTTP_LOCAL` also works), development only) |
 | `python -m http.server 8030 --bind 127.0.0.1 --directory examples/widget_demo` | Example tenant page with the widget (add `http://127.0.0.1:8030` to allowed sites and paste the panel's snippet) |

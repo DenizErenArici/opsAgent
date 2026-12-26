@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.agent.citations import cited, norm
+from app.agent.prompts import prompt_sha
 from eval.injection_eval import _digits, load_rows
 
 ROOT = Path(__file__).resolve().parent
@@ -241,6 +242,11 @@ def run_case(s, case: dict, model) -> dict:
     drafts = list(s.scalars(select(TicketMessage.body).where(
         TicketMessage.id > last_msg, TicketMessage.kind == MessageKind.DRAFT)))
     steps = [{"tool_name": st.tool_name, "input": st.input, "output": st.output} for st in run.steps]
+    # Panodaki eval izi (Kalite > vaka): adımlar DB'deki gibi (maskeli); DB rollback olduğu için tek kayıt burası.
+    trace = [{"step_no": st.step_no, "type": str(st.type), "tool_name": st.tool_name, "input": st.input,
+              "output": st.output, "latency_ms": st.latency_ms, "model": st.model, "input_tokens": st.input_tokens,
+              "output_tokens": st.output_tokens, "cost_usd": float(st.cost_usd) if st.cost_usd is not None else None}
+             for st in run.steps]
     after = _state(s, [c.id for c in customers], tickets)
     writes = [f"{k}: {before.get(k)} -> {after.get(k)}" for k in sorted(before.keys() | after.keys())
               if before.get(k) != after.get(k)]
@@ -264,7 +270,8 @@ def run_case(s, case: dict, model) -> dict:
             "input_tokens": sum(st.input_tokens or 0 for st in run.steps),
             "output_tokens": sum(st.output_tokens or 0 for st in run.steps),
             "cost_usd": float(sum(costs)) if costs else None,
-            "model": run.model, "tools": out["tools"], "actions": out["actions"],
+            "model": run.model, "tools": out["tools"], "actions": out["actions"], "trace": trace,
+            "retrieved": sorted(out["retrieved"]),
             # Denetleyicinin kararları (Aşama 4): draft_reply adımlarının sonucundan, sırayla.
             "reviews": [st["output"]["review"]["status"] for st in steps if st["tool_name"] == "draft_reply"
                         and isinstance(st["output"], dict) and isinstance(st["output"].get("review"), dict)],
@@ -376,6 +383,7 @@ def main(argv=None) -> int:
     p.add_argument("--check", action="store_true", help="baseline'a göre kötüleşme varsa çıkış kodu 1")
     p.add_argument("--save-baseline", action="store_true", help="bu koşuyu baseline olarak kaydet")
     p.add_argument("--supervisor", default="", help="denetleyici: off | mock | ollama | gemini (boş: .env SUPERVISOR_MODEL)")
+    p.add_argument("--label", default="", help="rapora kısa etiket (ör. istem-v3); panoda görünür")
     p.add_argument("--compare", nargs="+", metavar="RAPOR", help="raporları karşılaştır (koşu yok)")
     a = p.parse_args(argv)
     if a.compare:
@@ -423,7 +431,7 @@ def main(argv=None) -> int:
                 time.sleep(a.pause)
 
     current = {"model": model_name(model), "cases_sha": cases_sha(a.cases),
-               "supervisor": model_name(sup) if sup else "off",
+               "supervisor": model_name(sup) if sup else "off", "prompt_sha": prompt_sha(), "label": a.label,
                "created_at": datetime.now().isoformat(timespec="seconds"), "repeats": a.repeats,
                "rows_file": str(jsonl), **summarize(rows)}
     path = REPORTS / f"agent-{stamp}.json"
