@@ -1,4 +1,4 @@
-"""PII maskeleme (case §3.6): modele ve loglara TC, telefon, e-posta, IBAN gitmez.
+"""PII maskeleme (case §3.6): modele ve loglara giden metinde kurallarla tanınan TC, telefon, e-posta, IBAN, VKN maskelenir (sınırlar aşağıda).
 
 Tek nokta: MaskedModel. Modele giden her mesaj (görev, araç sonuçları) burada maskelenir;
 model araca etiketle ([TEL_1]) argüman verirse araç çalışmadan önce gerçek değer geri konur.
