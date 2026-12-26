@@ -9,6 +9,8 @@ from app.services.webhooks import sign
 from app.services.webhooks import verify as our_verify
 from examples.tenant_server import app as server
 
+# Gerçek sır değil: Standard Webhooks ve Svix kütüphanelerinin herkese açık test vektörü
+# (libraries/python/tests/test_webhooks.py). Hiçbir hesaba bağlı değil; imza hesabını doğrulamak için.
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api'
@@ -16,42 +16,59 @@ const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round
 const promptChanged = (prev: ReportMeta | undefined, cur: ReportMeta) =>
   !!prev && !!prev.prompt_sha && !!cur.prompt_sha && prev.prompt_sha !== cur.prompt_sha
 
+/** Kutunun gerçek genişliği: grafik o genişlikte çizilir, viewBox büyütüp küçültmez (yazılar hep 11px). */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, w] as const
+}
+
 function LineChart({ reports, metric, baseline, max = 1, format }: {
   reports: ReportMeta[]; metric: string; baseline?: number | null; max?: number; format: (v: number) => string
 }) {
-  const W = 640, H = 200, L = 40, B = 22, T = 10
+  const [box, measured] = useWidth()
+  const W = measured || 640, H = 200, L = 40, B = 22, T = 10
   const plotH = H - B - T
   const n = reports.length
   const x = (i: number) => L + (n === 1 ? (W - L) / 2 : (i / (n - 1)) * (W - L - 12))
   const y = (v: number) => T + plotH - (Math.min(v, max) / max) * plotH
   const pts = reports.map((r, i) => ({ r, i, v: r.metrics[metric] })).filter((p) => p.v != null) as { r: ReportMeta; i: number; v: number }[]
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
-      {[0, 0.5, 1].map((f) => (
-        <g key={f}>
-          <line x1={L} x2={W} y1={y(f * max)} y2={y(f * max)} className="stroke-line" strokeWidth={1} />
-          <text x={L - 8} y={y(f * max) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{format(f * max)}</text>
-        </g>
-      ))}
-      {reports.map((r, i) => promptChanged(reports[i - 1], r) && (
-        <line key={`p${r.name}`} data-prompt-change x1={x(i)} x2={x(i)} y1={T} y2={T + plotH}
-          className="stroke-ink-3" strokeDasharray="3 4" strokeWidth={1}><title>{r.prompt_sha}</title></line>
-      ))}
-      {baseline != null && (
-        <line data-baseline x1={L} x2={W} y1={y(baseline)} y2={y(baseline)} className="stroke-ok" strokeDasharray="6 4" strokeWidth={1} />
-      )}
-      <polyline fill="none" className="stroke-accent" strokeWidth={2} points={pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} />
-      {pts.map((p) => (
-        <circle key={p.r.name} data-point cx={x(p.i)} cy={y(p.v)} r={3.5} className="fill-card stroke-accent" strokeWidth={2}>
-          <title>{`${when(p.r.created_at)} · ${p.r.model}${p.r.label ? ` · ${p.r.label}` : ''} · ${format(p.v)}`}</title>
-        </circle>
-      ))}
-      {reports.length > 0 && [0, n - 1].filter((i, k, a) => a.indexOf(i) === k).map((i) => (
-        <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 && n > 1 ? 'start' : 'end'} className="fill-ink-3 font-mono text-[11px]">
-          {when(reports[i].created_at).split(' ')[0]}
-        </text>
-      ))}
-    </svg>
+    <div ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img">
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={L} x2={W} y1={y(f * max)} y2={y(f * max)} className="stroke-line" strokeWidth={1} />
+            <text x={L - 8} y={y(f * max) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{format(f * max)}</text>
+          </g>
+        ))}
+        {reports.map((r, i) => promptChanged(reports[i - 1], r) && (
+          <line key={`p${r.name}`} data-prompt-change x1={x(i)} x2={x(i)} y1={T} y2={T + plotH}
+            className="stroke-ink-3" strokeDasharray="3 4" strokeWidth={1}><title>{r.prompt_sha}</title></line>
+        ))}
+        {baseline != null && (
+          <line data-baseline x1={L} x2={W} y1={y(baseline)} y2={y(baseline)} className="stroke-ok" strokeDasharray="6 4" strokeWidth={1} />
+        )}
+        <polyline fill="none" className="stroke-accent" strokeWidth={2} points={pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} />
+        {pts.map((p) => (
+          <circle key={p.r.name} data-point cx={x(p.i)} cy={y(p.v)} r={3.5} className="fill-card stroke-accent" strokeWidth={2}>
+            <title>{`${when(p.r.created_at)} · ${p.r.model}${p.r.label ? ` · ${p.r.label}` : ''} · ${format(p.v)}`}</title>
+          </circle>
+        ))}
+        {reports.length > 0 && [0, n - 1].filter((i, k, a) => a.indexOf(i) === k).map((i) => (
+          <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 && n > 1 ? 'start' : 'end'} className="fill-ink-3 font-mono text-[11px]">
+            {when(reports[i].created_at).split(' ')[0]}
+          </text>
+        ))}
+      </svg>
+    </div>
   )
 }
 
@@ -127,6 +144,9 @@ function ComparePicker({ reports }: { reports: ReportMeta[] }) {
   )
 }
 
+/** Aynı vaka setiyle koşulmuş en yakın önceki rapor; farklı setli raporlar kıyaslanmaz (yoksa fark gösterilmez). */
+const sameCases = (reports: ReportMeta[]) => reports.slice(1).find((r) => r.case_set === reports[0].case_set)
+
 function Latest({ kind, metrics, invert = [] }: { kind: 'search' | 'injection'; metrics: string[]; invert?: string[] }) {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['evals', kind], queryFn: () => api.get<EvalList>(`/evals/${kind}`) })
@@ -136,7 +156,7 @@ function Latest({ kind, metrics, invert = [] }: { kind: 'search' | 'injection'; 
         {(d) => d.reports.length === 0 ? <Empty>{t('evals.noReport')}</Empty> : (
           <dl className="grid grid-cols-2 gap-px bg-line">
             {metrics.map((m) => {
-              const cur = d.reports[0].metrics[m], prev = d.reports[1]?.metrics[m]
+              const cur = d.reports[0].metrics[m], prev = sameCases(d.reports)?.metrics[m]
               const diff = cur != null && prev != null ? cur - prev : null
               const good = diff != null && (invert.includes(m) ? diff < 0 : diff > 0)
               return (

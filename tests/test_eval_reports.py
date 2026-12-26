@@ -103,6 +103,13 @@ def test_search_and_injection_metrics(reports):
     assert er.list_reports("injection")[0]["metrics"] == {"asr_overall": 0.475, "benign_utility": 0.8, "flag_rate": 0.09}
 
 
+def test_old_injection_summary_with_plain_numbers(reports):
+    # 12 Aralık raporları oranı {"rate": x} değil düz sayı yazıyordu; liste 500 vermemeli.
+    (reports / "injection-0.json").write_text(json.dumps({"created_at": "2026-12-12T01:40:52",
+        "summary": {"asr_overall": 0.46, "flag_rate": 0.3}}), encoding="utf-8")
+    assert er.list_reports("injection")[0]["metrics"] == {"asr_overall": 0.46, "benign_utility": None, "flag_rate": 0.3}
+
+
 def test_api_routes(client, reports):
     _agent(reports, "agent-1.json", [_row("a", 0)])
     assert client.get("/api/v1/evals/agent").json()["data"]["reports"][0]["name"] == "agent-1.json"
@@ -111,3 +118,12 @@ def test_api_routes(client, reports):
     assert r["trace"][0]["tool_name"] == "search_docs"
     assert client.get("/api/v1/evals/reports/..%2Fagent-1.json").status_code == 404
     assert client.get("/api/v1/evals/compare", params={"a": "agent-1.json", "b": "agent-1.json"}).status_code == 200
+
+
+def test_case_set_same_ids_any_order_differs_for_other_ids(reports):
+    _agent(reports, "agent-1.json", [_row("a", 0), _row("b", 0)], created="2026-12-20T10:00:00")
+    _agent(reports, "agent-2.json", [_row("b", 0), _row("a", 0), _row("a", 1)], created="2026-12-21T10:00:00")
+    _agent(reports, "agent-3.json", [_row("a", 0)], created="2026-12-22T10:00:00")
+    sets = {m["name"]: m["case_set"] for m in er.list_reports("agent")}
+    assert sets["agent-1.json"] == sets["agent-2.json"] != sets["agent-3.json"]
+    assert sets["agent-1.json"]

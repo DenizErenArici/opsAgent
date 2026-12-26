@@ -4,6 +4,7 @@ Raporlar eval/reports altında (git dışı; python -m eval.agent_eval | search_
 Sadece ad kalıbına uyan dosya açılır (yol geçişi yok). Okuma değiştirilme zamanına göre önbellekli.
 Eval verisi sentetik ve platforma ait: girişli her kullanıcı görür (Kalite sayfası gibi).
 """
+import hashlib
 import json
 import math
 import re
@@ -66,7 +67,15 @@ def _metrics(kind: str, d: dict) -> dict:
         return m
     if kind == "search":
         return {k: d.get("metrics", {}).get(k) for k in SEARCH_METRICS}
-    return {k: (d.get("summary", {}).get(k) or {}).get("rate") for k in INJECTION_METRICS}
+    summary = d.get("summary") or {}
+    # Yeni raporlar {"rate": x}, 12 Aralık raporları düz sayı yazar.
+    return {k: v.get("rate") if isinstance(v := summary.get(k), dict) else v for k in INJECTION_METRICS}
+
+
+def case_set(rows: list[dict]) -> str:
+    """Raporun vaka kimliklerinin özeti: aynı özet = aynı vaka seti, kıyaslanabilir (sıra ve tekrar önemsiz)."""
+    ids = sorted({str(r.get("id", "")) for r in rows})
+    return hashlib.sha1("\n".join(ids).encode()).hexdigest()[:12] if ids else ""
 
 
 def _meta(name: str, d: dict) -> dict:
@@ -74,7 +83,8 @@ def _meta(name: str, d: dict) -> dict:
     return {"name": name, "kind": kind, "created_at": d.get("created_at", ""),
             "model": d.get("model") or d.get("embedder") or "", "label": d.get("label", ""),
             "prompt_sha": d.get("prompt_sha", ""), "repeats": d.get("repeats", 1),
-            "has_trace": any("trace" in r for r in d.get("rows", [])), "metrics": _metrics(kind, d)}
+            "has_trace": any("trace" in r for r in d.get("rows", [])), "case_set": case_set(d.get("rows", [])),
+            "metrics": _metrics(kind, d)}
 
 
 def _get(name: str) -> dict:

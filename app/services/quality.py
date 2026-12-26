@@ -7,6 +7,7 @@ from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.models.tables import AgentStep
+from app.services.eval_reports import case_set
 from app.services.overview import TZ
 
 REPORTS = Path(__file__).resolve().parents[2] / "eval" / "reports"
@@ -38,14 +39,22 @@ def _cases(rows: list[dict]) -> list[dict]:
     return list(cases.values())
 
 
+def _measured(metrics: dict) -> dict:
+    """Ölçülmemiş metrik (ör. ret vakası olmayan koşuda refusal_accuracy) None yazılır: sayfada gösterilmez."""
+    return {k: v for k, v in metrics.items() if v is not None}
+
+
 def latest_eval() -> dict | None:
     reports = _reports()
     if not reports:
         return None
     last = reports[0]
+    # Önceki = aynı vaka setiyle koşulmuş en yakın rapor (5 vakalık deneme 40 vakalıkla kıyaslanmaz).
+    same = case_set(last.get("rows", []))
+    prev = next((r for r in reports[1:] if case_set(r.get("rows", [])) == same), None)
     return {"model": last.get("model", ""), "created_at": last.get("created_at", ""),
-            "repeats": last.get("repeats", 1), "metrics": last["metrics"],
-            "prev_metrics": reports[1]["metrics"] if len(reports) > 1 else None,
+            "repeats": last.get("repeats", 1), "metrics": _measured(last["metrics"]),
+            "prev_metrics": _measured(prev["metrics"]) if prev else None,
             "cases": _cases(last.get("rows", []))}
 
 

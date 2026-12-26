@@ -1,6 +1,8 @@
 """Standard Webhooks imzası ve türetilmiş sır."""
 from app.services.webhooks import secret_for, sign, verify
 
+# Gerçek sır değil: Standard Webhooks ve Svix kütüphanelerinin herkese açık test vektörü
+# (libraries/python/tests/test_webhooks.py). Hiçbir hesaba bağlı değil; imza hesabını doğrulamak için.
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 MSG_ID = "msg_p5jXN8AQM9LWM0D4loKWxJek"
 TS = 1614265330

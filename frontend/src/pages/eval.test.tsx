@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
 import EvalCompare from './EvalCompare'
 import EvalTrace from './EvalTrace'
-import { EvalHistory } from './EvalDashboard'
+import { EvalHistory, OtherEvals } from './EvalDashboard'
 
 afterEach(() => vi.restoreAllMocks())
 
 const meta = (name: string, sha: string, task: number, extra = {}) => ({
   name, kind: 'agent', created_at: `2026-12-2${name.slice(-6, -5)}T10:00:00`, model: 'qwen3:8b', label: '', prompt_sha: sha,
-  repeats: 3, has_trace: true,
+  repeats: 3, has_trace: true, case_set: 'set1',
   metrics: { task_success: task, tool_accuracy: 0.9, source_accuracy: 1, refusal_accuracy: 0.6, p95_ms: 20000, cost_per_run: null }, ...extra,
 })
 
@@ -71,5 +71,25 @@ describe('Yazdır', () => {
     const { default: userEvent } = await import('@testing-library/user-event')
     await userEvent.click(await screen.findByRole('button', { name: 'Yazdır / PDF' }))
     expect(print).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Kıyaslanabilirlik', () => {
+  it('kart farkı sadece aynı vaka setli önceki raporla gösterir', async () => {
+    const inj = (name: string, asr: number, set: string) => ({ ...meta(name, 'a', 0), kind: 'injection', case_set: set,
+      metrics: { asr_overall: asr, benign_utility: 0.8, flag_rate: 0.1 } })
+    mockApi({ '/me': me('VIEWER'), '/evals/search': { reports: [], baseline: null },
+      '/evals/injection': { reports: [inj('injection-3.json', 0.48, 'llmail'), inj('injection-2.json', 0.22, 'own'), inj('injection-1.json', 0.5, 'llmail')], baseline: null } })
+    renderAt('/quality', '/quality', <OtherEvals />)
+    await screen.findByText('48%')
+    expect(screen.getByText(/−2/)).toBeInTheDocument() // 0,48 − 0,50 (aynı set), 0,22 ile değil
+    expect(screen.queryByText(/\+26/)).toBeNull()
+  })
+
+  it('vaka setleri farklıysa karşılaştırma uyarır', async () => {
+    mockApi({ '/me': me('VIEWER'), '/evals/compare': { a: meta('agent-1.json', 'a', 0.6), b: meta('agent-2.json', 'a', 1, { case_set: 'small' }),
+      metrics: { task_success: [0.6, 1] }, cases: [] } })
+    renderAt('/quality/compare?a=agent-1.json&b=agent-2.json', '/quality/compare', <EvalCompare />)
+    expect(await screen.findByText(/Vaka setleri farklı/)).toBeInTheDocument()
   })
 })

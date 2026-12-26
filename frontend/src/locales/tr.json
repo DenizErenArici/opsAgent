@@ -783,6 +783,7 @@
     "failed": "Kaldı"
   },
   "evals": {
+    "differentCases": "Vaka setleri farklı: metrikler aynı sorular üzerinde ölçülmedi, doğrudan kıyaslanamaz. Ortak vakalar aşağıda.",
     "historyTitle": "Metrik geçmişi",
     "historyHint": "eval raporları · eskiden yeniye",
     "metric": "Metrik",

@@ -247,7 +247,7 @@ export interface WidgetConfig {
 // Eval panosu (app/schemas/evals.py)
 export interface ReportMeta {
   name: string; kind: 'agent' | 'search' | 'injection'; created_at: string; model: string; label: string
-  prompt_sha: string; repeats: number; has_trace: boolean; metrics: Record<string, number | null>
+  prompt_sha: string; repeats: number; has_trace: boolean; case_set: string; metrics: Record<string, number | null>
 }
 export interface EvalList { reports: ReportMeta[]; baseline: Record<string, number> | null }
 export interface EvalRow {

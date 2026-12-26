@@ -49,6 +49,9 @@ export default function EvalCompare() {
           )
           return (
             <div className="flex flex-col gap-6">
+              {d.a.case_set !== d.b.case_set && (
+                <p role="note" className="rounded-lg border border-line bg-raised px-4 py-3 text-[13px] text-ink-2">{t('evals.differentCases')}</p>
+              )}
               <Card>
                 <table className="table">
                   <thead>

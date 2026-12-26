@@ -14,9 +14,9 @@ def _report(path, created, task_success, rows):
 
 def test_latest_report_with_previous_metrics_and_cases(as_role, tmp_path, monkeypatch):
     monkeypatch.setattr(quality, "REPORTS", tmp_path)
-    _report(tmp_path / "agent-20261201-000000.json", "2026-12-01T00:00:00", 0.6, [])
     rows = [{"id": "p01", "type": "plan", "task": "Fiyat?", "failed": [], "error": False, "repeat": 0},
             {"id": "p01", "type": "plan", "task": "Fiyat?", "failed": ["cite"], "error": False, "repeat": 1}]
+    _report(tmp_path / "agent-20261201-000000.json", "2026-12-01T00:00:00", 0.6, rows[:1])  # aynı vaka seti
     _report(tmp_path / "agent-20261223-000000.json", "2026-12-23T00:00:00", 0.8, rows)
     (tmp_path / "agent-20261224-000000.log").write_text("ignored")
     data = as_role(Role.VIEWER).get("/api/v1/quality").json()["data"]
@@ -24,6 +24,30 @@ def test_latest_report_with_previous_metrics_and_cases(as_role, tmp_path, monkey
     assert ev["created_at"].startswith("2026-12-23") and ev["metrics"]["task_success"] == 0.8
     assert ev["prev_metrics"]["task_success"] == 0.6
     assert ev["cases"] == [{"id": "p01", "type": "plan", "task": "Fiyat?", "passes": [True, False], "failed": ["cite"]}]
+
+
+def test_unmeasured_metric_is_left_out(as_role, tmp_path, monkeypatch):
+    # Ret vakası olmayan küçük bir koşuda refusal_accuracy None yazılır; sayfa 500 vermemeli.
+    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    (tmp_path / "agent-20261226-000000.json").write_text(json.dumps(
+        {"model": "qwen3:8b", "created_at": "2026-12-26T00:00:00", "repeats": 1,
+         "metrics": {"task_success": 1.0, "refusal_accuracy": None}, "rows": []}), encoding="utf-8")
+    res = as_role(Role.VIEWER).get("/api/v1/quality")
+    assert res.status_code == 200
+    assert res.json()["data"]["eval"]["metrics"] == {"task_success": 1.0}
+
+
+def test_previous_is_the_last_run_with_the_same_cases(as_role, tmp_path, monkeypatch):
+    # 5 vakalık bir deneme koşusu 40 vakalık koşuyla kıyaslanmaz: önceki = aynı vaka setli en yakın rapor.
+    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    full = [{"id": c, "failed": [], "error": False, "repeat": 0} for c in ("p01", "r01", "x01")]
+    _report(tmp_path / "agent-20261220-000000.json", "2026-12-20T00:00:00", 0.6, full)
+    _report(tmp_path / "agent-20261222-000000.json", "2026-12-22T00:00:00", 0.7, full[:1])
+    _report(tmp_path / "agent-20261223-000000.json", "2026-12-23T00:00:00", 0.8, list(reversed(full)))
+    ev = as_role(Role.VIEWER).get("/api/v1/quality").json()["data"]["eval"]
+    assert ev["metrics"]["task_success"] == 0.8 and ev["prev_metrics"]["task_success"] == 0.6
+    _report(tmp_path / "agent-20261224-000000.json", "2026-12-24T00:00:00", 1.0, full[:2])
+    assert as_role(Role.VIEWER).get("/api/v1/quality").json()["data"]["eval"]["prev_metrics"] is None
 
 
 def test_no_reports_means_no_eval(as_role, tmp_path, monkeypatch):

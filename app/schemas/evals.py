@@ -13,6 +13,7 @@ class ReportMeta(BaseModel):
     prompt_sha: str  # istem sürümü (eski raporlarda boş)
     repeats: int
     has_trace: bool
+    case_set: str  # vaka kimliklerinin özeti; aynıysa raporlar kıyaslanabilir
     metrics: dict[str, float | None]
 
 

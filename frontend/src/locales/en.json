@@ -783,6 +783,7 @@
     "failed": "Failed"
   },
   "evals": {
+    "differentCases": "The case sets differ: the metrics were not measured on the same questions and cannot be compared directly. Shared cases are below.",
     "historyTitle": "Metric history",
     "historyHint": "eval reports · oldest to newest",
     "metric": "Metric",
