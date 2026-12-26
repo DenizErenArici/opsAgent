@@ -1,7 +1,7 @@
-// Güvenlik katmanları (yatay kayan şerit), widget, webhook zaman çizelgesi.
+// Güvenlik katmanları (talebin yolu), widget, webhook zaman çizelgesi.
 import { BookCheck, Check, ClipboardList, Eye, Layers, MessageSquare, ScanSearch, Search, ShieldCheck, UserCheck, X } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../ui'
 import { useScrollProgress } from './useScrollProgress'
@@ -24,24 +24,94 @@ const TRUST: [string, Icon][] = [
   ['supervisor', Eye], ['approval', UserCheck], ['audit', ClipboardList],
 ]
 
+// Talebin yolu (scrolltide "drawn path" deseni): bölüm ekrana yapışır, kaydırdıkça yedi durağı birleştiren
+// yol kendini çizer, #282'yi temsil eden nokta duraktan durağa gider; altta geçilen katmanın kartı durur.
+// Dar ekranda / hareket azaltılmışsa yol gizli, kartlar alt alta (index.css .trust-*, aynı sorgu).
+const DRIVEN = '(min-width: 768px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)'
+const WINDOW = [0.06, 0.92] // başta ve sonda biraz kaydırma payı: bölüme girip çıkarken yol durur
+const LAST = TRUST.length - 1
+// Duraklar yedi eşit sütunun ortasında (alttaki düğmelerle hizalı), iniş çıkışlı.
+const NODES = TRUST.map((_, i) => [((i + 0.5) * 1200) / TRUST.length, i % 2 ? 96 : 32] as const)
+const LEGS = NODES.slice(1).map(([x, y], i) => {
+  const [x0, y0] = NODES[i]
+  const mid = (x - x0) / 2
+  return `M${x0} ${y0} C${x0 + mid} ${y0} ${x - mid} ${y} ${x} ${y}`
+})
+const driven = () => window.matchMedia?.(DRIVEN).matches ?? false
+const easeOut = (k: number) => 1 - (1 - k) ** 3
+
 export function Trust() {
   const { t } = useTranslation()
-  const track = useRef<HTMLUListElement>(null)
-  const ref = useScrollProgress<HTMLElement>((p) => {
-    const el = track.current
-    if (el) el.style.setProperty('--x', `${-p * Math.max(0, el.scrollWidth - el.clientWidth)}px`)
+  const [step, setStep] = useState(0)
+  const ref = useScrollProgress<HTMLElement>((p, el) => {
+    if (!driven()) return
+    const u = Math.min(1, Math.max(0, (p - WINDOW[0]) / (WINDOW[1] - WINDOW[0]))) * LAST
+    const legs = el.querySelectorAll<SVGPathElement>('.trust-leg')
+    legs.forEach((leg, i) => {
+      const k = easeOut(Math.min(1, Math.max(0, u - i))) // her bacak kendi diliminde çizilir
+      leg.style.strokeDashoffset = String(1 - k)
+      if (i === Math.min(LAST - 1, Math.floor(u)) && leg.getTotalLength) {
+        const pt = leg.getPointAtLength(leg.getTotalLength() * k)
+        el.querySelector('.trust-rider')?.setAttribute('transform', `translate(${pt.x} ${pt.y})`)
+      }
+    })
+    // Etkin durak = noktanın vardığı durak: kolaylaştırma yüzünden nokta bacağın ~%20'sinde yarıyı geçer.
+    setStep(Math.min(LAST, Math.floor(u + 0.8)))
   })
+  const goTo = (i: number) => {
+    const el = ref.current
+    if (!el) return
+    const p = WINDOW[0] + (WINDOW[1] - WINDOW[0]) * (Math.max(0, i - 0.4) / LAST)
+    window.scrollTo({ top: el.offsetTop + (el.offsetHeight - window.innerHeight) * p, behavior: 'smooth' })
+  }
   return (
-    <section id="trust" ref={ref} className="relative scroll-mt-16 border-t border-line px-6 md:h-[260vh]">
-      <div className="mx-auto max-w-[1200px] py-20 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:justify-center md:overflow-hidden md:py-12">
+    <section id="trust" ref={ref} className="trust-stage scroll-mt-16 border-t border-line px-6">
+      <div className="trust-pin mx-auto max-w-[1200px]">
         <Heading title={t('landing.trust.title')} lead={t('landing.trust.lead')} />
-        <ul ref={track} className="trust-track mt-10 grid gap-4 sm:grid-cols-2 md:flex md:gap-5">
-          {TRUST.map(([k, I]) => (
-            <li key={k} className="flex flex-col rounded-2xl border border-line-strong bg-card p-6 md:w-[340px] md:shrink-0">
-              <I className="size-5 text-ink-3" strokeWidth={1.5} />
-              <h3 className="mt-5 text-[17px]">{t(`landing.trust.${k}.title`)}</h3>
-              <p className="mt-2 text-sm leading-[22px] text-ink-2">{t(`landing.trust.${k}.text`)}</p>
-              <div className="mt-auto pt-6">{k === 'pii' ? <PiiSample /> : <TrustSample k={k} />}</div>
+        <p className="trust-labels mt-8 text-right font-mono text-xs text-ink-3 tabular" aria-hidden>
+          #282 · {t('landing.trust.readout', { n: step + 1, total: TRUST.length })}
+        </p>
+        <div className="trust-route mt-2" aria-hidden>
+          <svg viewBox="0 0 1200 128" className="h-auto w-full overflow-visible">
+            <g fill="none" strokeWidth="1.5" strokeDasharray="3 6" className="trust-ghost">
+              {LEGS.map((d) => <path key={d} d={d} />)}
+            </g>
+            <g fill="none" strokeWidth="2" strokeLinecap="round">
+              {LEGS.map((d) => <path key={d} d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset="1" className="trust-leg" />)}
+            </g>
+            {NODES.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="7" data-on={i <= step} className="trust-node" />)}
+            <g className="trust-rider" transform={`translate(${NODES[0][0]} ${NODES[0][1]})`}>
+              <circle r="14" className="trust-halo" /><circle r="4.5" className="trust-core" />
+            </g>
+          </svg>
+        </div>
+        <ol className="trust-labels mt-2 grid-cols-7">
+          {TRUST.map(([k], i) => (
+            <li key={k} className="text-center">
+              <button type="button" onClick={() => goTo(i)} aria-current={i === step ? 'step' : undefined}
+                className={cn('px-1 text-[13px] leading-5 transition-colors duration-200', i === step ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}>
+                <span className="block font-mono text-xs">0{i + 1}</span>{t(`landing.trust.${k}.title`)}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <ul className="trust-cards mt-6">
+          {TRUST.map(([k, I], i) => (
+            <li key={k} data-active={i === step} className="trust-card grid gap-6 border-t border-line py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-12">
+              <div>
+                <div className="flex items-center gap-3">
+                  <I className="size-5 text-ink-3" strokeWidth={1.5} />
+                  <span className="font-mono text-xs text-ink-3 tabular">0{i + 1} / 0{TRUST.length}</span>
+                </div>
+                <h3 className="mt-4 text-[22px] leading-8">{t(`landing.trust.${k}.title`)}</h3>
+                <p className="mt-2 max-w-[34rem] text-[15px] leading-6 text-ink-2">{t(`landing.trust.${k}.text`)}</p>
+              </div>
+              <div className="self-center overflow-hidden rounded-xl border border-line-strong bg-card">
+                <p className="flex items-center gap-2 border-b border-line px-4 py-2.5 font-mono text-xs text-ink-3">
+                  <span className="size-1.5 rounded-full bg-accent-ink" />#282 · {k}
+                </p>
+                <div className="p-4">{k === 'pii' ? <PiiSample /> : <TrustSample k={k} />}</div>
+              </div>
             </li>
           ))}
         </ul>

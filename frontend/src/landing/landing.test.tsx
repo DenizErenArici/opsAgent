@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import Landing from '../Landing'
+
+afterEach(() => { vi.unstubAllGlobals() })
 
 beforeEach(() => { void i18n.changeLanguage('tr') })
 
@@ -50,4 +52,24 @@ test('tanıtım: kaputun altı sekmesi katmanın gerçeklerini gösterir', async
   await user.click(screen.getByRole('tab', { name: /Kuyruk/ }))
   expect(screen.getByRole('tab', { name: /Kuyruk/ })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByText('Redis yok')).toBeInTheDocument()
+})
+
+test('tanıtım: talebin yolunda durak düğmesi sayfayı o katmana kaydırır, ilk katman etkin', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const scrollTo = vi.fn()
+  vi.stubGlobal('scrollTo', scrollTo)
+  const user = userEvent.setup()
+  render(<Landing />)
+  const stop = screen.getByRole('button', { name: /Denetleyen ajan/ })
+  await user.click(stop)
+  expect(scrollTo).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: /Şirket yalıtımı/ })).toHaveAttribute('aria-current', 'step') // etkin durağı kaydırma belirler
+  expect(stop).not.toHaveAttribute('aria-current')
+})
+
+test('tanıtım: hareket azaltılmışsa canlı şerit son adımı sabit gösterir', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true })) // (prefers-reduced-motion: reduce) tutar
+  render(<Landing />)
+  expect(screen.getByText('Onaylandı: talep müşteri yanıtını bekliyor')).toBeInTheDocument()
+  expect(screen.getByText('6/6')).toBeInTheDocument()
 })

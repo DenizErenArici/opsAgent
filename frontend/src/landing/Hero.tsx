@@ -21,6 +21,8 @@ const STATUS_DOT: Record<Row[3], string> = {
 
 export function Hero() {
   const { t } = useTranslation()
+  const stage = useRef<HTMLDivElement>(null)
+  const step = useLoop(stage)
   return (
     <section className="relative overflow-hidden px-6 pt-12 pb-8 md:pt-16">
       <div className="mx-auto max-w-[880px] text-center">
@@ -36,9 +38,12 @@ export function Hero() {
           </a>
         </div>
       </div>
-      {/* 48 px boşluk, pencere ekranın altından taşar: sayfa kaydırmaya çağırır. */}
-      <div className="hero-stage hero-in mx-auto mt-12 max-w-[1200px] [animation-delay:450ms]">
-        <PanelWindow />
+      {/* Canlı şerit pencereyle aynı adımı söyler; pencere ekranın altından taşar: sayfa kaydırmaya çağırır. */}
+      <div ref={stage} className="hero-in mx-auto mt-12 max-w-[1200px] [animation-delay:450ms]">
+        <LiveReadout step={step} />
+        <div className="hero-stage mt-3">
+          <PanelWindow step={step} />
+        </div>
       </div>
     </section>
   )
@@ -72,10 +77,27 @@ function useLoop(ref: RefObject<HTMLElement | null>) {
   return step
 }
 
-function PanelWindow() {
+// Pencerenin üstündeki ince şerit: adımın adı + ilerleme. Ekran okuyucuya kapalı (her saniye değişir).
+function LiveReadout({ step }: { step: number }) {
   const { t } = useTranslation()
-  const ref = useRef<HTMLDivElement>(null)
-  const step = useLoop(ref)
+  return (
+    <div aria-hidden className="flex items-center gap-4 font-mono text-xs text-ink-3">
+      <span className="flex shrink-0 items-center gap-2">
+        <span className={cn('size-1.5 rounded-full bg-ok', step < LAST && 'pulse')} />{t('landing.live.label')}
+      </span>
+      <span className="min-w-0 truncate text-ink-2">{t(`landing.live.steps.${step}`)}</span>
+      <span className="ml-auto hidden shrink-0 gap-1 sm:flex">
+        {DURATIONS.slice(1).map((_, i) => (
+          <span key={i} className={cn('h-1 w-6 rounded-full transition-colors duration-300', step > i ? 'bg-accent-ink' : 'bg-line-strong')} />
+        ))}
+      </span>
+      <span className="shrink-0 tabular">{step}/{LAST}</span>
+    </div>
+  )
+}
+
+function PanelWindow({ step }: { step: number }) {
+  const { t } = useTranslation()
   const on = (n: number) => String(step >= n)
   const nav = [
     [LayoutDashboard, t('nav.overview'), false],
@@ -85,7 +107,7 @@ function PanelWindow() {
   ] as const
   const liveStatus = step >= LAST ? 'WAITING' : 'OPEN'
   return (
-    <div ref={ref} aria-hidden className="hero-window overflow-hidden rounded-t-2xl border border-b-0 border-line-strong bg-card">
+    <div aria-hidden className="hero-window overflow-hidden rounded-t-2xl border border-b-0 border-line-strong bg-card">
       <div className="flex h-10 items-center gap-2 border-b border-line px-4">
         <span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" />
         <span className="ml-3 font-mono text-xs text-ink-3">{t('landing.preview.window')}</span>

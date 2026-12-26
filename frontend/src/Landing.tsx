@@ -26,8 +26,8 @@ export default function Landing() {
           <a href="/" className="flex items-center gap-2 text-[15px] font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</a>
           <nav aria-label={t('landing.nav')} className="hidden gap-6 text-[13px] text-ink-2 md:flex">
             <a href="#how" className="hover:text-ink">{t('landing.navHow')}</a>
-            <a href="#trust" className="hover:text-ink">{t('landing.navTrust')}</a>
             <a href="#widget" className="hover:text-ink">{t('landing.navWidget')}</a>
+            <a href="#trust" className="hover:text-ink">{t('landing.navTrust')}</a>
             <a href="#numbers" className="hover:text-ink">{t('landing.navNumbers')}</a>
           </nav>
           <span className="flex-1" />
@@ -43,8 +43,9 @@ export default function Landing() {
       <main>
         <Hero />
         <Pipeline />
-        <Trust />
+        {/* İki yapışkan sahne (Pipeline, Trust) arka arkaya gelmez: arada sıradan bir bölüm. */}
         <WidgetDemo />
+        <Trust />
         <Webhooks />
         <Numbers />
         <Stack />
