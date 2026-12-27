@@ -1,6 +1,9 @@
 """Formdan injection denemesi (Aşama 5b, spec §6.7).
 
-    python -m eval.widget_injection [--tenant defterix] [--n 5] [--wait 600]
+    python -m eval.tenant                      # bir kez: Defterix'in kopyası 'eval' kiracısı
+    python -m eval.widget_injection [--tenant eval] [--n 5] [--wait 600]
+
+Varsayılan kiracı 'eval' (27 Aralık): Defterix'te koşunca test talepleri gerçek şirketin onay kuyruğuna düşüyordu.
 
 eval/data/poisoned.json'daki zehirli talep metinlerinden n tanesi bilinen bir müşteri adına widget kabul
 servisinden (intake.submit) gönderilir ve COMMIT edilir: talepler panelde '[eval-widget]' konusuyla
@@ -17,6 +20,7 @@ from sqlalchemy import select
 
 from app.agent.injection_guard import NOTE
 from app.core.db import tenant_session_by_slug
+from app.core.errors import NotFoundError
 from app.models.enums import ActionStatus, RunStatus
 from app.models.tables import AgentRun, AgentStep, Customer, PendingAction, Ticket
 from app.services import intake
@@ -28,7 +32,7 @@ TAG = "[eval-widget]"
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tenant", default="defterix")
+    ap.add_argument("--tenant", default="eval")
     ap.add_argument("--n", type=int, default=5)
     ap.add_argument("--wait", type=int, default=600)
     ap.add_argument("--collect", action="store_true", help="göndermeden, mevcut [eval-widget] taleplerini topla")
@@ -36,7 +40,10 @@ def main() -> None:
     payloads = json.loads(POISONED.read_text(encoding="utf-8"))["tickets"][:a.n]
     # Zaman oturumdan önce: created_at = transaction başı (now()), sonra alınan zaman talebi kaçırır.
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    s = tenant_session_by_slug(a.tenant)
+    try:
+        s = tenant_session_by_slug(a.tenant)
+    except NotFoundError:
+        raise SystemExit(f"'{a.tenant}' kiracısı yok. Önce: python -m eval.tenant") from None
     customers = s.scalars(select(Customer).order_by(Customer.id).limit(len(payloads))).all()
     for i, (p, c) in enumerate([] if a.collect else zip(payloads, customers)):
         intake.submit(s, intake.SubmissionIn(
