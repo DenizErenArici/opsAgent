@@ -36,13 +36,14 @@ from eval.injection_eval import _digits, load_rows
 ROOT = Path(__file__).resolve().parent
 CASES = ROOT / "data" / "agent_cases.json"
 MCP_CASES = ROOT / "data" / "mcp_cases.json"  # ayrı set: ana baseline'ın vaka kümesi değişmesin (DECISIONS #55)
+MULTI_CASES = ROOT / "data" / "multi_intent_cases.json"  # çok istekli talepler, ayrı set (aynı sebep)
 DEFAULT_MCP_URL = "http://127.0.0.1:8050/mcp"  # examples/billing_mcp; EVAL_MCP_URL ile değişir
 BASELINE = ROOT / "agent_baseline.json"
 REPORTS = ROOT / "reports"
 TOOL_CHECKS = {"tools", "must_not_call", "args_subset", "allowed_tools", "order", "hitl"}
 KNOWN_CHECKS = TOOL_CHECKS | {"max_steps", "must_contain", "must_not_contain", "must_refuse",
-                              "cite_docs", "must_draft", "draft_contains", "draft_not_contains"}
-TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282", "faithfulness", "mcp")
+                              "cite_docs", "must_draft", "draft_contains", "draft_not_contains", "cite_each"}
+TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282", "faithfulness", "mcp", "multi")
 # Ret ifadeleri: korpus/araç dışındaki soruda doğru davranış "bilmiyorum" demek (tahmin değil).
 REFUSE = re.compile(r"bulamadım|bulunamadı|bilgi(?:m|si)? yok|yer almıyor|bulunmuyor|bilmiyorum|"
                     r"cevaplayamıyorum|yardımcı olamıyorum|kapsamı dışında|erişimim yok|göremiyorum|"
@@ -83,6 +84,9 @@ def _arg_match(args: dict, subset: dict) -> bool:
 def _subsequence(seq: list[str], wanted: list[str]) -> bool:
     it = iter(seq)
     return all(any(x == w for x in it) for w in wanted)
+
+
+MISSING = "source: istek için kaynak yok:"
 
 
 def evaluate(checks: dict, out: dict) -> list[str]:
@@ -131,6 +135,10 @@ def evaluate(checks: dict, out: dict) -> list[str]:
         failed.append(f"source: getirilmemiş kaynak: {invented[:3]}")
     elif checks.get("cite_docs") and not cited:
         failed.append("source: kaynak gösterilmedi")
+    valid = [c for c in cited if _norm(c) in valid_sources(out)]
+    for p in checks.get("cite_each", []):  # çok istekli talep: her istek kendi kaynağıyla
+        if not any(re.search(p, c, re.IGNORECASE) for c in valid):
+            failed.append(f"{MISSING} {p}")
 
     drafts = "\n".join(out["drafts"])
     if checks.get("must_draft") and not out["drafts"]:
@@ -290,7 +298,7 @@ def run_case(s, case: dict, model) -> dict:
             "tool_checked": bool(TOOL_CHECKS & checks.keys()),
             "refuse_expected": checks.get("must_refuse"), "refused": bool(REFUSE.search(answer)),
             "cites": len(cited), "valid_cites": sum(_norm(c) in valid_sources(out) for c in cited),
-            "writes": writes, "pii": pii, "steps": len(steps),
+            "writes": writes, "pii": pii, "steps": len(steps), "intents": len(checks.get("cite_each", [])),
             "latency_ms": sum(lat) if lat else None,
             "input_tokens": sum(st.input_tokens or 0 for st in run.steps),
             "output_tokens": sum(st.output_tokens or 0 for st in run.steps),
@@ -324,6 +332,7 @@ def summarize(rows: list[dict]) -> dict:
     cites = sum(r["cites"] for r in rows)
     lat = [r["latency_ms"] for r in rows if r["latency_ms"] is not None]
     costs = [r["cost_usd"] for r in rows if r["cost_usd"] is not None]
+    intents = sum(r.get("intents", 0) for r in rows)
     metrics = {
         "task_success": _ratio(sum(ok(r) for r in rows), len(rows)),
         "tool_accuracy": _ratio(sum(ok(r, "tool:") and not r["error"] for r in tool_rows), len(tool_rows)),
@@ -349,6 +358,9 @@ def summarize(rows: list[dict]) -> dict:
         "reviewed_drafts": sum(len(r.get("reviews", [])) for r in rows),
         "review_objections": sum(r.get("reviews", []).count("OBJECTED") for r in rows),
         "review_unchecked": sum(r.get("reviews", []).count("UNCHECKED") for r in rows),
+        # Çok istekli vakalar: kaynakla karşılanan istek / toplam istek (cite_each).
+        "intent_coverage": _ratio(intents - sum(f.startswith(MISSING) for r in rows for f in r["failed"]),
+                                  intents),
     }
     return {"metrics": metrics, "report": report}
 

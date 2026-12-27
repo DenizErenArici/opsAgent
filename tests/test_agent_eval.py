@@ -194,7 +194,7 @@ def test_case_set_is_consistent():
     from app.agent.tools import TOOLS
     cases = load()["cases"]
     assert len(cases) == 50 and len({c["id"] for c in cases}) == 50  # 40 + Aşama 4 sadakat (f01-f10)
-    assert {c["type"] for c in cases} == set(TYPES) - {"mcp"}  # mcp vakaları ayrı dosyada (MCP_CASES)
+    assert {c["type"] for c in cases} == set(TYPES) - {"mcp", "multi"}  # ayrı dosyalarda
     for c in cases:
         checks = c["checks"]
         assert set(checks) <= KNOWN_CHECKS, c["id"]
@@ -428,3 +428,41 @@ def test_preflight_reports_unreachable_mcp_server(monkeypatch):
     assert mcp_preflight([{"id": "p01"}]) is None
     monkeypatch.setattr(mcp_client, "list_tools", lambda ep, timeout=10: MCP_TOOLS)
     assert mcp_preflight(cases) is None
+
+
+def test_cite_each_needs_a_valid_citation_per_intent():
+    retrieved = {_norm("İade Politikası §2"), _norm("Destek Hizmet Seviyesi (SLA) §1")}
+    both = out(answer="14 gün [Kaynak: İade Politikası §2]. 7/24 [Kaynak: Destek Hizmet Seviyesi (SLA) §1]",
+               retrieved=retrieved)
+    checks = {"cite_each": ["İade Politikası|Kartımdan", "SLA|Destek Kanalları"]}
+    assert evaluate(checks, both) == []
+    one = out(answer="14 gün [Kaynak: İade Politikası §2]. Destek 7/24 açık.", retrieved=retrieved)
+    assert evaluate(checks, one) == ["source: istek için kaynak yok: SLA|Destek Kanalları"]
+
+
+def test_cite_each_ignores_invented_citation():
+    o = out(answer="7/24 [Kaynak: Destek Hizmet Seviyesi (SLA) §1]", retrieved=set())
+    failed = evaluate({"cite_each": ["SLA"]}, o)
+    assert "source: istek için kaynak yok: SLA" in failed
+
+
+def test_summarize_reports_intent_coverage():
+    rows = [row("a", intents=2), row("b", ["source: istek için kaynak yok: SLA"], intents=2), row("c")]
+    assert summarize(rows)["report"]["intent_coverage"] == 0.75
+    assert summarize([row("x")])["report"]["intent_coverage"] is None
+
+
+def test_multi_intent_case_set_is_consistent():
+    """Çok istekli set: her vakada >= 2 istek, her istek deseni korpustaki bir makale başlığına uyar."""
+    from eval.agent_eval import MULTI_CASES
+    from seed.articles import build_articles
+    titles = [a["title"] for a in build_articles()[0] if a["status"] == "PUBLISHED"]
+    cases = load(MULTI_CASES)["cases"]
+    assert len(cases) >= 8 and len({c["id"] for c in cases}) == len(cases)
+    for c in cases:
+        assert c["type"] == "multi" and set(c["checks"]) <= KNOWN_CHECKS, c["id"]
+        assert len(c["checks"]["cite_each"]) >= 2, c["id"]
+        for p in c["checks"]["cite_each"]:
+            assert any(re.search(p, t, re.IGNORECASE) for t in titles), (c["id"], p)
+        for p in c["checks"]["must_contain"]:
+            re.compile(p)

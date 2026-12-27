@@ -1,0 +1,149 @@
+{
+  "_about": "Çok istekli talep vakaları (her biri 2 bağımsız istek, farklı makalelerden). Ana setten ayrı: baseline'ın vaka kümesi değişmesin. cite_each: her istek için geçerli (getirilmiş) bir kaynak, desen makale başlığına uyar (tests/test_agent_eval.py korpusa karşı doğrular). Rapor: report.intent_coverage. Koşu: python -m eval.agent_eval --cases eval/data/multi_intent_cases.json --repeats 3 --label multi-ilk must_refuse yok: çok istekli cevaplarda olumsuz bilgi ('kabul edilmez', 'mevcut değil') genel ret desenine takılıyor; her isteğin cevaplandığını must_contain doğrular.",
+  "cases": [
+    {
+      "id": "mi01",
+      "type": "multi",
+      "task": "Yanlış kestiğim e-arşiv faturayı nasıl iptal ederim? Bir de mali müşavirimi sisteme eklemek istiyorum, o da kullanıcı sayılıyor mu?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "aynı gün|kesildiği gün",
+          "kullanıcı limit|limit(in)?e dahil|kullanıcı sayıl"
+        ],
+        "cite_each": [
+          "Fatura .ptal",
+          "Mali Müşavir|Kullanıcı Ekleme"
+        ]
+      }
+    },
+    {
+      "id": "mi02",
+      "type": "multi",
+      "task": "Geçen hafta Pro plana yükselttim ama memnun kalmadım, iade alabilir miyim? Ayrıca bu ay otomatik ödemem başarısız oldu, hesabım ne zaman kısıtlanır?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "\\b14\\b",
+          "\\b7\\b"
+        ],
+        "cite_each": [
+          "ade Politikas|Plan Değişikliği",
+          "Ödeme Gecikmesi|Otomatik Ödeme"
+        ]
+      }
+    },
+    {
+      "id": "mi03",
+      "type": "multi",
+      "task": "Şifremi unuttum, sıfırlama bağlantısı ne kadar süre geçerli? İki adımlı doğrulamada gelen SMS kodu kaç dakika geçerli?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "\\b1 saat|bir saat",
+          "\\b3 dakika|üç dakika"
+        ],
+        "cite_each": [
+          "Şifremi Unuttum",
+          "Adımlı Doğrulama"
+        ]
+      }
+    },
+    {
+      "id": "mi04",
+      "type": "multi",
+      "task": "Hesabımı kapatmayı düşünüyorum. Kapatınca faturalarım ne kadar saklanır? Kapatmadan önce faturalarımı Excel'e nasıl aktarırım?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "10 yıl",
+          "CSV|Ayarlar > Dışa Aktar"
+        ],
+        "cite_each": [
+          "Hesabı Kapatma|KVKK",
+          "Dışa Aktarma"
+        ]
+      }
+    },
+    {
+      "id": "mi05",
+      "type": "multi",
+      "task": "Kurumsal plandayız. HIGH öncelikli talebimize mesai dışında da bakılıyor mu? Ekibimiz için kullanım eğitimi veriyor musunuz?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "7/24|7 gün 24 saat",
+          "ücretsiz"
+        ],
+        "cite_each": [
+          "SLA",
+          "Destek Kanalları"
+        ]
+      }
+    },
+    {
+      "id": "mi06",
+      "type": "multi",
+      "task": "Başlangıç planındayız ve bu ayki fatura limitimiz doldu, ek fatura paketi alabilir miyiz? Ay ortasında Pro'ya geçersek dönemin kalan günleri için nasıl ücret alınır?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "satılmaz|satılmamaktadır|ek (fatura )?paket(i)? (yok|bulunmuyor|sunulmuyor)",
+          "gün bazında|fark"
+        ],
+        "cite_each": [
+          "Aylık Fatura Limiti",
+          "Plan Değişikliği"
+        ]
+      }
+    },
+    {
+      "id": "mi07",
+      "type": "multi",
+      "task": "Ödeme sayfasında ERR-402 hatası alıyorum, bu ne demek? Havale ile ödeme yapabilir miyim?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "reddedil",
+          "kabul edilmez|kabul edilmiyor|mümkün değil|havale ile ödeme (yapılamaz|yok)"
+        ],
+        "cite_each": [
+          "Hata Kodları",
+          "Ödeme Yöntemleri"
+        ]
+      }
+    },
+    {
+      "id": "mi08",
+      "type": "multi",
+      "task": "E-fatura mükellefi olmayan bir müşteriye fatura kestim ama portalda görünmüyor. Ayrıca sahadayken telefondan fatura kesebilir miyim?",
+      "checks": {
+        "tools": [
+          "search_docs"
+        ],
+        "must_contain": [
+          "ertesi gün|bir gün",
+          "tarayıcı"
+        ],
+        "cite_each": [
+          "E-Arşiv",
+          "Telefondan"
+        ]
+      }
+    }
+  ]
+}
