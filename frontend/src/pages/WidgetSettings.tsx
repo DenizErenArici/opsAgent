@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
 import type { WidgetConfig } from '../types'
-import { Button, Card, ErrorText, Field, Loader, PageHeader } from '../ui'
+import { Button, Card, ConfirmButton, ErrorText, Field, Loader, PageHeader } from '../ui'
 
 // Sadece sahip. Form müşteriye açık: izinli siteler CSP frame-ancestors'a yazılır (sunucu doğrular).
 export default function WidgetSettings() {
@@ -76,8 +76,8 @@ function WidgetForm({ cfg, onSaved }: { cfg: WidgetConfig; onSaved: (c: WidgetCo
           <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(cfg.snippet); setCopied(true) }}>
             {t(copied ? 'widget.copied' : 'widget.copy')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={rotate.isPending}
-            onClick={() => { if (window.confirm(t('widget.rotateConfirm'))) rotate.mutate() }}>{t('widget.rotate')}</Button>
+          <ConfirmButton size="sm" variant="ghost" disabled={rotate.isPending} title={t('widget.rotateTitle')}
+            description={t('widget.rotateConfirm')} confirmLabel={t('common.renew')} onConfirm={() => rotate.mutate()}>{t('widget.rotate')}</ConfirmButton>
         </div>}>
         <div className="p-5">
           <textarea readOnly rows={3} value={cfg.snippet} aria-label={t('widget.snippet')}

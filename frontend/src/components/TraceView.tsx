@@ -2,8 +2,8 @@ import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronRight } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RichText, stripMarkers } from '../text'
-import type { Review, Step } from '../types'
+import { RichText, humanize, shortDesc, stripMarkers } from '../text'
+import type { ExternalTool, Review, Step } from '../types'
 import { Mono, cn } from '../ui'
 
 // Ajan görevinin izi (canlı run ve eval vakası aynı bileşenle): şelale süre çubuğu + açılır adım ayrıntısı.
@@ -91,13 +91,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: number; total: number }) {
+function StepItem({ s, last, start, total, ext }: { s: Step; last: boolean; start: number; total: number; ext?: ExternalTool }) {
   const { t } = useTranslation()
   const out = s.output ?? {}
   const rejected = 'rejected' in out
   const review = (out as { review?: Review }).review  // draft_reply adımı: denetleyicinin kararı
   const bad = rejected || s.type === 'ERROR' || typeof out.error === 'string'
-  const title = s.type === 'FINAL' ? t('run.answer') : s.tool_name ?? t(`stepType.${s.type}`, s.type)
+  // Dış MCP aracı (<sunucu>__<araç>, DECISIONS #55): okunur ad (açıklamanın başı ya da addan) + sistemin görünen adı.
+  // Teknik ad ayrıntıda kalır. Sunucu silinmişse harita yok: ham addan türetilir.
+  const [server, external] = s.tool_name?.includes('__') ? s.tool_name.split('__', 2) : [null, null]
+  const extTitle = external === null ? null : (ext?.description && shortDesc(ext.description)) || humanize(ext?.tool ?? external)
+  const title = s.type === 'FINAL' ? t('run.answer') : extTitle ?? s.tool_name ?? t(`stepType.${s.type}`, s.type)
   const detail = s.type === 'FINAL' ? null
     : rejected ? `${t('run.rejected')}: ${String(out.reason ?? '')}`
       : s.type === 'ERROR' ? String(out.error ?? out.reason ?? t('common.error'))
@@ -110,7 +114,8 @@ function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: nu
         <Collapsible.Trigger className="group flex w-full items-start gap-3 rounded-md text-left">
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
-              <span className={cn('font-mono text-[13px]', bad ? 'text-bad' : 'text-ink')}>{title}</span>
+              <span className={cn('text-[13px]', extTitle === null && 'font-mono', bad ? 'text-bad' : 'text-ink')}>{title}</span>
+              {server && <Mono>{t('trace.external')}: {ext?.server ?? server}</Mono>}
               <ChevronRight className="no-print size-3.5 text-ink-3 transition-transform duration-150 group-data-panel-open:rotate-90" strokeWidth={1.5} />
               {review && <Mono className={review.status === 'OBJECTED' ? 'text-bad' : undefined}>{t(`review.${review.status}`)}</Mono>}
             </span>
@@ -132,6 +137,7 @@ function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: nu
             <Section title={t('trace.input')}><KeyValues data={s.input} /></Section>
           )}
           <Section title={t('trace.output')}><Output s={s} /></Section>
+          {server && <Mono>{t('trace.technical')}: <span data-technical>{s.tool_name}</span></Mono>}
           <Mono>
             {[s.model, s.input_tokens !== null && `${s.input_tokens}/${s.output_tokens} token`,
               s.cost_usd && Number(s.cost_usd) > 0 && `$${s.cost_usd}`].filter(Boolean).join(' · ')}
@@ -148,14 +154,16 @@ function StepItem({ s, last, start, total }: { s: Step; last: boolean; start: nu
   )
 }
 
-export function TraceView({ steps, live = false, liveLabel }: { steps: Step[]; live?: boolean; liveLabel?: string }) {
+export function TraceView({ steps, live = false, liveLabel, externalTools }:
+  { steps: Step[]; live?: boolean; liveLabel?: string; externalTools?: Record<string, ExternalTool> }) {
   // Şelale: adımlar sırayla çalışır, her biri öncekilerin bittiği yerden başlar.
   const starts = steps.map((_, i) => steps.slice(0, i).reduce((a, s) => a + (s.latency_ms ?? 0), 0))
   const total = steps.reduce((a, s) => a + (s.latency_ms ?? 0), 0)
   return (
     <ol className="px-5 py-4">
       {steps.map((s, i) => (
-        <StepItem key={s.step_no} s={s} last={i === steps.length - 1 && !live} start={starts[i]} total={total} />
+        <StepItem key={s.step_no} s={s} last={i === steps.length - 1 && !live} start={starts[i]} total={total}
+          ext={s.tool_name ? externalTools?.[s.tool_name] : undefined} />
       ))}
       {live && (
         <li className="relative flex gap-3 pb-1">

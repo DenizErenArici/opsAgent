@@ -35,3 +35,15 @@ export function RichText({ text }: { text: string | null | undefined }) {
   flush()
   return <div className="rich">{blocks}</div>
 }
+
+/** Teknik araç adını okunur yapar: get_payments / getPayments → "Get payments". */
+export function humanize(name: string): string {
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[_\-\s]+/).filter(Boolean).join(' ').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** Araç açıklamasının ilk cümlesi/başlığı (iz satırı için): ilk ':' / '. ' / satır sonuna kadar, en çok 60 karakter. */
+export function shortDesc(desc: string, max = 60): string {
+  const head = desc.split(/:|\.\s|\n/)[0].trim().replace(/\.$/, '')
+  return head.length <= max ? head : `${head.slice(0, head.lastIndexOf(' ', max - 1) > 0 ? head.lastIndexOf(' ', max - 1) : max - 1)}…`
+}

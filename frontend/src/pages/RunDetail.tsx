@@ -73,7 +73,7 @@ export default function RunDetail() {
                 )}
                 <SignalsCard items={run.signals ?? []} />
                 <Card title={t('run.trace')} actions={<Mono>{t('run.traceHint')}</Mono>}>
-                  <TraceView steps={run.steps} live={live} liveLabel={t('run.thinking')} />
+                  <TraceView steps={run.steps} live={live} liveLabel={t('run.thinking')} externalTools={run.external_tools} />
                 </Card>
                 <SourcesCard sources={run.sources ?? []} />
               </div>

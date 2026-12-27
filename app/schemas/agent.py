@@ -10,6 +10,7 @@ from app.models.enums import ActionStatus, RunStatus, StepType
 
 class RunCreate(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    ticket_id: int | None = None  # talep sayfasından: run o talebe bağlanır, yazma araçları sadece ona
 
     @field_validator("question")
     @classmethod
@@ -87,6 +88,8 @@ class RunOut(BaseModel):
     pending_actions: list[ActionOut]
     signals: list[Signal] = []
     sources: list[SourceOut] = []
+    # Dış MCP adımları için okunur ad: '<sunucu>__<araç>' → {server (görünen ad), tool, description}
+    external_tools: dict[str, dict[str, str]] = {}
 
 
 class DecisionOut(BaseModel):

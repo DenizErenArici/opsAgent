@@ -133,3 +133,10 @@ class Role(StrEnum):
 
 
 ROLE_RANK = {Role.VIEWER: 0, Role.AGENT: 1, Role.APPROVER: 2, Role.OWNER: 3}
+
+
+class McpAuth(StrEnum):
+    """Dış MCP sunucusu kimlik modu (DECISIONS #55): TOKEN kiracının kendi sistemi (token bizden türetilir),
+    NONE anahtarsız herkese açık sunucu (argümanlarda kişisel veri gönderilmez)."""
+    TOKEN = "token"
+    NONE = "none"

@@ -1,10 +1,11 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
 import ArticleEdit from './ArticleEdit'
 import Articles from './Articles'
 import CrawlSettings from './CrawlSettings'
+import McpSettings from './McpSettings'
 import DataIO from './DataIO'
 import Overview from './Overview'
 import Quality from './Quality'
@@ -98,9 +99,9 @@ describe('TicketDetail', () => {
 })
 
 const days = Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(10 + i).padStart(2, '0')}`, done: i % 3, waiting: 0, failed: 0, running: 0 }))
-const heat = Array.from({ length: 7 }, (_, i) => ({ day: `2026-11-${String(i + 4).padStart(2, "0")}`, hours: Array.from({ length: 24 }, (_, h) => (i === 6 && h === 10 ? 9 : 1)) }))
+const heat = Array.from({ length: 7 }, (_, i) => Array.from({ length: 24 }, (_, h) => (i === 2 && h === 10 ? 9 : 1)))
 const overview = {
-  pending_approvals: 2, open_tickets: 17626, runs_7d: 10, runs_prev_7d: 4, approval_wait_minutes: 42, runs_by_day: days,
+  range_days: 30, pending_approvals: 2, open_tickets: 17626, runs: 10, runs_prev: 4, approval_wait_minutes: 42, runs_by_day: days,
   queue: [
     { kind: 'draft', id: '9', ticket_id: 5, run_id: null, title: 'Kısıtlama', detail: '', created_at: '2026-12-23T08:00:00Z' },
     { kind: 'action', id: 'a1', ticket_id: 5, run_id: 'r1', title: 'Talep #5', detail: 'Durum: OPEN → RESOLVED', created_at: '2026-12-23T09:00:00Z' },
@@ -116,15 +117,26 @@ describe('Overview', () => {
     expect(await screen.findByText('Kısıtlama')).toBeInTheDocument()
     expect(screen.getByText('Kısıtlama').closest('a')).toHaveAttribute('href', '/tickets/5')
     expect(screen.getByText('Talep #5').closest('a')).toHaveAttribute('href', '/agent/runs/r1')
-    expect(screen.getByText('+6, önceki 7 güne göre')).toBeInTheDocument()
+    expect(screen.getByText('+6, önceki 30 güne göre')).toBeInTheDocument()
     expect(screen.getByText('6 görev yazma işlemi gerektirmedi')).toBeInTheDocument()
     expect(screen.getByText('1 uygulanamadı')).toBeInTheDocument()
     expect(screen.getByText('2 hata')).toBeInTheDocument()
-    // 7 × 24 hücre; en yoğun hücrenin değeri hücrenin içine yazılır.
-    const map = screen.getByRole('img', { name: /en yoğun .* 10:00 ile 9 talep/ })
+    // 7 gün × 24 saat; en yoğun hücrenin değeri hücrenin içine yazılır.
+    const map = screen.getByRole('img', { name: /en yoğun Çarşamba 10:00 ile 9 talep/ })
     expect(map.querySelectorAll('rect > title')).toHaveLength(168)
     // Bekleme dağılımı: 4 karar noktası; 600 dk 8 saat sınırında kenara çekilir.
-    expect(screen.getByRole('img', { name: 'Son 7 günde 4 kararın bekleme süreleri' }).querySelectorAll('circle')).toHaveLength(4 + 2)
+    expect(screen.getByRole('img', { name: 'son 30 gün: 4 kararın bekleme süreleri' }).querySelectorAll('circle')).toHaveLength(4 + 2)
+  })
+
+  it('tarih aralığı adreste tutulur ve API\'ye gider', async () => {
+    mockApi({ '/me': me('APPROVER'), '/overview': overview })
+    const asked = (q: string) => vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith(`/overview?range=${q}`))
+    renderAt('/overview?range=all', '/overview', <Overview />)
+    expect(await screen.findByRole('button', { name: 'Tümü', pressed: true })).toBeInTheDocument()
+    await waitFor(() => expect(asked('all')).toBe(true))
+    await userEvent.click(screen.getByRole('button', { name: '7 gün' }))
+    await waitFor(() => expect(asked('7')).toBe(true))
+    expect(screen.getByRole('button', { name: '7 gün', pressed: true })).toBeInTheDocument()
   })
 })
 
@@ -154,6 +166,24 @@ const delivery = { id: 'd1', endpoint_id: 1, event: 'reply.approved', status: 'F
   last_error: 'HTTP 500', next_attempt_at: null, delivered_at: null, created_at: '2026-12-25T10:01:00Z', payload: {} }
 
 describe('Webhooks', () => {
+  it('silme ve sır yenileme panel içi onay penceresi ister; vazgeçince istek gitmez', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/webhooks': [endpoint], 'DELETE /webhooks/1': null,
+      'POST /webhooks/1/rotate': { secret: 'whsec_new' } })
+    renderAt('/settings/webhooks', '/settings/webhooks', <Webhooks />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Sil' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Geri alınamaz')
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Sırrı yenile' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yenile' }))
+    expect(await screen.findByText('whsec_new')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sil' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sil' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+  })
+
   it('webhook ekleyince sır bir kez gösterilir', async () => {
     const calls = mockApi({ '/me': me('OWNER'), '/webhooks': [], 'POST /webhooks': { ...endpoint, secret: 'whsec_abc123' } })
     renderAt('/settings/webhooks', '/settings/webhooks', <Webhooks />)
@@ -198,6 +228,17 @@ const widgetCfg = { public_key: 'wk_abc', enabled: false, allowed_origins: [], p
   snippet: '<script src="http://127.0.0.1:8010/static/widget.js" data-key="wk_abc"></script>' }
 
 describe('WidgetSettings', () => {
+  it('anahtar yenileme onay penceresinden geçer', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/widget': widgetCfg, 'POST /widget/rotate-key': { ...widgetCfg, public_key: 'wk_new' } })
+    renderAt('/settings/widget', '/settings/widget', <WidgetSettings />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Anahtarı yenile' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Eski anahtar hemen çalışmayı bırakır')
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yenile' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  })
+
   it('script satırını gösterir, izinli adresleri satır satır kaydeder', async () => {
     const calls = mockApi({ '/me': me('OWNER'), '/widget': widgetCfg, 'PUT /widget': { ...widgetCfg, enabled: true } })
     renderAt('/settings/widget', '/settings/widget', <WidgetSettings />)
@@ -255,5 +296,73 @@ describe('Taranan makale', () => {
     expect(await screen.findByText(/help.example.com\/fatura.html/)).toBeInTheDocument()
     expect(screen.getByDisplayValue('metin')).toHaveAttribute('readonly')
     expect(screen.getByDisplayValue('Fatura')).toHaveAttribute('readonly')
+  })
+})
+
+describe('McpSettings', () => {
+  const server = { id: 1, name: 'odeme_sistemi', label: 'Ödeme sistemi', url: 'https://billing.example.com/mcp', auth: 'token', token_version: 1, active: true,
+    enabled_tools: [], last_checked_at: '2026-12-27T10:00:00Z', last_error: null, created_at: '2026-12-27T09:00:00Z',
+    tools: [{ name: 'get_payments', description: 'Müşterinin son ödemeleri', read_only: true, agent_name: 'odeme_sistemi__get_payments' },
+      { name: 'cancel', description: '', read_only: null, agent_name: 'odeme_sistemi__cancel' },
+      { name: 'x'.repeat(70), description: 'uzun', read_only: true, agent_name: null }] }
+
+  it('sunucu ekleyince token bir kez gösterilir', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/mcp-servers': [], 'POST /mcp-servers': { ...server, tools: [], token: 'mcpt_abc' } })
+    renderAt('/settings/mcp', '/settings/mcp', <McpSettings />)
+    await userEvent.type(await screen.findByLabelText(/^Ad(?!res)/), 'Ödeme sistemi')
+    await userEvent.type(screen.getByLabelText('Adres'), server.url)
+    await userEvent.click(screen.getByRole('button', { name: 'Bağla' }))
+    expect(await screen.findByText('mcpt_abc')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ label: 'Ödeme sistemi', url: server.url, auth: 'token' })
+  })
+
+  it('araç kutusu izin listesini gönderir; salt okunur demeyen araçta uyarı, uymayan ad kapalı', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/mcp-servers': [server],
+      'PUT /mcp-servers/1/tools': { ...server, enabled_tools: ['get_payments'] } })
+    renderAt('/settings/mcp', '/settings/mcp', <McpSettings />)
+    await userEvent.click(await screen.findByRole('checkbox', { name: /get_payments/ }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ names: ['get_payments'] }))
+    expect(screen.getByText(/salt okunur olduğunu belirtmiyor/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /xxxx/ })).toBeDisabled()
+  })
+
+  it('silme ve token yenileme onay penceresi ister', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/mcp-servers': [server], 'DELETE /mcp-servers/1': null,
+      'POST /mcp-servers/1/rotate': { token: 'mcpt_new' } })
+    renderAt('/settings/mcp', '/settings/mcp', <McpSettings />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Token yenile' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Eski token hemen çalışmayı bırakır')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yenile' }))
+    expect(await screen.findByText('mcpt_new')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sil' }))
+    const del = await screen.findByRole('alertdialog')
+    expect(del).toHaveTextContent('Ödeme sistemi')
+    await userEvent.click(within(del).getByRole('button', { name: 'Sil' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+  })
+
+  it('yeniden adlandırma: Esc vazgeçer, kaydedince sadece görünen ad gider', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/mcp-servers': [server], 'PATCH /mcp-servers/1': { ...server, label: 'Fatura' } })
+    renderAt('/settings/mcp', '/settings/mcp', <McpSettings />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Yeniden adlandır' }))
+    const box = screen.getByRole('textbox', { name: 'Görünen ad' })
+    expect(box).toHaveValue('Ödeme sistemi')
+    await userEvent.type(box, '{Escape}')
+    expect(screen.queryByRole('textbox', { name: 'Görünen ad' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden adlandır' }))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Görünen ad' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Görünen ad' }), 'Fatura{Enter}')
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ label: 'Fatura' }))
+  })
+
+  it('görünen ad ve açıklama önde, teknik adlar ikinci planda; açıklamasız araç okunur ad alır', async () => {
+    mockApi({ '/me': me('OWNER'), '/mcp-servers': [server] })
+    renderAt('/settings/mcp', '/settings/mcp', <McpSettings />)
+    expect(await screen.findByText('Ödeme sistemi')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /Müşterinin son ödemeleri/ })).toHaveAccessibleName(/get_payments/)
+    expect(screen.getByRole('checkbox', { name: /^Cancel/ })).toBeInTheDocument()
+    expect(screen.getByText(/işaretlediğiniz anda kaydedilir/)).toBeInTheDocument()
+    expect(screen.getByText('Araçları getir', { selector: 'ol *' })).toBeInTheDocument() // üç adımlı rehber
   })
 })

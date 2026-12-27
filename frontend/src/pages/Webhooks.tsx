@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
 import type { WebhookDelivery, WebhookEndpoint, WebhookEvent } from '../types'
-import { Badge, Button, Card, Empty, ErrorText, Field, Loader, Mono, PageHeader, when } from '../ui'
+import { Badge, Button, Card, ConfirmButton, Empty, ErrorText, Field, Loader, Mono, PageHeader, when } from '../ui'
 
 const EVENTS: WebhookEvent[] = ['action.executed', 'reply.approved']
 
@@ -80,8 +80,10 @@ export default function Webhooks() {
                       <Button size="sm" variant="ghost" onClick={() => setOpen(open === ep.id ? null : ep.id)}>{t('webhooks.show')}</Button>
                       <Button size="sm" variant="ghost" onClick={() => act.mutate({ ep, op: 'test' })}>{t('webhooks.test')}</Button>
                       <Button size="sm" variant="ghost" onClick={() => act.mutate({ ep, op: 'toggle' })}>{t(ep.active ? 'webhooks.disable' : 'webhooks.enable')}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => act.mutate({ ep, op: 'rotate' })}>{t('webhooks.rotate')}</Button>
-                      <Button size="sm" variant="danger" onClick={() => window.confirm(t('webhooks.confirmDelete')) && act.mutate({ ep, op: 'delete' })}>{t('webhooks.delete')}</Button>
+                      <ConfirmButton size="sm" variant="ghost" title={t('webhooks.rotateTitle')} description={t('webhooks.rotateConfirm')}
+                        confirmLabel={t('common.renew')} onConfirm={() => act.mutate({ ep, op: 'rotate' })}>{t('webhooks.rotate')}</ConfirmButton>
+                      <ConfirmButton size="sm" variant="danger" tone="danger" title={t('webhooks.deleteTitle')} description={t('webhooks.confirmDelete')}
+                        confirmLabel={t('common.delete')} onConfirm={() => act.mutate({ ep, op: 'delete' })}>{t('webhooks.delete')}</ConfirmButton>
                     </div>
                   </div>
                   {(open === ep.id || eps.length === 1) && <Deliveries endpointId={ep.id} />}

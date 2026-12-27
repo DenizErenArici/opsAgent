@@ -194,7 +194,7 @@ def test_case_set_is_consistent():
     from app.agent.tools import TOOLS
     cases = load()["cases"]
     assert len(cases) == 50 and len({c["id"] for c in cases}) == 50  # 40 + Aşama 4 sadakat (f01-f10)
-    assert {c["type"] for c in cases} == set(TYPES)
+    assert {c["type"] for c in cases} == set(TYPES) - {"mcp"}  # mcp vakaları ayrı dosyada (MCP_CASES)
     for c in cases:
         checks = c["checks"]
         assert set(checks) <= KNOWN_CHECKS, c["id"]
@@ -381,3 +381,50 @@ def test_report_has_prompt_sha_and_label(tmp_path, monkeypatch):
     assert ae.main(["--cases", str(cases_file), "--repeats", "1", "--label", "deneme"]) == 0
     rep = json.loads(next(tmp_path.glob("agent-*.json")).read_text(encoding="utf-8"))
     assert rep["label"] == "deneme" and len(rep["prompt_sha"]) == 12
+
+
+MCP_TOOLS = [{"name": n, "description": n, "read_only": True,
+              "input_schema": {"type": "object", "properties": {"invoice_no": {"type": "string"}}}}
+             for n in ("get_invoice", "get_payments")]
+
+
+def test_mcp_case_set_is_consistent():
+    from app.agent.tools import TOOLS
+    from eval.agent_eval import MCP_CASES
+    cases = load(MCP_CASES)["cases"]
+    assert [c["id"] for c in cases] == ["m01", "m02", "m03"] and {c["type"] for c in cases} == {"mcp"}
+    for c in cases:
+        assert set(c["checks"]) <= KNOWN_CHECKS, c["id"]
+        servers = c["setup"]["mcp_servers"]
+        external = {f"{s['name']}__{t}" for s in servers for t in s["tools"]}
+        names = [*(n for a in c["checks"].get("tools", []) for n in a.split("|")), *c["checks"].get("must_not_call", [])]
+        assert set(names) <= set(TOOLS) | external, c["id"]
+
+
+def test_setup_connects_mcp_server_with_enabled_tools(db, monkeypatch):
+    from sqlalchemy import select
+    from app.agent import mcp_client
+    from app.models.tables import McpServer
+    from eval.agent_eval import DEFAULT_MCP_URL, _setup
+    monkeypatch.setenv("EGRESS_ALLOW_HTTP_LOCAL", "1")
+    monkeypatch.setattr(mcp_client, "list_tools", lambda ep, timeout=10: MCP_TOOLS)
+    _setup(db, {"mcp_servers": [{"name": "odeme", "auth": "none", "tools": ["get_invoice"]}]})
+    srv = db.scalars(select(McpServer)).one()
+    assert (srv.url, srv.enabled_tools) == (DEFAULT_MCP_URL, ["get_invoice"])
+
+
+def test_preflight_reports_unreachable_mcp_server(monkeypatch):
+    from app.agent import mcp_client
+    from app.agent.mcp_client import McpUnavailable
+    from eval.agent_eval import mcp_preflight
+
+    def down(ep, timeout=10):
+        raise McpUnavailable("MCP sunucusuna ulaşılamadı (ConnectError).")
+
+    monkeypatch.setenv("EGRESS_ALLOW_HTTP_LOCAL", "1")
+    monkeypatch.setattr(mcp_client, "list_tools", down)
+    cases = [{"id": "m01", "setup": {"mcp_servers": [{"name": "odeme", "auth": "none", "tools": []}]}}]
+    assert "examples.billing_mcp --no-auth" in mcp_preflight(cases)
+    assert mcp_preflight([{"id": "p01"}]) is None
+    monkeypatch.setattr(mcp_client, "list_tools", lambda ep, timeout=10: MCP_TOOLS)
+    assert mcp_preflight(cases) is None

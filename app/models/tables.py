@@ -29,6 +29,7 @@ from .enums import (
     ArticleStatus,
     DeliveryStatus,
     JobStatus,
+    McpAuth,
     MessageKind,
     Priority,
     Role,
@@ -272,6 +273,8 @@ class AgentRun(TenantScoped, Base):
     # Kim başlattı (Aşama 1c): e-posta ya da "api:<ad>"; user_id API anahtarında boş.
     started_by: Mapped[str | None] = mapped_column(String(100))
     started_by_user_id: Mapped[int | None] = mapped_column()
+    # Görev bir talep için başladıysa (widget, talep sayfası): yazma araçları sadece bu talebe yazar.
+    target_ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
 
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.step_no")
 
@@ -574,3 +577,26 @@ class CrawlSource(TenantScoped, Base):
                       CheckConstraint("max_pages BETWEEN 1 AND 1000", name="ck_crawl_max_pages"),
                       CheckConstraint("max_depth BETWEEN 0 AND 5", name="ck_crawl_max_depth"),
                       CheckConstraint("interval_days BETWEEN 1 AND 30", name="ck_crawl_interval"))
+
+
+# ---------- Dış MCP sunucuları (DECISIONS #55) ----------
+
+class McpServer(TenantScoped, Base):
+    """Kiracının bağladığı dış MCP sunucusu. Token saklanmaz: token_version'dan türetilir
+    (services/mcp_servers.py::token_for). tools: son araç listesi; enabled_tools: ajana açılanlar."""
+    __tablename__ = "mcp_servers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(20))  # ajandaki araç öneki: <name>__<araç>; değişmez
+    label: Mapped[str] = mapped_column(String(40))  # panelde görünen ad (serbest); name bundan türetilir
+    url: Mapped[str] = mapped_column(String(500))
+    auth: Mapped[McpAuth] = mapped_column(enum_col(McpAuth))
+    token_version: Mapped[int] = mapped_column(default=1)
+    tools: Mapped[list] = mapped_column(JSONB, default=list)
+    enabled_tools: Mapped[list] = mapped_column(JSONB, default=list)
+    active: Mapped[bool] = mapped_column(default=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = created_at_col()
+
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_mcp_servers_tenant_name"),)

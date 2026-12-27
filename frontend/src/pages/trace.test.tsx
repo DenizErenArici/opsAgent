@@ -25,6 +25,24 @@ describe('İz ayrıntısı', () => {
     expect(screen.getByText('EPOSTA_1')).toHaveAttribute('data-masked')
   })
 
+  it('dış MCP aracı okunur adla ve sunucunun görünen adıyla gösterilir; teknik ad ayrıntıda', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({
+      steps: [step(1, 'odeme__get_invoice', { invoice_no: 'FTR-2026-1001' }, { content: '449,00 TL' })],
+      external_tools: { odeme__get_invoice: { server: 'Ödeme sistemi', tool: 'get_invoice',
+        description: 'Fatura numarasıyla fatura durumu: tutar, durum, ödeme tarihi, not.' } } }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByText('Fatura numarasıyla fatura durumu')).toBeInTheDocument()
+    expect(screen.getByText('Dış sistem: Ödeme sistemi')).toBeInTheDocument()
+    expect(screen.getByText('odeme__get_invoice', { selector: '[data-technical]' })).toBeInTheDocument()
+  })
+
+  it('sunucusu silinmiş dış araç ham addan okunur ad alır', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ steps: [step(1, 'odeme__get_invoice', {}, { content: 'x' })] }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByText('Get invoice')).toBeInTheDocument()
+    expect(screen.getByText('Dış sistem: odeme')).toBeInTheDocument()
+  })
+
   it('search_docs çıktısı kaynak listesi olarak okunur', async () => {
     const results = [{ ref: 'İade politikası §2', content: '14 gün içinde iade', stale: true }]
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ steps: [step(1, 'search_docs', { query: 'iade' }, { results })] }) })

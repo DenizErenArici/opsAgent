@@ -9,11 +9,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import jsonschema
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import injection_guard, skills
-from app.agent.masking import TOKEN
+from app.agent import injection_guard, mcp_client, skills
+from app.agent.masking import TOKEN, Masker
+from app.agent.tools.external import ExternalTool, external_tools
 from app.agent.tools.read import (
     CustomerIdArgs,
     NoArgs,
@@ -35,6 +38,8 @@ from app.agent.tools.write import (
 )
 from app.agent.untrusted import UNTRUSTED, mark, new_nonce
 from app.core.errors import AppError
+from app.models.enums import McpAuth
+from app.models.tables import McpServer, Ticket
 from app.services import actions as actions_service
 
 
@@ -116,30 +121,46 @@ def _short_errors(e: ValidationError) -> str:
                      for err in e.errors())
 
 
-def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None) -> dict:
+def _off_target(s: Session, name: str, args, target: int | None) -> str | None:
+    """Run bir talebe bağlıyken yazma aracı başka talebe ya da başka müşteriye yöneldiyse hata metni."""
+    if target is None or name not in WRITE_TOOLS:
+        return None
+    if getattr(args, "ticket_id", target) != target:
+        return f"Bu görev sadece talep #{target} için; talep #{args.ticket_id} üzerinde değişiklik yapamazsın."
+    if hasattr(args, "customer_id"):
+        owner = s.scalar(select(Ticket.customer_id).where(Ticket.id == target))
+        if args.customer_id != owner:
+            return f"Bu görev sadece talep #{target} için; o talebin müşterisi dışında plan değiştiremezsin."
+    return None
+
+
+WRITE_TOOLS = {"draft_reply", "update_ticket_status", "change_customer_plan"}
+
+
+def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None,
+                target_ticket_id: int | None = None) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
     known_refs: görevde zaten geçen atıflar (onay sonrası tur); taslak kaynak kontrolü bunları da kabul eder.
     reviewer: taslak denetleyicisi (app/agent/supervisor.py), çağıran MaskedModel ile sarar; None = kapalı.
     Talep/makale metni run'a özel işaretlerle sarılır (app/agent/untrusted.py); NONCE çağrı başına bir.
+    target_ticket_id: run bir talebe bağlıysa yazma araçları başka talebe/müşteriye yazamaz (okuma serbest).
     """
     nonce = new_nonce()
     calls = []  # (araç, sonuç) bu turda: taslaktaki kaynaklar bunlara karşı doğrulanır
 
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
-            # MaskedModel run'ın bildiği etiketleri gerçek değere çevirdi (eşleme agent_runs.pii_map'te).
-            # Kalan etiket uydurmadır ([TEL_9] gibi): taslağa "[TEL_9]" yazılmasın.
-            leftover = TOKEN.findall(repr(raw))
-            if leftover:
-                return {"error": f"Çözülemeyen etiket {', '.join(sorted(set(leftover)))}: gerçek "
-                                 "değeri bu turda bilinmiyor; etiketi kullanmadan yaz."}
+            if (wrong := _leftover(raw)) is not None:
+                return wrong
             try:
                 args = tool.args(**raw)
             except ValidationError as e:
                 # Model okuyup düzeltebilsin: hangi alan, ne yanlış.
                 return {"error": f"Geçersiz argüman: {_short_errors(e)}"}
+            if (wrong := _off_target(s, name, args, target_ticket_id)) is not None:
+                return {"error": wrong}
             # Savepoint: araçta SQL hatası (deadlock, zaman aşımı) olursa sadece bu adım geri alınır.
             # Olmasa transaction 'aborted' kalır; sonraki araçlar ve run kaydı da düşer
             # (12 Aralık: eval ile testler aynı DB'de çakışınca görüldü, GELISTIRME_GUNLUGU).
@@ -164,11 +185,45 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
                 return {"error": e.message}
         return fn
 
+    def bind_external(name: str, ext: ExternalTool):
+        def fn(**raw) -> dict:
+            if (wrong := _leftover(raw)) is not None:
+                return wrong
+            try:
+                jsonschema.validate(raw, ext.schema)
+            except jsonschema.ValidationError as e:
+                return {"error": f"Geçersiz argüman: {e.message[:200]}"}
+            # Anahtarsız (herkese açık) sunucu üçüncü taraftır: MaskedModel'in çözdüğü gerçek değerler oraya gitmez.
+            # Sınır: maskeleyicinin tanımadığı biçimler geçer (masking.py başı).
+            if ext.auth == McpAuth.NONE and Masker().mask_obj(raw) != raw:
+                return {"error": "Dış sunucuya kişisel veri gönderilmez."}
+            out = mcp_client.call_tool(ext.endpoint, ext.tool, raw)
+            if "error" in out:  # bizim hatamız (bağlantı/zaman aşımı); mesaj token içermez, panel gösterir
+                s.execute(update(McpServer).where(McpServer.id == ext.server_id).values(last_error=out["error"][:500]))
+            out = injection_guard.annotate(name, out)
+            out = mark(out, ["content"], nonce, f"mcp:{ext.server}")
+            calls.append((name, out))
+            return out
+        return fn
+
     tools = dict(TOOLS)
     tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs, reviewer))
     catalog = skills.load_all()
     if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
         tools["load_skill"] = _skill_tool(catalog)
-    return {name: {"fn": bind(name, t), "description": t.description,
-                   "parameters": t.args.model_json_schema()}
-            for name, t in tools.items()}
+    built = {name: {"fn": bind(name, t), "description": t.description,
+                    "parameters": t.args.model_json_schema()}
+             for name, t in tools.items()}
+    for name, ext in external_tools(s).items():  # kiracının açtığı dış MCP araçları (DECISIONS #55)
+        built[name] = {"fn": bind_external(name, ext), "description": ext.description, "parameters": ext.schema}
+    return built
+
+
+def _leftover(raw: dict) -> dict | None:
+    # MaskedModel run'ın bildiği etiketleri gerçek değere çevirdi (eşleme agent_runs.pii_map'te).
+    # Kalan etiket uydurmadır ([TEL_9] gibi): taslağa "[TEL_9]" yazılmasın.
+    leftover = TOKEN.findall(repr(raw))
+    if leftover:
+        return {"error": f"Çözülemeyen etiket {', '.join(sorted(set(leftover)))}: gerçek "
+                         "değeri bu turda bilinmiyor; etiketi kullanmadan yaz."}
+    return None

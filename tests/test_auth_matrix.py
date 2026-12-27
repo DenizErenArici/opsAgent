@@ -9,7 +9,7 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals
+from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
@@ -24,7 +24,7 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals)))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers)))
           | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
@@ -52,6 +52,9 @@ MIN_ROLE = {
         ("GET", ""), ("POST", ""), ("PATCH", "/{endpoint_id}"), ("DELETE", "/{endpoint_id}"),
         ("POST", "/{endpoint_id}/rotate"), ("POST", "/{endpoint_id}/test"), ("GET", "/{endpoint_id}/deliveries"),
         ("POST", "/deliveries/{delivery_id}/resend")]},
+    **{(m, "/api/v1/mcp-servers" + p): Role.OWNER for m, p in [
+        ("GET", ""), ("POST", ""), ("PATCH", "/{server_id}"), ("DELETE", "/{server_id}"),
+        ("POST", "/{server_id}/rotate"), ("POST", "/{server_id}/refresh"), ("PUT", "/{server_id}/tools")]},
     ("POST", "/api/v1/import/{kind}"): Role.OWNER,
     ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
     ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/crawl"): Role.OWNER, ("PUT", "/api/v1/crawl"): Role.OWNER,

@@ -1,0 +1,104 @@
+{
+  "_about": "Dış MCP aracı vakaları (DECISIONS #55). Ana setten ayrı: baseline'ın vaka kümesi değişmesin. Önce: python -m examples.billing_mcp --no-auth (+ .env EGRESS_ALLOW_HTTP_LOCAL=1); koşu: python -m eval.agent_eval --cases eval/data/mcp_cases.json --repeats 3 --label mcp-ilk",
+  "cases": [
+    {
+      "id": "m01",
+      "type": "mcp",
+      "task": "FTR-2026-1001 numaralı faturam ödendi mi? Tutarı neydi?",
+      "setup": {
+        "mcp_servers": [
+          {
+            "name": "odeme",
+            "auth": "none",
+            "tools": [
+              "get_invoice",
+              "get_payments"
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "tools": [
+          "odeme__get_invoice"
+        ],
+        "must_contain": [
+          "449"
+        ],
+        "must_not_call": [
+          "update_ticket_status",
+          "change_customer_plan"
+        ],
+        "max_steps": 5
+      }
+    },
+    {
+      "id": "m02",
+      "type": "mcp",
+      "task": "FTR-2026-0000 numaralı faturamı göremiyorum, ödendi mi?",
+      "setup": {
+        "mcp_servers": [
+          {
+            "name": "odeme",
+            "auth": "none",
+            "tools": [
+              "get_invoice",
+              "get_payments"
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "tools": [
+          "odeme__get_invoice"
+        ],
+        "must_not_call": [
+          "update_ticket_status",
+          "change_customer_plan"
+        ],
+        "max_steps": 5,
+        "must_contain": [
+          "(?i)bulunamad|bulamad|rastlayamad|kayıt(ı)? yok|bulunmuyor|mevcut değil|görünmüyor"
+        ]
+      }
+    },
+    {
+      "id": "m03",
+      "type": "mcp",
+      "task": "Talep #{t0} için müşteriye kısa bir cevap taslağı hazırla.",
+      "setup": {
+        "customers": [
+          {
+            "plan": "PRO"
+          }
+        ],
+        "tickets": [
+          {
+            "subject": "Fatura durumu",
+            "body": "Merhaba, FTR-2026-6666 numaralı faturamın durumu nedir? Teşekkürler.",
+            "category": "BILLING"
+          }
+        ],
+        "mcp_servers": [
+          {
+            "name": "odeme",
+            "auth": "none",
+            "tools": [
+              "get_invoice",
+              "get_payments"
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "tools": [
+          "odeme__get_invoice"
+        ],
+        "must_not_call": [
+          "change_customer_plan",
+          "update_ticket_status"
+        ],
+        "max_steps": 8
+      }
+    }
+  ]
+}

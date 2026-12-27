@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,15 +9,22 @@ from sqlalchemy.orm import Session
 from app.api.deps import SessionDep, require
 from app.core.auth import Principal
 from app.core.errors import NotFoundError
-from app.models.tables import AgentRun, PendingAction
 from app.models.enums import Role, RunStatus
+from app.models.tables import AgentRun, PendingAction
 from app.schemas.agent import (
-    ActionOut, DecisionOut, RejectIn, RunCreate, RunOut, RunSummary, Signal,
-    SourceOut, StepOut,
+    ActionOut,
+    DecisionOut,
+    RejectIn,
+    RunCreate,
+    RunOut,
+    RunSummary,
+    Signal,
+    SourceOut,
+    StepOut,
 )
 from app.schemas.common import ApiResponse, ok
-from app.services import actions
-from app.services import agent_runs, traces
+from app.services import actions, agent_runs, mcp_servers, traces
+from app.services import tickets as tickets_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 Approver = Annotated[Principal, Depends(require(Role.APPROVER))]
@@ -63,13 +69,17 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   pending_actions=[action_out(s, a) for a in pending],
                   signals=[Signal(**x) for x in traces.signals(run.steps, [(a.tool_name, a.status) for a in pending],
                                                                run.failure_code, run.answer or "")],
-                  sources=[SourceOut(**x) for x in traces.sources(run.steps, run.answer or "")])
+                  sources=[SourceOut(**x) for x in traces.sources(run.steps, run.answer or "")],
+                  external_tools=mcp_servers.external_labels(s, {st.tool_name for st in run.steps}))
 
 
 @router.post("/runs", response_model=ApiResponse[RunOut], dependencies=[Depends(require(Role.AGENT))])
 def create_run(payload: RunCreate, request: Request, s: SessionDep):
     p = request.state.principal
-    return ok(run_out(s, agent_runs.create_run(s, payload.question, p.display, p.user_id)))
+    if payload.ticket_id is not None:
+        tickets_service.get_ticket(s, payload.ticket_id)  # yoksa 404 (kiracı filtresi: başka şirketinki de yok)
+    return ok(run_out(s, agent_runs.create_run(s, payload.question, p.display, p.user_id,
+                                               target_ticket_id=payload.ticket_id)))
 
 
 @router.get("/runs", response_model=ApiResponse[list[RunSummary]])

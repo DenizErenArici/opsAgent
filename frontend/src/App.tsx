@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe } from 'lucide-react'
+import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe, Plug } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
@@ -24,6 +24,7 @@ import RunDetail from './pages/RunDetail'
 import TicketDetail from './pages/TicketDetail'
 import Tickets from './pages/Tickets'
 import Webhooks from './pages/Webhooks'
+import McpSettings from './pages/McpSettings'
 import { LogoMark } from './Logo'
 
 function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string }) {
@@ -131,6 +132,7 @@ export default function App() {
               <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
               <Item to="/settings/widget" icon={MessageSquare} label={t('nav.widget')} />
               <Item to="/settings/crawl" icon={Globe} label={t('nav.crawl')} />
+              <Item to="/settings/mcp" icon={Plug} label={t('nav.mcp')} />
             </Group>
           )}
         </nav>
@@ -156,6 +158,7 @@ export default function App() {
             <Route path="/articles/:id/edit" element={<ArticleEdit />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/settings/webhooks" element={<Webhooks />} />
+            <Route path="/settings/mcp" element={<McpSettings />} />
             <Route path="/settings/data" element={<DataIO />} />
             <Route path="/settings/widget" element={<WidgetSettings />} />
             <Route path="/settings/crawl" element={<CrawlSettings />} />

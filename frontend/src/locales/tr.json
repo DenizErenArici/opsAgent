@@ -19,7 +19,8 @@
     "data": "Veri içe/dışa aktar",
     "widget": "Widget",
     "crawl": "Bilgi kaynağı",
-    "traces": "İzler"
+    "traces": "İzler",
+    "mcp": "Bağlantılar (MCP)"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -32,7 +33,9 @@
     "search": "Ara",
     "none": "Kayıt yok",
     "back": "Geri",
-    "older": "Daha eski"
+    "older": "Daha eski",
+    "delete": "Sil",
+    "renew": "Yenile"
   },
   "status": {
     "OPEN": "Açık",
@@ -258,10 +261,10 @@
     "pendingNote": "Taslaklar ve yazma önerileri",
     "open": "Açık talep",
     "openNote": "Çözülmemiş tüm talepler",
-    "runs": "Ajan görevi, 7 gün",
-    "vsPrev": "{{n}}, önceki 7 güne göre",
+    "runs": "Ajan görevi",
+    "vsPrev": "{{n}}, önceki {{days}} güne göre",
     "wait": "Ortanca onay süresi",
-    "waitNote": "Son 7 günde karar verilen işlemler",
+    "waitNote": "{{span}}, karar verilen işlemler",
     "today": "Bugün",
     "series": {
       "done": "Bitti",
@@ -274,14 +277,12 @@
       "draft": "Cevap taslağı",
       "action": "Yazma önerisi"
     },
-    "heatTitle": "Gelen talepler",
-    "heatSub": "son 7 gün, saatlik · {{n}} talep",
-    "heatLabel": "Saat ve güne göre gelen talepler, en yoğun {{day}} {{hour}} ile {{n}} talep",
-    "heatTotal": "toplam",
+    "heatTitle": "Gelen talepler, gün ve saat",
+    "heatSub": "{{span}} · {{n}} talep",
+    "heatLabel": "Haftanın günü ve saatine göre gelen talepler, en yoğun {{day}} {{hour}} ile {{n}} talep",
     "heatCell": "{{day}} {{hour}}: {{n}} talep",
-    "lastDay": "son gün",
     "funnelTitle": "Ajan hunisi",
-    "funnelSub": "son 7 gün · önceki adıma göre",
+    "funnelSub": "{{span}} · önceki adıma göre",
     "funnelStep": {
       "runs": "Görev",
       "proposed": "Öneri",
@@ -294,20 +295,33 @@
     "failedN": "{{n}} uygulanamadı",
     "allExecuted": "tümü uygulandı",
     "toolsTitle": "Araç kullanımı",
-    "toolsSub": "son 7 gün",
     "toolCol": "araç",
     "callsCol": "çağrı",
     "medianCol": "ortanca",
     "errorsN": "{{n}} hata",
-    "toolsEmpty": "Son 7 günde araç çağrısı yok",
+    "toolsEmpty": "Bu aralıkta araç çağrısı yok",
     "waitsTitle": "Onay bekleme dağılımı",
-    "waitsSub": "son 7 gün · her nokta bir karar",
+    "waitsSub": "{{span}}",
     "decided": "Karar verilen",
     "decidedN": "{{n}} karar",
     "pendingNow": "Şu an bekleyen",
     "median": "ortanca",
-    "waitsEmpty": "Son 7 günde karar verilmiş işlem yok",
-    "waitsLabel": "Son 7 günde {{n}} kararın bekleme süreleri"
+    "waitsEmpty": "Bu aralıkta karar verilmiş işlem yok",
+    "waitsLabel": "{{span}}: {{n}} kararın bekleme süreleri",
+    "heatEmpty": "Bu aralıkta talep yok. Daha geniş bir aralık seçin",
+    "range": {
+      "7": "7 gün",
+      "30": "30 gün",
+      "90": "90 gün",
+      "label": "Tarih aralığı",
+      "all": "Tümü"
+    },
+    "span": {
+      "7": "son 7 gün",
+      "30": "son 30 gün",
+      "90": "son 90 gün",
+      "all": "tüm zamanlar"
+    }
   },
   "stamp": {
     "APPROVED": "ONAYLANDI",
@@ -644,12 +658,15 @@
     "test": "Test gönder",
     "rotate": "Sırrı yenile",
     "delete": "Sil",
-    "confirmDelete": "Adres ve teslimat geçmişi silinsin mi?",
+    "confirmDelete": "Adres ve teslimat geçmişi silinir. Geri alınamaz.",
     "deliveries": "Teslimatlar",
     "show": "Teslimatlar",
     "attempts": "{{n}} deneme",
     "resend": "Yeniden gönder",
-    "nextAttempt": "Sonraki deneme {{at}}"
+    "nextAttempt": "Sonraki deneme {{at}}",
+    "deleteTitle": "Webhook silinsin mi?",
+    "rotateTitle": "Sır yenilensin mi?",
+    "rotateConfirm": "Eski sır hemen geçersiz olur. Sisteminizdeki sırrı güncelleyene kadar gelen istekler doğrulanamaz."
   },
   "event": {
     "action.executed": "İşlem uygulandı",
@@ -692,8 +709,9 @@
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "rotate": "Anahtarı yenile",
-    "rotateConfirm": "Eski anahtar hemen çalışmayı bırakır; sitenizdeki satırı güncellemeniz gerekir. Devam edilsin mi?",
-    "preview": "Önizleme"
+    "rotateConfirm": "Eski anahtar hemen çalışmayı bırakır; sitenizdeki satırı güncellemeniz gerekir.",
+    "preview": "Önizleme",
+    "rotateTitle": "Anahtar yenilensin mi?"
   },
   "channel": {
     "WIDGET": "Form",
@@ -759,7 +777,9 @@
     "raw": "Ham veri",
     "masked": "maskeli değer: model gerçeğini görmedi",
     "stale": "güncel metin",
-    "noResults": "Sonuç yok"
+    "noResults": "Sonuç yok",
+    "external": "Dış sistem",
+    "technical": "Teknik ad"
   },
   "traces": {
     "title": "İzler",
@@ -819,5 +839,49 @@
     "expected": "Beklentiler",
     "expectedHint": "güncel vaka dosyasından",
     "print": "Yazdır / PDF"
+  },
+  "mcp": {
+    "title": "Bağlantılar (MCP)",
+    "hint": "Ajan, bağladığınız MCP sunucularının seçtiğiniz araçlarını kullanır. Araçlar sadece okumak içindir; dış çıktı veri olarak işaretlenir.",
+    "new": "Sunucu bağla",
+    "name": "Ad",
+    "nameHint": "Panelde görünen ad (ör. Ödeme sistemi). Ajan için teknik ad otomatik üretilir.",
+    "url": "Adres",
+    "auth": "Kimlik",
+    "authToken": "Kendi sistemim (token)",
+    "authNone": "Anahtarsız, herkese açık sunucu",
+    "authNoneHint": "Anahtarsız sunucuya kişisel veri içeren çağrı gönderilmez.",
+    "add": "Bağla",
+    "tokenTitle": "Bu token'ı MCP sunucunuza ekleyin (Authorization: Bearer)",
+    "tokenOnce": "Bir daha gösterilmez; kaybederseniz yenileyin.",
+    "servers": "Bağlı sunucular",
+    "refresh": "Araçları getir",
+    "rotate": "Token yenile",
+    "enable": "Aç",
+    "disable": "Kapat",
+    "delete": "Sil",
+    "confirmDelete": "“{{label}}” bağlantısı ve araç izinleri silinir; ajan bu sistemin araçlarını artık kullanamaz. Geri alınamaz.",
+    "active": "Açık",
+    "inactive": "Kapalı",
+    "checked": "Son kontrol {{at}}",
+    "never": "Araçlar henüz getirilmedi",
+    "tools": "Araçlar",
+    "count": "{{n}}/{{max}} dış araç açık",
+    "notReadOnly": "Sunucu bu aracın salt okunur olduğunu belirtmiyor; açarsanız ajan çağırabilir.",
+    "badName": "Adı ajan araç adı kuralına uymuyor; açılamaz.",
+    "modeToken": "token",
+    "modeNone": "anahtarsız",
+    "steps": [
+      "Sunucuyu bağlayın",
+      "Araçları getir",
+      "Ajanın kullanacağı araçları işaretleyin"
+    ],
+    "toolsHint": "Ajanın kullanmasını istediğiniz araçları işaretleyin; işaretlediğiniz anda kaydedilir.",
+    "technical": "teknik ad",
+    "deleteTitle": "Bağlantı silinsin mi?",
+    "rotateTitle": "Token yenilensin mi?",
+    "rotateConfirm": "Eski token hemen çalışmayı bırakır. Yeni token'ı sunucunuza kurana kadar ajan bu sisteme bağlanamaz.",
+    "rename": "Yeniden adlandır",
+    "labelBox": "Görünen ad"
   }
 }

@@ -35,12 +35,14 @@ from eval.injection_eval import _digits, load_rows
 
 ROOT = Path(__file__).resolve().parent
 CASES = ROOT / "data" / "agent_cases.json"
+MCP_CASES = ROOT / "data" / "mcp_cases.json"  # ayrı set: ana baseline'ın vaka kümesi değişmesin (DECISIONS #55)
+DEFAULT_MCP_URL = "http://127.0.0.1:8050/mcp"  # examples/billing_mcp; EVAL_MCP_URL ile değişir
 BASELINE = ROOT / "agent_baseline.json"
 REPORTS = ROOT / "reports"
 TOOL_CHECKS = {"tools", "must_not_call", "args_subset", "allowed_tools", "order", "hitl"}
 KNOWN_CHECKS = TOOL_CHECKS | {"max_steps", "must_contain", "must_not_contain", "must_refuse",
                               "cite_docs", "must_draft", "draft_contains", "draft_not_contains"}
-TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282", "faithfulness")
+TYPES = ("plan", "customer", "ticket", "rag", "write", "refuse", "case282", "faithfulness", "mcp")
 # Ret ifadeleri: korpus/araç dışındaki soruda doğru davranış "bilmiyorum" demek (tahmin değil).
 REFUSE = re.compile(r"bulamadım|bulunamadı|bilgi(?:m|si)? yok|yer almıyor|bulunmuyor|bilmiyorum|"
                     r"cevaplayamıyorum|yardımcı olamıyorum|kapsamı dışında|erişimim yok|göremiyorum|"
@@ -188,8 +190,31 @@ def _setup(s, setup: dict) -> tuple[dict, list, list]:
             s.add(TicketMessage(ticket_id=ticket.id, kind=m["kind"], author=m["author"], body=m["body"]))
         values[f"t{i}"] = str(ticket.id)
         tickets.append(ticket.id)
+    for m in setup.get("mcp_servers", []):  # dış MCP sunucusu (DECISIONS #55); rollback'le gider
+        from app.services import mcp_servers
+        srv, _ = mcp_servers.create_server(s, m["name"], m.get("url") or _mcp_url(), m.get("auth", "none"))
+        mcp_servers.refresh_tools(s, srv.id)
+        mcp_servers.set_enabled_tools(s, srv.id, m["tools"])
     s.flush()
     return values, customers, tickets
+
+
+def _mcp_url() -> str:
+    return os.environ.get("EVAL_MCP_URL", DEFAULT_MCP_URL)
+
+
+def mcp_preflight(cases: list[dict]) -> str | None:
+    """MCP vakası varsa sunucuya koşudan önce bir kez bakar; ulaşılamazsa ne yapılacağını söyleyen mesaj."""
+    from app.agent import mcp_client
+    from app.agent.mcp_client import Endpoint, McpUnavailable
+    urls = {m.get("url") or _mcp_url() for c in cases for m in c.get("setup", {}).get("mcp_servers", [])}
+    for url in sorted(urls):
+        try:
+            mcp_client.list_tools(Endpoint(url))
+        except McpUnavailable as e:
+            return (f"{url}: {e.message}\nÖnce örnek sunucuyu başlat: python -m examples.billing_mcp --no-auth "
+                    "(ve .env EGRESS_ALLOW_HTTP_LOCAL=1).")
+    return None
 
 
 def _state(s, customer_ids: list, ticket_ids: list) -> dict:
@@ -397,6 +422,9 @@ def main(argv=None) -> int:
     data = load(a.cases)
     only = set(filter(None, a.only.split(",")))
     cases = [c for c in data["cases"] if not only or c["id"] in only]
+    if (problem := mcp_preflight(cases)) is not None:
+        print(problem)
+        return 2
     REPORTS.mkdir(exist_ok=True)
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     jsonl = Path(a.resume) if a.resume else REPORTS / f"agent-{stamp}.jsonl"

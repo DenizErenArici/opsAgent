@@ -72,4 +72,7 @@ def annotate(tool: str, out: dict) -> dict:
             s = _suspicion(clf, r["content"])
             results.append({**r, "suspicion": s} if s else r)
         return {**out, "results": results}
+    elif "__" in tool and out.get("content"):  # dış MCP aracı (<sunucu>__<araç>): çıktısı da dış veri
+        if s := _suspicion(clf, out["content"]):
+            return {**out, "suspicion": s}
     return out

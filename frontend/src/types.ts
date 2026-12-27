@@ -138,7 +138,11 @@ export interface Run {
   pending_actions: Action[]
   signals?: Signal[]
   sources?: Source[]
+  external_tools?: Record<string, ExternalTool>
 }
+
+/** Dış MCP adımının okunur adı (run cevabındaki harita; sunucu silinmişse yok). */
+export interface ExternalTool { server: string; tool: string; description: string }
 
 export interface RunSummary {
   id: string
@@ -187,8 +191,6 @@ export interface QueueItem {
   created_at: string
 }
 
-export interface HeatDay { day: string; hours: number[] }
-
 export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; rejected: number; pending: number }
 
 export interface ToolUse { name: string; calls: number; median_ms: number | null; errors: number }
@@ -196,12 +198,13 @@ export interface ToolUse { name: string; calls: number; median_ms: number | null
 export interface Overview {
   pending_approvals: number
   open_tickets: number
-  runs_7d: number
-  runs_prev_7d: number
+  range_days: number | null
+  runs: number
+  runs_prev: number | null
   approval_wait_minutes: number | null
   runs_by_day: DayRuns[]
   queue: QueueItem[]
-  heat: HeatDay[]
+  heat: number[][] // 7 gün (Pzt=0) × 24 saat
   funnel: Funnel
   tools: ToolUse[]
   waits: number[]
@@ -263,4 +266,10 @@ export interface CaseTrace {
 export interface EvalCompare {
   a: ReportMeta; b: ReportMeta; metrics: Record<string, (number | null)[]>
   cases: { id: string; task: string; a: boolean | null; b: boolean | null }[]
+}
+
+export interface McpTool { name: string; description: string; read_only: boolean | null; agent_name: string | null }
+export interface McpServer {
+  id: number; name: string; label: string; url: string; auth: 'token' | 'none'; token_version: number; active: boolean
+  enabled_tools: string[]; tools: McpTool[]; last_checked_at: string | null; last_error: string | null; created_at: string
 }

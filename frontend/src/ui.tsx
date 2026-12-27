@@ -1,9 +1,10 @@
 // Ortak parçalar (shadcn deseni: kod bizde, varyantlar cva ile). Renk sadece anlam taşır.
+import { AlertDialog } from '@base-ui/react/alert-dialog'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { clsx, type ClassValue } from 'clsx'
 import { AlertCircle, Inbox, LoaderCircle } from 'lucide-react'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
@@ -28,6 +29,37 @@ const button = cva(
 export function Button({ variant, size, className, type = 'button', ...props }:
   ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof button>) {
   return <button type={type} className={cn(button({ variant, size }), className)} {...props} />
+}
+
+/**
+ * Geri alınamayan ya da dışarıyı etkileyen işlem için panel içi onay penceresi (tarayıcının confirm'ü yerine).
+ * Tetikleyici normal Button; pencerede başlık, sonucu anlatan açıklama, Vazgeç + onay. Odak pencerede kalır,
+ * Esc ve Vazgeç kapatır (Base UI AlertDialog: dışarı tıklamak kapatmaz). tone="danger": silme gibi işlemler.
+ * Hesap silme gibi ileride gelecek işlemler de bunu kullanır.
+ */
+export function ConfirmButton({ title, description, confirmLabel, onConfirm, tone = 'default', children, ...trigger }:
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & VariantProps<typeof button> & {
+    title: string; description: ReactNode; confirmLabel: string; onConfirm: () => void; tone?: 'default' | 'danger'
+  }) {
+  const { t } = useTranslation()
+  return (
+    <AlertDialog.Root>
+      <AlertDialog.Trigger render={<Button {...trigger} />}>{children}</AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-ink/25 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-card p-5 shadow-[0_12px_32px_rgba(0,0,0,0.12)] outline-none transition-[scale,opacity] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+          <AlertDialog.Title className="text-[15px] font-medium text-ink">{title}</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-[13px] leading-5 text-ink-2">{description}</AlertDialog.Description>
+          <div className="mt-5 flex justify-end gap-2">
+            <AlertDialog.Close render={<Button size="sm" variant="ghost" />}>{t('common.cancel')}</AlertDialog.Close>
+            <AlertDialog.Close render={<Button size="sm" variant={tone === 'danger' ? 'danger' : 'primary'} />} onClick={onConfirm}>
+              {confirmLabel}
+            </AlertDialog.Close>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  )
 }
 
 // Durum: renkli hap değil, nokta + metin. Nokta rengi sonucu söyler.
@@ -130,4 +162,18 @@ export function ErrorText({ error, prefix }: { error: unknown; prefix?: string }
       <span>{prefix && `${prefix}: `}{(error as Error).message}</span>
     </p>
   )
+}
+
+/** Kutunun gerçek genişliği: grafik o genişlikte çizilir, viewBox büyütüp küçültmez (yazılar hep 11px). */
+export function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, w] as const
 }
