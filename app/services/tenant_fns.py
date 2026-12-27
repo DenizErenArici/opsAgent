@@ -12,7 +12,7 @@ from app.core.errors import ConflictError, ForbiddenError, ServiceUnavailableErr
 
 # Sadece bu adlar çağrılabilir: ad SQL'e metin olarak girer.
 ALLOWED = {"create_tenant", "invite_lookup", "accept_invite", "team_members", "set_member_role", "remove_member",
-           "clone_demo_tenant", "purge_demo_tenants"}
+           "clone_demo_tenant", "purge_demo_tenants", "purge_expired_rows"}
 MESSAGES = {
     "invite_invalid": "Davet geçersiz ya da süresi dolmuş.",
     "last_owner": "Şirketin son sahibi çıkarılamaz ya da rolü düşürülemez. Önce başka birini sahip yapın.",

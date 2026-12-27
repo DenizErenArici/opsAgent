@@ -19,6 +19,10 @@ class UnsafeUrl(ValueError):
     pass
 
 
+class Unresolved(UnsafeUrl):
+    """Ad çözülemedi: geçici olabilir (DNS takıldı). Yeniden deneyen çağıran (webhook) bunu ağ hatası sayar."""
+
+
 def _local_http_allowed() -> bool:
     return "1" in (os.environ.get("EGRESS_ALLOW_HTTP_LOCAL", "").strip(), os.environ.get("WEBHOOK_ALLOW_HTTP_LOCAL", "").strip())
 
@@ -66,10 +70,10 @@ def check_url(url: str, *, resolve=None) -> str:
         try:
             infos = (resolve or socket.getaddrinfo)(host, port or 443, type=socket.SOCK_STREAM)
         except (socket.gaierror, UnicodeError):
-            raise UnsafeUrl(f"Adres çözülemedi: {host}") from None
+            raise Unresolved(f"Adres çözülemedi: {host}") from None
         ips = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos]
     if not ips:
-        raise UnsafeUrl(f"Adres çözülemedi: {host}")
+        raise Unresolved(f"Adres çözülemedi: {host}")
     for ip in ips:
         if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
             ip = ip.ipv4_mapped

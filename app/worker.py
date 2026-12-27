@@ -135,11 +135,13 @@ def housekeeping_due(now: datetime) -> bool:
 
 
 def housekeeping(s: Session, now: datetime) -> int:
-    """Platform tablolarının temizliği: süresi çoktan dolmuş hız sınırı sayaçları (dönüş: silinen satır)
-    ve süresi dolan demo şirketleri (Aşama 6a; sayısı log'a)."""
+    """Platform tablolarının temizliği: süresi çoktan dolmuş hız sınırı sayaçları (dönüş: silinen satır),
+    süresi dolan demo şirketleri (Aşama 6a) ve eski kod/oturum/bitmiş iş satırları (sayıları log'a)."""
     demos = tenant_fns.call_rows(s, "purge_demo_tenants", p_ttl=config.DEMO_TTL)[0][0]
     if demos:
         logger.info("temizlik: %d demo şirketi silindi", demos)
+    if rows := tenant_fns.call_rows(s, "purge_expired_rows")[0][0]:
+        logger.info("temizlik: %d eski kod/oturum/iş satırı silindi", rows)
     return ratelimit.purge_expired(s, timedelta(days=1))
 
 

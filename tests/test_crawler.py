@@ -319,3 +319,49 @@ def test_jinja_form_readonly_and_status_change_with_crlf(client, db):
                                                     "body": a.body.replace("\n", "\r\n")}, follow_redirects=False)
     assert r.status_code == 303
     assert a.status == ArticleStatus.DRAFT
+
+
+def test_crawl_does_not_lock_source_row(postgres):
+    """Denetim (28 Aralık): tarama sürerken sahip ayarları kaydedebilsin. Eskiden tarama kaynak satırını
+    transaction sonuna kadar FOR UPDATE ile tutuyordu; kaydetme taramanın bitmesini (2 saate kadar) bekliyordu."""
+    from sqlalchemy import text
+
+    from app.core.db import require_owner_engine, tenant_session
+    owner = require_owner_engine()
+    with owner.begin() as c:
+        tid = c.execute(text("INSERT INTO tenants (slug, name, description, kind) "
+                             "VALUES ('tarama-kilit', 'Tarama Kilit', '', 'SIGNUP') RETURNING id")).scalar()
+        sid = c.execute(text("INSERT INTO crawl_sources (tenant_id, start_url, active, max_pages, max_depth, "
+                             "interval_days, pages_seen, pages_changed, pages_removed) "
+                             "VALUES (:t, :u, true, 200, 3, 7, 0, 0, 0) RETURNING id"),
+                        {"t": tid, "u": f"{BASE}/"}).scalar()
+    crawling, saver = tenant_session(tid), tenant_session(tid)
+    try:
+        def fetch(url):  # tarama ortasında: başka istek kaynağı günceller
+            saver.execute(text("SET LOCAL lock_timeout = '1s'"))
+            saver.execute(text("UPDATE crawl_sources SET max_pages = max_pages WHERE id = :i"), {"i": sid})
+            saver.rollback()
+            return 404, HTML, "", url
+        crawler.crawl(crawling, {"source_id": sid}, fetch=fetch, sleep=lambda _: None, now=NOW)
+    finally:
+        crawling.rollback()
+        crawling.close()
+        saver.close()
+        with owner.begin() as c:
+            c.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tid})
+
+
+def test_same_source_not_crawled_twice_at_once(db):
+    """Kaynak başına tek tarama: kilit başka bağlantıdaysa iş hiçbir şey yapmadan biter."""
+    from sqlalchemy import text
+
+    from app.core.db import engine
+    src = source(db)
+    site = linked_site()
+    with engine.connect() as other:
+        other.execute(text("SELECT pg_advisory_lock(:k, :i)"), {"k": crawler.CRAWL_LOCK, "i": src.id})
+        try:
+            run(db, src, site)
+        finally:
+            other.execute(text("SELECT pg_advisory_unlock(:k, :i)"), {"k": crawler.CRAWL_LOCK, "i": src.id})
+    assert site.calls == [] and src.last_status is None

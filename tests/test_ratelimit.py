@@ -50,3 +50,32 @@ def test_housekeeping_runs_at_most_hourly():
     worker._last_housekeeping = None
     assert worker.housekeeping_due(t0) and not worker.housekeeping_due(t0 + timedelta(minutes=59))
     assert worker.housekeeping_due(t0 + timedelta(minutes=61))
+
+
+def test_housekeeping_purges_old_codes_sessions_and_jobs(db, as_owner):
+    """Denetim (28 Aralık): eski giriş/kayıt kodları, bitmiş oturumlar ve bitmiş işler silinir; yeniler kalır."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text
+
+    from app import worker
+    old, new = "now() - interval '40 days'", "now()"
+    with as_owner() as s:
+        for when, mail in ((old, "eski@example.com"), (new, "yeni@example.com")):
+            s.execute(text(f"INSERT INTO login_codes (email, code_hash, expires_at, created_at) "
+                           f"VALUES ('{mail}', 'h', {when}, {when})"))
+            s.execute(text(f"INSERT INTO signup_codes (email, code_hash, company_name, description, expires_at, "
+                           f"created_at) VALUES ('{mail}', 'h', 'X', '', {when}, {when})"))
+            s.execute(text(f"INSERT INTO auth_sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at, "
+                           f"created_at) SELECT md5('{mail}'), min(id), 'c', {when}, {when}, {when} FROM users"))
+            s.execute(text(f"INSERT INTO jobs (kind, payload, status, attempts, run_after, created_at, finished_at) "
+                           f"VALUES ('temizlik-testi', '{{\"m\": \"{mail}\"}}', 'DONE', 1, {when}, {when}, {when})"))
+    worker.housekeeping(db, datetime.now(timezone.utc))
+    with as_owner() as s:
+        for table, col in (("login_codes", "email"), ("signup_codes", "email")):
+            assert set(s.scalars(text(f"SELECT {col} FROM {table} WHERE {col} IN ('eski@example.com', "
+                                      "'yeni@example.com')"))) == {"yeni@example.com"}
+        assert s.scalar(text("SELECT count(*) FROM auth_sessions WHERE token_hash IN "
+                             "(md5('eski@example.com'), md5('yeni@example.com'))")) == 1
+        assert list(s.scalars(text("SELECT payload->>'m' FROM jobs WHERE kind = 'temizlik-testi'"))) == \
+            ["yeni@example.com"]

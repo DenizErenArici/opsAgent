@@ -16,7 +16,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.egress import UnsafeUrl, check_url, safe_request
+from app.core.egress import UnsafeUrl, Unresolved, check_url, safe_request
 from app.core.errors import AppError, ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import DeliveryStatus
 from app.models.tables import WebhookDelivery, WebhookEndpoint
@@ -98,6 +98,8 @@ def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = Non
         return
     try:
         check_url(ep.url)  # kayıttan sonra DNS iç ağa dönmüş olabilir
+    except Unresolved:
+        pass  # geçici olabilir: gönderim yeniden çözer, hata orada takvimle yeniden denenir
     except UnsafeUrl as e:
         _fail(d, str(e))
         return
@@ -116,6 +118,8 @@ def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = Non
     try:
         r = post(ep.url, content=body, headers=headers, timeout=TIMEOUT, follow_redirects=False)
         d.last_status_code, error = r.status_code, (None if 200 <= r.status_code < 300 else f"HTTP {r.status_code}")
+    except Unresolved as e:  # DNS takıldı: ağ hatası gibi
+        d.last_status_code, error = None, str(e)
     except UnsafeUrl as e:  # DNS bu arada iç ağa döndü: tekrar denemek anlamsız
         _fail(d, str(e))
         s.flush()

@@ -40,6 +40,7 @@ CRAWL_DEADLINE = 2 * 3600  # tarama başına; jobs.MAX_RUNTIME (2,5 sa) dolmadan
 MAX_URL = 1000  # articles.source_url uzunluğu
 MAX_SITEMAPS = 10  # sitemap index'te izlenecek alt sitemap sayısı
 ERROR_MAX = 500
+CRAWL_LOCK = 5_001  # pg_try_advisory_xact_lock(CRAWL_LOCK, kaynak id): danışma kilidi ad alanı
 _TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 
 
@@ -112,9 +113,12 @@ def _sitemap(text: str) -> tuple[bool, list[str]]:
 
 
 def crawl(s: Session, payload: dict, *, fetch=None, sleep=time.sleep, now: datetime | None = None) -> None:
-    # SKIP LOCKED: aynı kaynak başka worker'da taranıyorsa bu iş hiçbir şey yapmadan biter.
-    src = s.scalar(select(CrawlSource).where(CrawlSource.id == payload["source_id"])
-                   .with_for_update(skip_locked=True))
+    # Kaynak başına tek tarama: aynı kaynak başka worker'da taranıyorsa bu iş hiçbir şey yapmadan biter.
+    # Satır kilidi (FOR UPDATE) değil danışma kilidi: tarama 2 saate kadar sürer, satır kilitli kalsaydı
+    # sahibin ayar kaydetmesi taramanın bitmesini beklerdi (denetim, 28 Aralık).
+    if not s.scalar(select(func.pg_try_advisory_xact_lock(CRAWL_LOCK, payload["source_id"]))):
+        return
+    src = s.get(CrawlSource, payload["source_id"])
     if src is None or not src.active:
         return
     fetch = fetch or http_fetch

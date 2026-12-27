@@ -206,3 +206,18 @@ def test_rebinding_at_send_fails_without_retry(db, public_dns):
     webhooks.deliver(db, {"delivery_id": str(d.id)}, post=FakePost(exc=UnsafeUrl("Adres iç ağa çıkıyor (10.0.0.5)")), now=NOW)
     assert d.status == DeliveryStatus.FAILED and "iç ağ" in d.last_error
     assert len(_webhook_jobs(db, d.id)) == 1
+
+
+def test_dns_failure_retries_not_fails(db, monkeypatch):
+    """Denetim (28 Aralık): DNS'in bir an cevap vermemesi teslimatı kalıcı FAILED yapmasın; takvimle yeniden dener.
+    İç ağa çıkan adres ise yine kalıcı (test_deliver_rechecks_url)."""
+    import socket
+
+    def down(*a, **k):
+        raise socket.gaierror("geçici")
+    _endpoint(db)
+    [d] = webhooks.emit(db, "webhook.test", {})
+    monkeypatch.setattr(socket, "getaddrinfo", down)
+    webhooks.deliver(db, {"delivery_id": str(d.id)}, now=NOW)  # gerçek gönderim yolu; ağa çıkmadan çözmede düşer
+    assert d.status == DeliveryStatus.PENDING and d.attempts == 1 and "çözülemedi" in d.last_error
+    assert d.next_attempt_at == NOW + timedelta(seconds=60) and len(_webhook_jobs(db, d.id)) == 2
