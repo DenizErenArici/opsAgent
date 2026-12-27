@@ -280,7 +280,6 @@
     "heatTitle": "Incoming tickets by day and hour",
     "heatSub": "{{span}} · {{n}} tickets",
     "heatLabel": "Incoming tickets by weekday and hour, busiest {{day}} {{hour}} with {{n}}",
-    "heatCell": "{{day}} {{hour}}: {{n}} tickets",
     "funnelTitle": "Agent funnel",
     "funnelSub": "{{span}} · vs previous step",
     "funnelStep": {
@@ -321,7 +320,19 @@
       "30": "last 30 days",
       "90": "last 90 days",
       "all": "all time"
-    }
+    },
+    "total": "Total",
+    "tipTickets": "Incoming tickets",
+    "tipDayShare": "Share of the day",
+    "tipWait": "Wait {{v}}",
+    "tipWaitShare": "This fast or faster",
+    "articlesTitle": "Most used articles",
+    "articlesEmpty": "No article searches in this range",
+    "articleCol": "article",
+    "retrievedCol": "retrieved",
+    "citedCol": "cited",
+    "articlesUnused": "{{n}} retrieved but never cited",
+    "channelIcon": "Channel: {{name}}"
   },
   "stamp": {
     "APPROVED": "APPROVED",
@@ -807,8 +818,8 @@
     "historyTitle": "Metric history",
     "historyHint": "eval reports · oldest to newest",
     "metric": "Metric",
-    "legendLine": "{{metric}} (dot = report)",
-    "legendBaseline": "dashed green: baseline",
+    "legendLine": "dot = one eval report; strip = model that ran it",
+    "legendBaseline": "dashed grey: baseline",
     "legendPrompt": "dashed vertical: prompt changed",
     "p95": "p95 duration (per run)",
     "compareTitle": "Compare two reports",
@@ -838,7 +849,20 @@
     "allPassed": "All passed",
     "expected": "Expectations",
     "expectedHint": "from the current case file",
-    "print": "Print / PDF"
+    "print": "Print / PDF",
+    "tipBaseline": "Baseline",
+    "tipModel": "Model",
+    "tipLabel": "Label",
+    "tipPrompt": "Prompt",
+    "tipChanged": "changed",
+    "caseSet": "Case set",
+    "setChip": "{{cases}} cases · {{count}} reports",
+    "short": {
+      "task_success": "Task",
+      "source_accuracy": "Source",
+      "tool_accuracy": "Tool",
+      "refusal_accuracy": "Refusal"
+    }
   },
   "mcp": {
     "title": "Connections (MCP)",

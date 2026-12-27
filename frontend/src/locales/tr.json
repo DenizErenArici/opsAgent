@@ -280,7 +280,6 @@
     "heatTitle": "Gelen talepler, gün ve saat",
     "heatSub": "{{span}} · {{n}} talep",
     "heatLabel": "Haftanın günü ve saatine göre gelen talepler, en yoğun {{day}} {{hour}} ile {{n}} talep",
-    "heatCell": "{{day}} {{hour}}: {{n}} talep",
     "funnelTitle": "Ajan hunisi",
     "funnelSub": "{{span}} · önceki adıma göre",
     "funnelStep": {
@@ -321,7 +320,19 @@
       "30": "son 30 gün",
       "90": "son 90 gün",
       "all": "tüm zamanlar"
-    }
+    },
+    "total": "Toplam",
+    "tipTickets": "Gelen talep",
+    "tipDayShare": "Günün payı",
+    "tipWait": "Bekleme {{v}}",
+    "tipWaitShare": "Bu süre ya da daha kısa",
+    "articlesTitle": "En çok kullanılan makaleler",
+    "articlesEmpty": "Bu aralıkta makale araması yok",
+    "articleCol": "makale",
+    "retrievedCol": "getirildi",
+    "citedCol": "kaynak",
+    "articlesUnused": "{{n}} makale getirildi ama hiç kaynak gösterilmedi",
+    "channelIcon": "Kanal: {{name}}"
   },
   "stamp": {
     "APPROVED": "ONAYLANDI",
@@ -807,8 +818,8 @@
     "historyTitle": "Metrik geçmişi",
     "historyHint": "eval raporları · eskiden yeniye",
     "metric": "Metrik",
-    "legendLine": "{{metric}} (nokta = rapor)",
-    "legendBaseline": "kesikli yeşil: baseline",
+    "legendLine": "nokta = bir eval raporu; şerit = raporu koşan model",
+    "legendBaseline": "kesikli gri: baseline",
     "legendPrompt": "kesikli dikey: istem değişti",
     "p95": "p95 süre (görev başına)",
     "compareTitle": "İki raporu karşılaştır",
@@ -838,7 +849,20 @@
     "allPassed": "Hepsi geçti",
     "expected": "Beklentiler",
     "expectedHint": "güncel vaka dosyasından",
-    "print": "Yazdır / PDF"
+    "print": "Yazdır / PDF",
+    "tipBaseline": "Baseline",
+    "tipModel": "Model",
+    "tipLabel": "Etiket",
+    "tipPrompt": "İstem",
+    "tipChanged": "değişti",
+    "caseSet": "Vaka seti",
+    "setChip": "{{cases}} vaka · {{count}} rapor",
+    "short": {
+      "task_success": "Görev",
+      "source_accuracy": "Kaynak",
+      "tool_accuracy": "Araç",
+      "refusal_accuracy": "Ret"
+    }
   },
   "mcp": {
     "title": "Bağlantılar (MCP)",

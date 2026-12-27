@@ -29,6 +29,18 @@
   --color-bad-soft: #fcefee;
   --color-paper: #fffefb;
 
+  /* Metrik çizgi renkleri: panelin kırık tonlarında (s1 vurgu mavisine yakın), validate_palette.js ile
+     kart yüzeyinde geçti (bitişik çiftler; renk körlüğü ΔE ≥ 10, kontrast ≥ 3:1). Sıra sabit, döngü yok. */
+  --color-s1: #3a5bc7;
+  --color-s2: #c4623b;
+  --color-s3: #1f9682;
+  --color-s4: #b8891c;
+  /* Model bantları (metriklerle karışmasın diye boşta kalan renk aileleri: mor, yeşil, mürdüm), tüm çiftlerde
+     geçti; mürdüm-yeşil renk körlüğünde 7,1 (sınırda), bantta model adı yazdığı için kabul edilebilir. */
+  --color-m1: #7c5cd6;
+  --color-m2: #3d9a50;
+  --color-m3: #c2477f;
+
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -57,6 +69,13 @@
   --color-bad: #f07a70;
   --color-bad-soft: rgb(240 122 112 / 0.12);
   --color-paper: #1e1d1b;
+  --color-s1: #7390ea;
+  --color-s2: #e07a55;
+  --color-s3: #3db09c;
+  --color-s4: #bb8f27;
+  --color-m1: #9b85ee;
+  --color-m2: #4fb565;
+  --color-m3: #e0679c;
 }
 
 @layer base {

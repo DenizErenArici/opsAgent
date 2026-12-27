@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
@@ -16,6 +16,9 @@ import Webhooks from './Webhooks'
 import WidgetSettings from './WidgetSettings'
 
 afterEach(() => vi.restoreAllMocks())
+
+/** Grafiğin değer kutusu (grafikle aynı kapta; sayfada birden çok grafik olabilir). */
+const tipOf = (svg: Element) => within(svg.parentElement as HTMLElement).queryByRole('status')
 
 const run = (status: string, extra = {}) => ({
   id: 'r1', question: 'Talep #5 taslak', model: 'qwen3:8b', status, answer: status === 'DONE' ? '**Hazır** [Kaynak: SLA]' : null,
@@ -103,11 +106,12 @@ const heat = Array.from({ length: 7 }, (_, i) => Array.from({ length: 24 }, (_, 
 const overview = {
   range_days: 30, pending_approvals: 2, open_tickets: 17626, runs: 10, runs_prev: 4, approval_wait_minutes: 42, runs_by_day: days,
   queue: [
-    { kind: 'draft', id: '9', ticket_id: 5, run_id: null, title: 'Kısıtlama', detail: '', created_at: '2026-12-23T08:00:00Z' },
-    { kind: 'action', id: 'a1', ticket_id: 5, run_id: 'r1', title: 'Talep #5', detail: 'Durum: OPEN → RESOLVED', created_at: '2026-12-23T09:00:00Z' },
+    { kind: 'draft', id: '9', ticket_id: 5, run_id: null, title: 'Kısıtlama', detail: '', created_at: '2026-12-23T08:00:00Z', channel: 'WIDGET' },
+    { kind: 'action', id: 'a1', ticket_id: 5, run_id: 'r1', title: 'Talep #5', detail: 'Durum: OPEN → RESOLVED', created_at: '2026-12-23T09:00:00Z', channel: 'SEED' },
   ],
   heat, funnel: { runs: 10, proposed: 4, approved: 3, executed: 2, failed: 1, rejected: 1, pending: 0 },
   tools: [{ name: 'search_docs', calls: 7, median_ms: 1200, errors: 2 }], waits: [5, 30, 90, 600],
+  articles: [{ id: 18, title: 'Otomatik ödeme', retrieved: 5, cited: 0 }, { id: 1, title: 'İade politikası', retrieved: 2, cited: 2 }],
 }
 
 describe('Overview', () => {
@@ -117,15 +121,47 @@ describe('Overview', () => {
     expect(await screen.findByText('Kısıtlama')).toBeInTheDocument()
     expect(screen.getByText('Kısıtlama').closest('a')).toHaveAttribute('href', '/tickets/5')
     expect(screen.getByText('Talep #5').closest('a')).toHaveAttribute('href', '/agent/runs/r1')
+    // Kanal ikonu: formdan gelen talep işaretli (erişilebilir adıyla); örnek veride ikon yok.
+    expect(within(screen.getByText('Kısıtlama').closest('a')!).getByRole('img', { name: 'Kanal: Form' })).toBeInTheDocument()
+    expect(within(screen.getByText('Talep #5').closest('a')!).queryByRole('img')).toBeNull()
     expect(screen.getByText('+6, önceki 30 güne göre')).toBeInTheDocument()
     expect(screen.getByText('6 görev yazma işlemi gerektirmedi')).toBeInTheDocument()
     expect(screen.getByText('1 uygulanamadı')).toBeInTheDocument()
     expect(screen.getByText('2 hata')).toBeInTheDocument()
     // 7 gün × 24 saat; en yoğun hücrenin değeri hücrenin içine yazılır.
     const map = screen.getByRole('img', { name: /en yoğun Çarşamba 10:00 ile 9 talep/ })
-    expect(map.querySelectorAll('rect > title')).toHaveLength(168)
+    expect(map.querySelectorAll('[data-cell]')).toHaveLength(168)
     // Bekleme dağılımı: 4 karar noktası; 600 dk 8 saat sınırında kenara çekilir.
     expect(screen.getByRole('img', { name: 'son 30 gün: 4 kararın bekleme süreleri' }).querySelectorAll('circle')).toHaveLength(4 + 2)
+  })
+
+  it('en çok kullanılan makaleler: getirilen ve kaynak gösterilen ayrı, makaleye bağlı', async () => {
+    mockApi({ '/me': me('APPROVER'), '/overview': overview })
+    renderAt('/overview', '/overview', <Overview />)
+    const link = await screen.findByRole('link', { name: 'Otomatik ödeme' })
+    expect(link).toHaveAttribute('href', '/articles/18/edit')
+    const row = link.closest('li')!
+    expect(row).toHaveTextContent('5')
+    expect(row).toHaveTextContent('0')
+    expect(screen.getByText('1 makale getirildi ama hiç kaynak gösterilmedi')).toBeInTheDocument()
+  })
+
+  it('ısı haritası ve bekleme dağılımı klavyeyle gezilir, değer kutusu çıkar', async () => {
+    mockApi({ '/me': me('APPROVER'), '/overview': overview })
+    renderAt('/overview', '/overview', <Overview />)
+    const map = await screen.findByRole('img', { name: /en yoğun/ })
+    act(() => map.focus())  // zirve hücreden başlar
+    expect(tipOf(map)).toHaveTextContent('Çarşamba 10:00')
+    expect(tipOf(map)).toHaveTextContent('Gelen talep9')
+    await userEvent.keyboard('{ArrowRight}{ArrowDown}')
+    expect(tipOf(map)).toHaveTextContent('Perşembe 11:00')
+    expect(tipOf(map)).toHaveTextContent('Gelen talep1')
+    const waits = screen.getByRole('img', { name: /kararın bekleme süreleri/ })
+    act(() => waits.focus())  // ortanca karardan başlar: [5, 30, 90, 600] → 90 dk, kararların %75'i ≤
+    expect(tipOf(waits)).toHaveTextContent('1 sa 30 dk')
+    expect(tipOf(waits)).toHaveTextContent('%75')
+    act(() => waits.blur())
+    expect(tipOf(waits)).toBeNull()
   })
 
   it('tarih aralığı adreste tutulur ve API\'ye gider', async () => {
@@ -157,6 +193,30 @@ describe('Quality', () => {
     await userEvent.click(screen.getByRole('button', { name: /^plan/ }))
     expect(screen.queryByText('Mars?')).toBeNull()
     expect(screen.getAllByText('Son 30 günde model çağrısı yok').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Quality grafikleri', () => {
+  const local = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const today = local(new Date())
+  const quality = { eval: null, cost_by_day: [
+    { day: today, model: 'gemini-3.5-flash-lite', input_tokens: 5138, output_tokens: 85, cost_usd: '0.0017539' },
+    { day: today, model: 'qwen3:8b', input_tokens: 2000, output_tokens: 40, cost_usd: '0' }] }
+
+  it('ajan görevleri ve maliyet grafiği odakta son günü, ← ile önceki günü gösterir', async () => {
+    mockApi({ '/me': me('VIEWER'), '/overview': overview, '/quality': quality, '/evals/agent': { reports: [], baseline: null },
+      '/evals/search': { reports: [], baseline: null }, '/evals/injection': { reports: [], baseline: null } })
+    renderAt('/quality', '/quality', <Quality />)
+    const runs = await screen.findByRole('img', { name: /ajan görevi/ })
+    act(() => runs.focus())
+    expect(tipOf(runs)).toHaveTextContent('Toplam1')  // 23 Aralık: done = 13 % 3
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(tipOf(runs)).toHaveTextContent('Toplam0')
+    const cost = screen.getByRole('img', { name: 'Son 30 günde günlük token ve maliyet' })
+    act(() => cost.focus())
+    expect(tipOf(cost)).toHaveTextContent('7.138')  // girdi token: iki modelin toplamı
+    expect(tipOf(cost)).toHaveTextContent('$0,0018')
+    expect(tipOf(cost)).toHaveTextContent('gemini-3.5-flash-lite')
   })
 })
 

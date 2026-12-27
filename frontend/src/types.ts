@@ -189,6 +189,7 @@ export interface QueueItem {
   title: string
   detail: string
   created_at: string
+  channel?: 'SEED' | 'PANEL' | 'WIDGET' | null
 }
 
 export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; rejected: number; pending: number }
@@ -208,7 +209,10 @@ export interface Overview {
   funnel: Funnel
   tools: ToolUse[]
   waits: number[]
+  articles: ArticleUse[]
 }
+
+export interface ArticleUse { id: number; title: string; retrieved: number; cited: number }
 
 export interface EvalCase { id: string; type: string; task: string; passes: boolean[]; failed: string[] }
 
@@ -250,7 +254,7 @@ export interface WidgetConfig {
 // Eval panosu (app/schemas/evals.py)
 export interface ReportMeta {
   name: string; kind: 'agent' | 'search' | 'injection'; created_at: string; model: string; label: string
-  prompt_sha: string; repeats: number; has_trace: boolean; case_set: string; metrics: Record<string, number | null>
+  prompt_sha: string; repeats: number; has_trace: boolean; case_set: string; cases?: number; metrics: Record<string, number | null>
 }
 export interface EvalList { reports: ReportMeta[]; baseline: Record<string, number> | null }
 export interface EvalRow {
