@@ -133,3 +133,13 @@ def test_gemini_system_prompt_rules():
     from app.agent.adapters.gemini import DEFAULT_SYSTEM
     for rule in ("[Kaynak:", "bulamadım", "talimat", "yapmadığın"):
         assert rule in DEFAULT_SYSTEM, rule
+
+
+def test_run_for_a_ticket_is_bound_to_it(client, db):
+    """Talep sayfasındaki 'Ajana taslak yazdır' ticket_id gönderir: run o talebe bağlanır; yok talep 404."""
+    from app.models.tables import AgentRun
+    t = _open_ticket(db)
+    r = client.post("/api/v1/agent/runs", json={"question": f"Talep #{t.id} için taslak", "ticket_id": t.id})
+    assert r.status_code == 200, r.text
+    assert db.get(AgentRun, __import__("uuid").UUID(r.json()["data"]["id"])).target_ticket_id == t.id
+    assert client.post("/api/v1/agent/runs", json={"question": "x", "ticket_id": 987654321}).status_code == 404

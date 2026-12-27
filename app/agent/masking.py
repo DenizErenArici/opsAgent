@@ -10,6 +10,9 @@ Bilinen sınırlar (README'ye taşınacak):
 - 2-5 ile başlayan 10 haneli bir sayı (sipariş no gibi) telefon sanılabilir.
 - Bitişik yazılmış 10 haneli bir cep numarası (5321234567) ~%10 ihtimalle VKN sağlamasını tutar ve
   [VKN_n] olur: yine maskelenir, sadece türü yanlış. Boşluklu yazılmış VKN yakalanmaz.
+- Kayıt numarası sayılan sayılar maskelenmez: '#' sonrası ("Talep #1000001452") ve JSON'da '"...id": ' sonrası.
+  10 haneli talep no'ların ~%10'u VKN sağlamasını tutar; maskelenince model talebi bulamıyordu (27 Aralık).
+  Sınır: müşteri gerçek bir VKN'yi '#' ile yazarsa maskelenmez.
 - Kişi adları app/agent/names.py ile (kural + isteğe bağlı model katmanı); sınırları orada.
   Adres gibi serbest metin PII'si yakalanmaz.
 """
@@ -57,6 +60,12 @@ PATTERNS = [
     ("TEL", re.compile(r"(?<![\w+])(?:\+90[ -]?|0)?\(?0?[2-5]\d{2}\)?[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)")),
 ]
 TOKEN = re.compile(r"\[(?:IBAN|EPOSTA|TC|VKN|TEL|AD)_\d+\]")
+# Kayıt numarası bağlamı: "#1000001452" ya da JSON alanı '"ticket_id": 1000001452'. PII değil, kimlik.
+_RECORD_REF = re.compile(r'(?:#|"(?:\w+_)?id"\s*:\s*)$')
+
+
+def _is_record_ref(m: re.Match) -> bool:
+    return bool(_RECORD_REF.search(m.string[max(0, m.start() - 40):m.start()]))
 
 
 def _key(kind: str, value: str) -> str:
@@ -88,6 +97,8 @@ class Masker:
     def mask(self, text: str) -> str:
         for kind, pattern in PATTERNS:
             def sub(m, kind=kind):
+                if kind in ("TC", "VKN", "TEL") and _is_record_ref(m):
+                    return m.group()  # talep/müşteri numarası: maskelenirse model kaydı bulamaz
                 if kind == "TC" and not is_valid_tc(m.group()):
                     return m.group()  # 11 hane ama sağlama tutmuyor: fatura/referans no olabilir
                 if kind == "VKN" and not is_valid_vkn(m.group()):

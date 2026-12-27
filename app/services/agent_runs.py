@@ -102,7 +102,8 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
         except Exception as e:  # noqa: BLE001 — denetleyici kurulamazsa görev düşmez, taslaklar UNCHECKED
             log.exception("denetleyici kurulamadı")
             sup = Unavailable(e)
-        tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None)
+        tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None,
+                            target_ticket_id=run.target_ticket_id)
         answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
                                     must_draft=wants_draft(prompt),
                                     max_steps=max_steps)
@@ -152,7 +153,8 @@ def _new_run(s: Session, question: str, model_name: str) -> AgentRun:
     return run
 
 
-def create_run(s: Session, question: str, started_by: str, user_id: int | None) -> AgentRun:
+def create_run(s: Session, question: str, started_by: str, user_id: int | None,
+               target_ticket_id: int | None = None) -> AgentRun:
     """Run'ı açar ve ajanı kuyruğa verir; modeli ne çağırır ne kurar (istek hemen döner).
 
     İş, run ile aynı transaction'da eklenir: ya ikisi birden yazılır ya hiçbiri
@@ -163,6 +165,7 @@ def create_run(s: Session, question: str, started_by: str, user_id: int | None) 
         raise TooManyRequestsError("Saatlik ajan görevi sınırı doldu. Biraz sonra tekrar deneyin.")
     run = _new_run(s, question, model_name="(kuyrukta)")
     run.started_by, run.started_by_user_id = started_by[:100], user_id
+    run.target_ticket_id = target_ticket_id  # yazma araçları sadece bu talebe (tools.build_tools)
     jobs.enqueue(s, "agent_run", {"run_id": str(run.id)})
     return run
 

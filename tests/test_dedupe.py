@@ -42,7 +42,8 @@ def test_same_text_merges(db, mailer, known):
     subs = db.scalars(select(WidgetSubmission).order_by(WidgetSubmission.created_at)).all()
     assert [s.status for s in subs].count(SubmissionStatus.MERGED) == 1
     assert all(s.ticket_id == t.id for s in subs)
-    assert db.scalar(select(func.count()).select_from(TicketMessage).where(TicketMessage.ticket_id == t.id)) == 1
+    # ilk metin (accept) + birleştirilen ikinci gönderim
+    assert db.scalar(select(func.count()).select_from(TicketMessage).where(TicketMessage.ticket_id == t.id)) == 2
     assert "güncellendi" in mailer.sent[-1][1] and f"#{t.id}" in mailer.sent[-1][1]
 
 

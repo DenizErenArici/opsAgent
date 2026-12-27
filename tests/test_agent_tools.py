@@ -116,3 +116,24 @@ def test_list_plans_says_unlimited_not_null(db):
     plans = {p["code"]: p for p in call(build_tools(db), "list_plans")["plans"]}
     assert plans["ENTERPRISE"]["invoice_limit"] == "sınırsız" and plans["ENTERPRISE"]["user_limit"] == "sınırsız"
     assert plans["STARTER"]["invoice_limit"] == 50
+
+
+def test_target_ticket_limits_write_tools(db):
+    """Run bir talebe bağlıysa yazma araçları başka talebe/müşteriye yazamaz; okuma serbest."""
+    from sqlalchemy import select
+    from app.models.tables import AgentRun, Ticket
+    t1, t2 = db.scalars(select(Ticket).order_by(Ticket.id).limit(2)).all()
+    run = AgentRun(question="x", model="test", target_ticket_id=t1.id)
+    db.add(run)
+    db.flush()
+    tools = build_tools(db, run.id, target_ticket_id=t1.id)
+    for name, args in [("draft_reply", {"ticket_id": t2.id, "body": "Merhaba"}),
+                       ("update_ticket_status", {"ticket_id": t2.id, "status": "RESOLVED", "reason": "çözüldü"})]:
+        out = call(tools, name, **args)
+        assert "error" in out and f"#{t1.id}" in out["error"], (name, out)
+    if t2.customer_id != t1.customer_id:
+        out = call(tools, "change_customer_plan", customer_id=t2.customer_id, plan_code="PRO", reason="istek")
+        assert "error" in out and f"#{t1.id}" in out["error"]
+    assert "error" not in call(tools, "get_ticket", ticket_id=t2.id)
+    same = call(tools, "update_ticket_status", ticket_id=t1.id, status="RESOLVED", reason="çözüldü")
+    assert "Bu görev sadece" not in same.get("error", "")  # kendi talebinde kısıt araya girmez

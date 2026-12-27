@@ -206,3 +206,14 @@ def test_vkn_round_trip():
     assert "[VKN_1]" in masked and "3973535717" not in masked
     assert m.unmask(masked) == "Firmamızın VKN'si 1973535710 değil 3973535717"
     assert Masker.from_dict(m.to_dict()).unmask("[VKN_1]") == "3973535717"
+
+
+def test_record_references_are_not_masked():
+    """Kayıt numarası PII değil: 10 haneli talep no VKN sağlamasını tutsa da '#' ya da '"..id":' sonrası
+    maskelenmez (27 Aralık: #1000001452 [VKN_1] oldu, ajan taslağı talep #1'e yazdı)."""
+    assert is_valid_vkn("1000001452")
+    m = Masker()
+    assert m.mask("Talep #1000001452 için taslak hazırla.") == "Talep #1000001452 için taslak hazırla."
+    raw = '{"id": 1000001452, "ticket_id": 1000001452, "customer_id": 3973535717}'
+    assert m.mask(raw) == raw
+    assert m.mask("VKN: 1000001452, numara 3973535717") == "VKN: [VKN_1], numara [VKN_2]"

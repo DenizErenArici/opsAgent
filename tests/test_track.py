@@ -126,7 +126,7 @@ def test_reply_adds_message_and_run(anon_client, db, mailer):
     assert r.status_code == 303 and r.headers["location"] == path
     msgs = db.scalars(select(TicketMessage).where(TicketMessage.ticket_id == t.id,
                                                   TicketMessage.kind == MessageKind.CUSTOMER)).all()
-    assert [m.body for m in msgs] == ["Dekontu ekte gönderdim."]
+    assert [m.body for m in msgs] == [t.body, "Dekontu ekte gönderdim."]  # ilk metin + yanıt
     assert db.scalar(select(func.count()).select_from(AgentRun).where(AgentRun.started_by == "widget")) == runs + 1
     assert "Dekontu ekte gönderdim." in anon_client.get(path).text
 

@@ -47,6 +47,13 @@
   const form = document.getElementById("ticket-form");
   if (!form) return;
   const status = document.getElementById("form-status");
+  const done = document.getElementById("done");
+  document.getElementById("again").addEventListener("click", () => {
+    form.reset();  // gizli zaman damgası sayfadaki ilk değerine döner: yeni gönderim de geçerli
+    done.hidden = true;
+    form.hidden = false;
+    form.elements.email.focus();
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button[type=submit]");
@@ -61,8 +68,8 @@
       const json = await response.json();
       if (response.ok) {
         form.hidden = true;
-        document.getElementById("done-text").textContent = json.data.message;
-        document.getElementById("done").hidden = false;
+        document.getElementById("done-email").textContent = form.elements.email.value;
+        done.hidden = false;
       } else {
         status.textContent = (json.error && json.error.message) || form.dataset.error;
       }

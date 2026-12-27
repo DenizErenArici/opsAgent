@@ -165,8 +165,11 @@ def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
                     priority=Priority.MEDIUM, channel=TicketChannel.WIDGET, access_hash=access_hash)
     s.add(ticket)
     s.flush()
+    # Seed kuralı: ilk metin hem body hem CUSTOMER mesajı (panel yazışmayı mesajlardan gösterir).
+    add_customer_message(s, ticket.id, sub.contact_name, sub.body)
     try:
-        agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None)
+        agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None,
+                             target_ticket_id=ticket.id)
     except TooManyRequestsError:
         # Kota doluyken 429 dönseydik bilinen/tanınmayan e-posta farkı sızardı: talep açık kalır, ekip yanıtlar.
         log.warning("ajan kotası dolu: widget talebi #%s ajansız açıldı", ticket.id)
@@ -248,5 +251,6 @@ def reply(s: Session, raw_token: str, body: str, *, ip: str) -> Ticket:
         raise TooManyRequestsError("Çok fazla gönderim. Daha sonra tekrar deneyin.")
     audit.set_actor(s, ACTOR)
     add_customer_message(s, ticket.id, ticket.customer.contact_name, body)
-    agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None)
+    agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None,
+                          target_ticket_id=ticket.id)
     return ticket

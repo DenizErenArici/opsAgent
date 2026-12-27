@@ -21,7 +21,7 @@ export default function TicketDetail() {
   const update = useMutation({ mutationFn: (body: object) => api.patch(`/tickets/${id}`, body), onSuccess: refresh })
   const note = useMutation({ mutationFn: (body: string) => api.post(`/tickets/${id}/messages`, { kind: 'INTERNAL_NOTE', body }), onSuccess: refresh })
   const ask = useMutation({
-    mutationFn: () => api.post<Run>('/agent/runs', { question: t('ticket.askPrompt', { id }) }),
+    mutationFn: () => api.post<Run>('/agent/runs', { question: t('ticket.askPrompt', { id }), ticket_id: Number(id) }),
     onSuccess: (run) => navigate(`/agent/runs/${run.id}`),
   })
   return (

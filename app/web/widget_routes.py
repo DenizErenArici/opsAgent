@@ -30,6 +30,11 @@ TEXT = {
            "send": "Gönder", "error": "Gönderilemedi. Biraz sonra tekrar deneyin.",
            "search": "Sorunuzu yazın", "found": "Bu makaleler yardımcı olabilir", "notFound": "Bulamadınız mı? Bize yazın",
            "back": "Geri",
+           "doneTitle": "E-postanızı kontrol edin", "doneSent": "Bağlantıyı şu adrese gönderdik:",
+           "doneNext": "E-postadaki bağlantıyı açın; talebinizi ve cevaplarımızı oradan takip edersiniz. "
+                       "Birkaç dakikada gelmezse istenmeyen (spam) klasörüne bakın.",
+           "devMail": "Geliştirme modu: e-posta gönderilmedi, sunucu konsoluna yazıldı.",
+           "again": "Yeni talep gönder",
            "categories": {"BILLING": "Fatura", "PAYMENT": "Ödeme", "INTEGRATION": "Entegrasyon",
                           "ACCOUNT": "Hesap", "OTHER": "Diğer"}},
     "en": {"title": "Support", "close": "Close", "write": "Write to us", "email": "Email", "name": "Your name",
@@ -37,6 +42,11 @@ TEXT = {
            "send": "Send", "error": "Could not send. Please try again later.",
            "search": "Type your question", "found": "These articles may help", "notFound": "Not found? Write to us",
            "back": "Back",
+           "doneTitle": "Check your email", "doneSent": "We sent the link to:",
+           "doneNext": "Open the link in the email to follow your request and our replies. "
+                       "If it does not arrive in a few minutes, check your spam folder.",
+           "devMail": "Development mode: no email was sent, it was written to the server console.",
+           "again": "Send another request",
            "categories": {"BILLING": "Billing", "PAYMENT": "Payment", "INTEGRATION": "Integration",
                           "ACCOUNT": "Account", "OTHER": "Other"}},
 }
@@ -68,7 +78,8 @@ def form_page(public_key: str, request: Request, s: PublicSessionDep):
     response = templates.TemplateResponse(request, "widget_form.html", {
         "key": cfg.public_key, "tenant": tenant.name, "color": cfg.color, "lang": cfg.language,
         "t": TEXT[cfg.language], "categories": list(TicketCategory),
-        "stamp": intake.form_stamp(datetime.now(timezone.utc))})
+        "stamp": intake.form_stamp(datetime.now(timezone.utc)),
+        "dev_mail": config.MAILER == "console"})  # e-posta konsolda: demo yapan nereye bakacağını bilsin
     response.headers["Cache-Control"] = "no-store"  # imzalı zaman damgası sayfaya özel
     return response
 
@@ -139,9 +150,9 @@ def track(slug: str, token: str, request: Request, s: PublicSessionDep):
     if ticket is None:
         raise NotFoundError(INVALID_LINK)
     # Müşteri sadece kendi mesajlarını ve onaylanmış cevapları görür; taslak, iç not, ajan adımı asla.
-    messages = [{"us": False, "at": ticket.created_at, "body": ticket.body}] + [
-        {"us": m.kind == MessageKind.REPLY, "at": m.created_at, "body": m.body}
-        for m in ticket.messages if m.kind in (MessageKind.CUSTOMER, MessageKind.REPLY)]
+    # İlk metin de CUSTOMER mesajı (intake.accept; eski widget talepleri migration ile tamamlandı).
+    messages = [{"us": m.kind == MessageKind.REPLY, "at": m.created_at, "body": m.body}
+                for m in ticket.messages if m.kind in (MessageKind.CUSTOMER, MessageKind.REPLY)]
     return _private(templates.TemplateResponse(request, "track.html", {
         "ticket": ticket, "status": STATUS_TEXT.get(ticket.status, ticket.status), "messages": messages,
         "lang": "tr", "slug": slug, "token": token, "closed": ticket.status == "RESOLVED"}))

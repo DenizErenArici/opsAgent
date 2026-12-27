@@ -99,3 +99,49 @@ def test_widget_js_served(anon_client):
     r = anon_client.get("/static/widget.js")
     assert r.status_code == 200 and "javascript" in r.headers["content-type"]
     assert re.search(r"opsagent:close", r.text)
+
+
+def test_form_page_has_done_panel_and_dev_mail_note_only_in_console_mode(anon_client, cfg, monkeypatch):
+    """Gönderim sonrası paneli: ne yapılacağı yazar; geliştirme notu sadece MAILER=console'da."""
+    monkeypatch.setattr(config, "MAILER", "console")
+    page = anon_client.get(f"/w/{cfg.public_key}").text
+    assert "E-postanızı kontrol edin" in page and 'id="done-email"' in page and 'id="again"' in page
+    assert "sunucu konsoluna yazıldı" in page
+    monkeypatch.setattr(config, "MAILER", "smtp")
+    assert "sunucu konsoluna yazıldı" not in anon_client.get(f"/w/{cfg.public_key}").text
+
+
+def test_widget_css_hidden_beats_display_rules(anon_client):
+    """form { display: grid } 'hidden' özniteliğini eziyordu: gönderimden sonra form görünür kalıyordu."""
+    css = anon_client.get("/static/widget.css").text
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", css)
+
+
+def test_accepted_widget_ticket_run_is_bound_to_that_ticket(db, cfg, mailer):
+    """Widget'tan açılan talebin ajan görevi sadece o talebe yazabilir (agent_runs.target_ticket_id)."""
+    from app.models.tables import AgentRun
+    known = db.scalars(select(Customer).order_by(Customer.id)).first()
+    sub = WidgetSubmission(email=known.email, contact_name="A", company_name="B", subject="Benzersiz konu 9f3",
+                           body="Tamamen yeni bir sorun 9f3 açıklaması.", category="OTHER", status="UNVERIFIED", ip_hash="x")
+    db.add(sub)
+    db.flush()
+    ticket, _ = intake.accept(db, sub, tenant_slug="defterix", customer=known)
+    run = db.scalars(select(AgentRun).order_by(AgentRun.created_at.desc())).first()
+    assert run.target_ticket_id == ticket.id and f"#{ticket.id}" in run.question
+
+
+def test_widget_ticket_opening_message_visible_in_panel_and_once_on_tracking(anon_client, db, cfg, mailer):
+    """Seed kuralı: ilk müşteri metni hem tickets.body hem CUSTOMER mesajı (panel sadece mesajları gösterir).
+    27 Aralık: widget talebinde mesaj yoktu, çalışan müşterinin yazdığını göremiyordu."""
+    from app.models.enums import MessageKind
+    known = db.scalars(select(Customer).order_by(Customer.id)).first()
+    sub = WidgetSubmission(email=known.email, contact_name="Ayşe", company_name="B", subject="Konu 7c1",
+                           body="İlk mesaj metni 7c1.", category="OTHER", status="UNVERIFIED", ip_hash="x")
+    db.add(sub)
+    db.flush()
+    ticket, raw = intake.accept(db, sub, tenant_slug="defterix", customer=known)
+    db.commit()
+    first = [m for m in ticket.messages if m.kind == MessageKind.CUSTOMER]
+    assert [m.body for m in first] == ["İlk mesaj metni 7c1."] and first[0].author == "Ayşe"
+    page = anon_client.get(f"/t/defterix/{raw}").text
+    assert page.count("İlk mesaj metni 7c1.") == 1
