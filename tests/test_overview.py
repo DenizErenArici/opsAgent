@@ -5,8 +5,8 @@ from app.services import actions
 from app.services import tickets as tickets_service
 
 
-def _overview(c):
-    r = c.get("/api/v1/overview")
+def _overview(c, range_="30"):
+    r = c.get("/api/v1/overview", params={"range": range_})
     assert r.status_code == 200
     return r.json()["data"]
 
@@ -59,25 +59,52 @@ def test_runs_by_day_has_14_days_and_counts_today(as_role, db):
     assert days == sorted(days)
     b, a = before["runs_by_day"][-1], after["runs_by_day"][-1]
     assert (a["done"] - b["done"], a["failed"] - b["failed"]) == (1, 1)
-    assert after["runs_7d"] == before["runs_7d"] + 2
+    assert after["runs"] == before["runs"] + 2
 
 
 
-def test_heat_is_7x24_ending_at_latest_ticket(as_role, db):
-    """Isı haritası en son talebin gününde biter (sentetik veri simülasyon tarihine göre üretildi)."""
-    from datetime import datetime
+def test_heat_is_weekday_by_hour_within_range(as_role, db):
+    """Isı haritası seçilen aralıktaki talepleri haftanın günü (Pzt=0) × yerel saate toplar."""
+    from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
     from app.models.tables import Ticket
     c = as_role(Role.VIEWER)
     t = tickets_service.search_tickets(db, status=TicketStatus.OPEN, limit=1)[0]
-    clone = Ticket(customer_id=t.customer_id, subject="ısı", body="x", category=t.category, priority=t.priority,
-                   status=TicketStatus.OPEN, created_at=datetime(2030, 1, 7, 10, 30, tzinfo=ZoneInfo("Europe/Istanbul")))
-    db.add(clone)
+    ist = ZoneInfo("Europe/Istanbul")
+    at = (datetime.now(ist) - timedelta(days=3)).replace(hour=10, minute=30)
+    old = at - timedelta(days=40)
+    before = {r: _overview(c, r)["heat"] for r in ("30", "all")}
+    for when in (at, old):
+        db.add(Ticket(customer_id=t.customer_id, subject="ısı", body="x", category=t.category,
+                      priority=t.priority, status=TicketStatus.OPEN, created_at=when))
     db.flush()
-    heat = _overview(c)["heat"]
-    assert [d["day"] for d in heat] == [f"2030-01-0{i}" for i in range(1, 8)]
-    assert all(len(d["hours"]) == 24 for d in heat)
-    assert heat[-1]["hours"][10] == 1 and sum(sum(d["hours"]) for d in heat) == 1
+    after = {r: _overview(c, r)["heat"] for r in ("30", "all")}
+    assert len(after["30"]) == 7 and all(len(row) == 24 for row in after["30"])
+    wd = at.weekday()
+    assert after["30"][wd][10] - before["30"][wd][10] == 1  # 40 gün önceki 30 günlük aralığa girmez
+    assert after["all"][old.weekday()][10] - before["all"][old.weekday()][10] >= 1
+    assert sum(map(sum, after["all"])) - sum(map(sum, before["all"])) == 2
+
+
+def test_range_counts_runs_and_previous_period(as_role, db):
+    """Görev sayısı aralığa göre; 'önceki' aynı uzunluktaki bir önceki dönem; 'all'da önceki yok."""
+    from datetime import datetime, timedelta, timezone
+    c = as_role(Role.VIEWER)
+    before = {r: _overview(c, r) for r in ("7", "30", "all")}
+    db.add(AgentRun(question="eski", model="test", status="DONE",
+                    created_at=datetime.now(timezone.utc) - timedelta(days=10)))
+    db.flush()
+    after = {r: _overview(c, r) for r in ("7", "30", "all")}
+    assert after["7"]["runs"] == before["7"]["runs"]
+    assert after["7"]["runs_prev"] == before["7"]["runs_prev"] + 1  # 10 gün önce = önceki 7 gün
+    assert after["30"]["runs"] == before["30"]["runs"] + 1
+    assert after["all"]["runs"] == before["all"]["runs"] + 1 and after["all"]["runs_prev"] is None
+    assert after["30"]["range_days"] == 30 and after["all"]["range_days"] is None
+
+
+def test_unknown_range_is_rejected(as_role):
+    r = as_role(Role.VIEWER).get("/api/v1/overview", params={"range": "365"})
+    assert r.status_code == 422
 
 
 def test_funnel_tools_and_waits(as_role, db):

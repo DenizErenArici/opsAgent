@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../api'
 import type { EvalList, ReportMeta } from '../types'
-import { Card, Empty, Loader, Mono, cn, when } from '../ui'
+import { Card, Empty, Loader, Mono, cn, useWidth, when } from '../ui'
 
 // Eval panosu (Kalite sayfasının alt bölümü): raporlar boyunca metrik geçmişi, arama ve injection
 // kartları, iki rapor seçip karşılaştırma. Veri eval/reports dosyalarından (app/services/eval_reports.py).
@@ -15,20 +15,6 @@ const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round
 /** Rapordan rapora istem özeti değişti mi (eski raporlarda özet yok: değişim sayılmaz). */
 const promptChanged = (prev: ReportMeta | undefined, cur: ReportMeta) =>
   !!prev && !!prev.prompt_sha && !!cur.prompt_sha && prev.prompt_sha !== cur.prompt_sha
-
-/** Kutunun gerçek genişliği: grafik o genişlikte çizilir, viewBox büyütüp küçültmez (yazılar hep 11px). */
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(0)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w] as const
-}
 
 function LineChart({ reports, metric, baseline, max = 1, format }: {
   reports: ReportMeta[]; metric: string; baseline?: number | null; max?: number; format: (v: number) => string

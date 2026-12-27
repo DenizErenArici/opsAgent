@@ -22,11 +22,6 @@ class QueueItem(BaseModel):
     created_at: datetime
 
 
-class HeatDay(BaseModel):
-    day: date
-    hours: list[int]  # 24 saat, yerel saat (Europe/Istanbul)
-
-
 class Funnel(BaseModel):
     runs: int
     proposed: int
@@ -45,14 +40,15 @@ class ToolUse(BaseModel):
 
 
 class OverviewOut(BaseModel):
+    range_days: int | None  # 7/30/90; None = tümü
     pending_approvals: int
     open_tickets: int
-    runs_7d: int
-    runs_prev_7d: int
-    approval_wait_minutes: float | None  # son 7 günde karar verilen işlemlerin ortanca bekleme süresi
+    runs: int
+    runs_prev: int | None  # aynı uzunluktaki önceki dönem; tümünde yok
+    approval_wait_minutes: float | None  # aralıkta karar verilen işlemlerin ortanca bekleme süresi
     runs_by_day: list[DayRuns]
     queue: list[QueueItem]
-    heat: list[HeatDay]
+    heat: list[list[int]]  # 7 gün (Pzt=0) × 24 saat, yerel saat (Europe/Istanbul)
     funnel: Funnel
     tools: list[ToolUse]
-    waits: list[float]  # son 7 günde karar verilen işlemlerin bekleme süreleri (dk)
+    waits: list[float]  # aralıkta karar verilen işlemlerin bekleme süreleri (dk)

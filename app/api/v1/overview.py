@@ -1,4 +1,6 @@
 """Genel bakış: React panelin ana ekranı (app/services/overview.py)."""
+from typing import Literal
+
 from fastapi import APIRouter
 
 from app.api.deps import SessionDep
@@ -10,5 +12,5 @@ router = APIRouter(tags=["overview"])
 
 
 @router.get("/overview", response_model=ApiResponse[OverviewOut])
-def get_overview(s: SessionDep):
-    return ok(OverviewOut(**overview_service.overview(s)))
+def get_overview(s: SessionDep, range: Literal["7", "30", "90", "all"] = "30"):  # noqa: A002 (URL adı)
+    return ok(OverviewOut(**overview_service.overview(s, None if range == "all" else int(range))))
