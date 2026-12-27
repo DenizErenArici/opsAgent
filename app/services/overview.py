@@ -2,15 +2,18 @@
 ve ajanın ne yaptığı. Her sorgu kiracı filtreli (ORM + RLS).
 Tarih aralığı (`days`: 7/30/90 ya da None = tümü) sayıları, huniyi, araçları, beklemeleri ve ısı haritasını
 süzer; kuyruk, açık talep ve 14 günlük görev grafiği (Kalite sayfası) anlık durumdur, aralıktan bağımsız."""
+import re
+from collections import Counter
 from datetime import timedelta
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, cast, distinct, func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from app.agent import citations
 from app.core.errors import NotFoundError
-from app.models.enums import ActionStatus, MessageKind, RunStatus, TicketStatus
-from app.models.enums import StepType
-from app.models.tables import AgentRun, AgentStep, PendingAction, Ticket, TicketMessage
+from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType, TicketStatus
+from app.models.tables import AgentRun, AgentStep, Article, PendingAction, Ticket, TicketMessage
 from app.services import actions
 
 TZ = "Europe/Istanbul"  # gün sınırı kullanıcının gününe göre (UTC'de gece 21:00'de gün değişirdi)
@@ -40,7 +43,10 @@ def _queue(s: Session) -> list[dict]:
     """Onay bekleyen her şey, en eski önce (bekleme uzadıkça yukarı çıkar)."""
     items = []
     pending = s.scalars(select(PendingAction).where(PendingAction.status == ActionStatus.PENDING)
-                        .order_by(PendingAction.created_at).limit(QUEUE_LIMIT))
+                        .order_by(PendingAction.created_at).limit(QUEUE_LIMIT)).all()
+    # Talebin kanalı (panelde ikon): öneriler talebe args üzerinden bağlı, tek sorguda toplanır.
+    ids = {a.args.get("ticket_id") for a in pending} - {None}
+    channel = dict(s.execute(select(Ticket.id, Ticket.channel).where(Ticket.id.in_(ids))).all()) if ids else {}
     for a in pending:
         try:
             d = actions.describe(s, a)
@@ -48,14 +54,16 @@ def _queue(s: Session) -> list[dict]:
         except NotFoundError:  # hedef silinmiş olabilir; kuyrukta yine görünsün
             title, detail = a.tool_name, str(a.args)
         items.append({"kind": "action", "id": str(a.id), "ticket_id": a.args.get("ticket_id"), "run_id": str(a.run_id),
-                      "title": title, "detail": detail, "created_at": a.created_at})
-    drafts = s.execute(select(TicketMessage.id, TicketMessage.ticket_id, TicketMessage.created_at, Ticket.subject)
+                      "title": title, "detail": detail, "created_at": a.created_at,
+                      "channel": channel.get(a.args.get("ticket_id"))})
+    drafts = s.execute(select(TicketMessage.id, TicketMessage.ticket_id, TicketMessage.created_at, Ticket.subject,
+                              Ticket.channel)
                        .join(Ticket, Ticket.id == TicketMessage.ticket_id)
                        .where(TicketMessage.kind == MessageKind.DRAFT)
                        .order_by(TicketMessage.created_at).limit(QUEUE_LIMIT))
-    for mid, tid, at, subject in drafts:
+    for mid, tid, at, subject, ch in drafts:
         items.append({"kind": "draft", "id": str(mid), "ticket_id": tid, "run_id": None,
-                      "title": subject, "detail": "", "created_at": at})
+                      "title": subject, "detail": "", "created_at": at, "channel": ch})
     return sorted(items, key=lambda i: i["created_at"])[:QUEUE_LIMIT]
 
 
@@ -97,6 +105,30 @@ def _tools(s: Session, since) -> list[dict]:
     return sorted(out, key=lambda t: -t["calls"])[:8]
 
 
+_SECTION = re.compile(r"\s*§\d+$")  # "Başlık §2" -> "Başlık" (bayat sonuçta § zaten yok)
+ANSWER_LIMIT = 2000
+
+
+def article_usage(s: Session, since, limit: int = 6) -> list[dict]:
+    """Makale başına kaç run'da arama sonucu olarak geldi (retrieved) ve kaçında cevapta kaynak
+    gösterildi (cited). Ref = başlık: makale yeniden adlandırılırsa eski kayıtlar eşleşmez."""
+    e = func.jsonb_array_elements(AgentStep.output["results"], type_=JSONB).column_valued("e", joins_implicitly=True)
+    title = func.regexp_replace(e["ref"].astext, r"\s*§\d+$", "")
+    retrieved = Counter({citations.norm(t): n for t, n in s.execute(
+        select(title, func.count(distinct(AgentStep.run_id))).select_from(AgentStep)
+        .where(AgentStep.tool_name == "search_docs", AgentStep.type == StepType.TOOL_CALL, *_after(AgentStep, since))
+        .group_by(title)).all()})
+    cited = Counter()
+    # shortcut: son ANSWER_LIMIT cevap taranır (Python'da regex); kiracı başına run sayısı bunu aşarsa SQL'e taşı.
+    for answer in s.scalars(select(AgentRun.answer).where(AgentRun.answer.contains("[Kaynak"), *_after(AgentRun, since))
+                            .order_by(AgentRun.created_at.desc()).limit(ANSWER_LIMIT)):
+        cited.update({citations.norm(_SECTION.sub("", r)) for r in citations.cited(answer)})
+    articles = {citations.norm(t): (i, t) for i, t in s.execute(select(Article.id, Article.title))}
+    out = [{"id": articles[k][0], "title": articles[k][1], "retrieved": retrieved[k], "cited": cited[k]}
+           for k in retrieved.keys() | cited.keys() if k in articles]
+    return sorted(out, key=lambda a: (-a["retrieved"], -a["cited"], a["title"]))[:limit]
+
+
 def _after(model, since) -> tuple:
     return () if since is None else (model.created_at >= since,)
 
@@ -128,4 +160,5 @@ def overview(s: Session, days: int | None = 30) -> dict:
         "funnel": _funnel(s, since),
         "tools": _tools(s, since),
         "waits": wait_list,
+        "articles": article_usage(s, since),
     }

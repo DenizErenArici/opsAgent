@@ -14,6 +14,7 @@ class ReportMeta(BaseModel):
     repeats: int
     has_trace: bool
     case_set: str  # vaka kimliklerinin özeti; aynıysa raporlar kıyaslanabilir
+    cases: int = 0  # farklı vaka sayısı (panelde vaka seti seçicisi)
     metrics: dict[str, float | None]
 
 

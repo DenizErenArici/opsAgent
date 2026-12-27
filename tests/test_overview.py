@@ -33,6 +33,7 @@ def test_queue_counts_drafts_and_pending_actions(as_role, db):
     a = items[("action", str(action.id))]
     assert a["ticket_id"] == t.id and a["run_id"] == str(run.id)
     assert "RESOLVED" in a["detail"] or "Çözüldü" in a["detail"]
+    assert d["channel"] == a["channel"] == t.channel  # kuyrukta talebin geldiği kanal (ikonla gösterilir)
     # İş kuyruğu: en eski önce (bekleme süresi uzayan yukarıda).
     stamps = [i["created_at"] for i in after["queue"]]
     assert stamps == sorted(stamps)
@@ -124,3 +125,26 @@ def test_funnel_tools_and_waits(as_role, db):
     tool = next(t for t in after["tools"] if t["name"] == "test_araci")
     assert (tool["calls"], tool["median_ms"], tool["errors"]) == (2, 200, 1)
     assert len(after["waits"]) == len(before["waits"]) + 1
+
+
+def test_articles_counted_by_runs_that_retrieved_and_cited_them(as_role, db):
+    from sqlalchemy import select
+
+    from app.models.tables import AgentStep, Article
+    from app.services import overview as overview_service
+    a, b = db.scalars(select(Article).order_by(Article.id).limit(2)).all()
+    use = lambda: {x["id"]: x for x in overview_service.article_usage(db, None, limit=1000)}
+    before = use()
+    run = AgentRun(question="İade ne kadar sürer?", model="test", answer=f"14 gün [Kaynak:  {a.title}  §1].")
+    db.add(run)
+    db.flush()
+    # Aynı makalenin iki parçası tek run'da: bir kez sayılır. Uydurma başlık listeye girmez.
+    out = {"results": [{"ref": f"{a.title} §1"}, {"ref": f"{a.title} §2"}, {"ref": f"{b.title} §0"}, {"ref": "Yok §1"}]}
+    db.add(AgentStep(run_id=run.id, step_no=1, type="TOOL_CALL", tool_name="search_docs", input={}, output=out))
+    db.flush()
+    after = use()
+    delta = lambda i, k: after[i][k] - before.get(i, {}).get(k, 0)
+    assert (delta(a.id, "retrieved"), delta(a.id, "cited")) == (1, 1)
+    assert (delta(b.id, "retrieved"), delta(b.id, "cited")) == (1, 0)
+    assert after[a.id]["title"] == a.title
+    assert "articles" in _overview(as_role(Role.VIEWER))

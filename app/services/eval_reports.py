@@ -84,6 +84,7 @@ def _meta(name: str, d: dict) -> dict:
             "model": d.get("model") or d.get("embedder") or "", "label": d.get("label", ""),
             "prompt_sha": d.get("prompt_sha", ""), "repeats": d.get("repeats", 1),
             "has_trace": any("trace" in r for r in d.get("rows", [])), "case_set": case_set(d.get("rows", [])),
+            "cases": len({str(r.get("id", "")) for r in d.get("rows", [])}),
             "metrics": _metrics(kind, d)}
 
 

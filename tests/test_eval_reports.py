@@ -112,7 +112,8 @@ def test_old_injection_summary_with_plain_numbers(reports):
 
 def test_api_routes(client, reports):
     _agent(reports, "agent-1.json", [_row("a", 0)])
-    assert client.get("/api/v1/evals/agent").json()["data"]["reports"][0]["name"] == "agent-1.json"
+    first = client.get("/api/v1/evals/agent").json()["data"]["reports"][0]
+    assert (first["name"], first["cases"]) == ("agent-1.json", 1)  # şema alanı düşürmemeli (panelde '? vaka' oldu)
     assert client.get("/api/v1/evals/reports/agent-1.json").json()["data"]["rows"][0]["id"] == "a"
     r = client.get("/api/v1/evals/reports/agent-1.json/cases/a/0").json()["data"]
     assert r["trace"][0]["tool_name"] == "search_docs"
@@ -127,3 +128,5 @@ def test_case_set_same_ids_any_order_differs_for_other_ids(reports):
     sets = {m["name"]: m["case_set"] for m in er.list_reports("agent")}
     assert sets["agent-1.json"] == sets["agent-2.json"] != sets["agent-3.json"]
     assert sets["agent-1.json"]
+    cases = {m["name"]: m["cases"] for m in er.list_reports("agent")}
+    assert cases == {"agent-1.json": 2, "agent-2.json": 2, "agent-3.json": 1}  # tekrar sayılmaz

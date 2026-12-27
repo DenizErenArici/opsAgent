@@ -20,6 +20,7 @@ class QueueItem(BaseModel):
     title: str
     detail: str
     created_at: datetime
+    channel: str | None = None  # talebin geldiği kanal (SEED/PANEL/WIDGET); talepsiz öneride yok
 
 
 class Funnel(BaseModel):
@@ -39,6 +40,13 @@ class ToolUse(BaseModel):
     errors: int
 
 
+class ArticleUse(BaseModel):
+    id: int
+    title: str
+    retrieved: int  # aralıkta bu makaleyi arama sonucu olarak getiren run sayısı
+    cited: int  # cevabında bu makaleyi kaynak gösteren run sayısı
+
+
 class OverviewOut(BaseModel):
     range_days: int | None  # 7/30/90; None = tümü
     pending_approvals: int
@@ -52,3 +60,4 @@ class OverviewOut(BaseModel):
     funnel: Funnel
     tools: list[ToolUse]
     waits: list[float]  # aralıkta karar verilen işlemlerin bekleme süreleri (dk)
+    articles: list[ArticleUse]  # en çok getirilen makaleler
