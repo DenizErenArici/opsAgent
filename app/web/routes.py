@@ -188,12 +188,12 @@ def draft_edit(ticket_id: int, message_id: int, request: Request, s: SessionDep,
 
 @router.post("/tickets/{ticket_id}/drafts/{message_id}/approve", dependencies=[Depends(require(Role.APPROVER))])
 def draft_approve(ticket_id: int, message_id: int, request: Request, s: SessionDep,
-                  body: Annotated[str, Form()] = "", shown_md5: Annotated[str, Form()] = ""):
+                  body: Annotated[str, Form()] = "", shown_sha: Annotated[str, Form()] = ""):
     extra: dict = {}
     try:
         # Formdaki metin ve gösterilen sürüm: onaylayan gördüğünü (ve düzelttiğini) onaylar.
         tickets_service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
-                                      body=body or None, shown_md5=shown_md5 or None)
+                                      body=body or None, shown_sha=shown_sha or None)
     except AppError as e:
         extra["draft_error"] = e.message
     return _after_draft(request, s, ticket_id, extra)

@@ -125,7 +125,9 @@ def _principal_override(db):
         email = _ROLE_EMAIL[role]
         from app.services.auth import active_user
         user_id = active_user(db, email).id  # users RLS altında: servis kimliği kurar
-        request.state.principal = Principal(1, role, user_id, None, email, None, "Defterix")
+        db.execute(text("SELECT set_config('app.user_id', :v, true)"), {"v": str(user_id)})  # load_session gibi
+        request.state.principal = Principal(1, role, user_id, None, email, None, "Defterix",
+                                            request.headers.get("x-test-kind", "SEED"))  # kiracı türü kuralları için
         from app.services.audit import set_actor
         set_actor(db, email, user_id)  # gerçek bind_principal gibi: denetim kaydının "kim"i
         yield from _db_session_override(db)()

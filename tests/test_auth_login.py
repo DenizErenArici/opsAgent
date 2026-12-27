@@ -221,3 +221,13 @@ def test_select_tenant_lists_companies_with_role(anon_client, mailer):
     page = anon_client.get("/select-tenant").text
     assert page.count('type="radio" name="tenant_id"') == 2
     assert "Onaylayan" in page or "Temsilci" in page or "İzleyici" in page or "Sahip" in page
+
+
+def test_invite_code_does_not_kill_login_code(db):
+    """Kod incelemesi (28 Aralık): davet kodu istemek aynı kişinin giriş kodunu öldürmez; kodlar amacına bağlı."""
+    email = "sahip@example.com"
+    login = re.search(r"\b(\d{6})\b", auth.issue_code(db, email, "x")[2]).group(1)
+    invite = re.search(r"\b(\d{6})\b", auth.issue_code(db, email, "y", purpose="INVITE")[2]).group(1)
+    assert auth.verify_code(db, email, invite) is None  # davet kodu girişte geçmez
+    assert auth.verify_code(db, email, login) is not None
+    assert auth.check_code(db, email, invite, purpose="INVITE")

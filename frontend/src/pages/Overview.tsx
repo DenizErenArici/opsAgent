@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { MessageSquareText, UserRound } from 'lucide-react'
+import { FileSpreadsheet, Globe, MessageSquare, MessageSquareText, UserRound, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
@@ -31,6 +31,7 @@ export default function Overview() {
       <Loader q={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
+            {d.getting_started && <GettingStarted />}
             <Stats d={d} span={span} />
             {/* Isı haritası satırın yüksekliğini belirler; kuyruk aynı yükseklikte kalır, uzarsa içinde kayar. */}
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -53,6 +54,37 @@ export default function Overview() {
         )}
       </Loader>
     </>
+  )
+}
+
+// Yeni şirket (talep ve makale yok): ilk kurulum adımları, her biri kendi ayar sayfasına.
+const STEPS = [
+  { to: '/settings/crawl', icon: Globe, key: 'crawl' },
+  { to: '/settings/data', icon: FileSpreadsheet, key: 'data' },
+  { to: '/settings/widget', icon: MessageSquare, key: 'widget' },
+  { to: '/settings/team', icon: Users, key: 'team' },
+] as const
+
+function GettingStarted() {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="getting-started" className="rounded-xl border border-line bg-card p-5">
+      <h2 id="getting-started" className="text-sm">{t('overview.start.title')}</h2>
+      <p className="mt-1 text-sm text-ink-2">{t('overview.start.lede')}</p>
+      <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {STEPS.map(({ to, icon: Icon, key }) => (
+          <li key={key}>
+            <Link to={to} className="flex h-full gap-3 rounded-lg border border-line p-4 transition-colors duration-150 hover:bg-raised">
+              <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-3" />
+              <span>
+                <span className="block text-sm">{t(`overview.start.${key}`)}</span>
+                <span className="mt-1 block text-xs text-ink-3">{t(`overview.start.${key}Note`)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

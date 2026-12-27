@@ -49,6 +49,7 @@ class ArticleUse(BaseModel):
 
 class OverviewOut(BaseModel):
     range_days: int | None  # 7/30/90; None = tümü
+    getting_started: bool  # şirkette talep ve makale yok (yeni kayıt)
     pending_approvals: int
     open_tickets: int
     runs: int

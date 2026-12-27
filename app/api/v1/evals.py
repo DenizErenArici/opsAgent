@@ -3,14 +3,15 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_session
+from app.api.deps import forbid_signup, get_session
 
 from app.schemas.common import ApiResponse, ok
 from app.schemas.evals import CaseTrace, CompareOut, EvalList, ReportOut
 from app.services import eval_reports
 
 # Veritabanı kullanılmaz ama kimlik oturumda çözülür: bağımlılık girişi zorunlu kılar (yol matrisi sınar).
-router = APIRouter(prefix="/evals", tags=["evals"], dependencies=[Depends(get_session, scope="function")])
+router = APIRouter(prefix="/evals", tags=["evals"], dependencies=[Depends(get_session, scope="function"),
+                                                              Depends(forbid_signup)])
 Name = Annotated[str, Query(max_length=120)]
 
 

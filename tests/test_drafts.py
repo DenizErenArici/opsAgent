@@ -103,16 +103,16 @@ def test_detail_shows_versions_and_hides_buttons_for_viewer(as_role, db):
     assert f"/drafts/{m.id}/edit" in page and f"/drafts/{m.id}/approve" in page
 
 
-def _md5(text):
+def _sha(text):
     import hashlib
-    return hashlib.md5(text.encode()).hexdigest()
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def test_approve_with_edited_text_saves_edit_then_approves(db):  # final review I-1 senaryo A
     m = _agent_draft(db)
     audit.set_actor(db, "onay@example.com", 2)
     shown = m.body
-    tickets.approve_draft(db, 1, m.id, "onay@example.com", body="Düzeltilmiş tutar: 449 TL", shown_md5=_md5(shown))
+    tickets.approve_draft(db, 1, m.id, "onay@example.com", body="Düzeltilmiş tutar: 449 TL", shown_sha=_sha(shown))
     m = db.get(TicketMessage, m.id)
     assert (m.kind, m.body) == (MessageKind.REPLY, "Düzeltilmiş tutar: 449 TL")
     actions_ = [e.action for e in audit.history(db, "message", m.id)]
@@ -125,7 +125,7 @@ def test_approve_refused_when_draft_changed_since_shown(db):  # final review I-1
     shown = m.body
     tickets.edit_draft(db, 1, m.id, "Temsilcinin sonradan yazdığı metin")
     with pytest.raises(InvalidTransitionError, match="değişti"):
-        tickets.approve_draft(db, 1, m.id, "onay@example.com", body=shown, shown_md5=_md5(shown))
+        tickets.approve_draft(db, 1, m.id, "onay@example.com", body=shown, shown_sha=_sha(shown))
     assert db.get(TicketMessage, m.id).kind == MessageKind.DRAFT
     assert audit.DRAFT_APPROVED not in [e.action for e in audit.history(db, "message", m.id)]
 
@@ -133,9 +133,9 @@ def test_approve_refused_when_draft_changed_since_shown(db):  # final review I-1
 def test_panel_approve_posts_text_and_version(as_role, db):
     m = _agent_draft(db)
     page = as_role("APPROVER").get("/tickets/1").text
-    assert f'name="shown_md5" value="{_md5(m.body)}"' in page
+    assert f'name="shown_sha" value="{_sha(m.body)}"' in page
     r = as_role("APPROVER").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX,
-                                 data={"body": "Onaylayanın düzeltmesi", "shown_md5": _md5(m.body)})
+                                 data={"body": "Onaylayanın düzeltmesi", "shown_sha": _sha(m.body)})
     assert r.status_code == 200 and "Onaylayanın düzeltmesi" in r.text and "Onaylayan" in r.text
 
 
@@ -186,3 +186,9 @@ def test_human_edit_drops_stale_review(db, via):  # karar eski metne aitti; yeni
         tickets.approve_draft(db, 1, m.id, "onay@example.com", body="Merhaba, %50 indirim tanımladık.")
     assert db.get(TicketMessage, m.id).review is None
     assert tickets.draft_versions(db, m.id)[-1].before == {"body": "Merhaba", "review": review}
+
+
+def test_draft_fingerprint_is_sha256():
+    """Onaylayanın gördüğü sürümün parmak izi SHA-256 (güvenlik taraması 27 Aralık: MD5 çakışması üretilebilir)."""
+    import hashlib
+    assert tickets.body_sha("Ödeme dekontu") == hashlib.sha256("Ödeme dekontu".encode()).hexdigest()

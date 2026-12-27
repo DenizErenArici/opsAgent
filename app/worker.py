@@ -16,12 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.agent.adapters.base import model_name
 from app.agent.models import get_model
-from app.core import ratelimit
+from app.core import config, ratelimit
 from app.core.db import SessionLocal
 from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import AgentRun, Article, Job
-from app.services import agent_runs, audit, crawler, docs, jobs, webhooks
+from app.services import agent_runs, audit, crawler, docs, jobs, tenant_fns, webhooks
 
 logger = logging.getLogger("opsagent.worker")
 
@@ -135,7 +135,11 @@ def housekeeping_due(now: datetime) -> bool:
 
 
 def housekeeping(s: Session, now: datetime) -> int:
-    """Platform tablolarının temizliği: süresi çoktan dolmuş hız sınırı sayaçları. Silinen satır sayısı."""
+    """Platform tablolarının temizliği: süresi çoktan dolmuş hız sınırı sayaçları (dönüş: silinen satır)
+    ve süresi dolan demo şirketleri (Aşama 6a; sayısı log'a)."""
+    demos = tenant_fns.call_rows(s, "purge_demo_tenants", p_ttl=config.DEMO_TTL)[0][0]
+    if demos:
+        logger.info("temizlik: %d demo şirketi silindi", demos)
     return ratelimit.purge_expired(s, timedelta(days=1))
 
 

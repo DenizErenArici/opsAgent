@@ -1,0 +1,12 @@
+/* Demo örnek müşteri sitesi (demo_site.html): sade, panelden bağımsız. */
+:root { --ink: #1d2320; --ink-2: #4b544f; --line: #dfe3e0; --page: #f7f8f6; --accent: #2f5d50; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.6 system-ui, sans-serif; color: var(--ink); background: var(--page); }
+.top { display: flex; gap: 12px; align-items: baseline; padding: 16px 24px; border-bottom: 1px solid var(--line); background: #fff; }
+.top span { color: var(--ink-2); }
+.top em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--ink-2); }
+main { max-width: 640px; margin: 48px auto; padding: 0 24px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 500; margin: 0 0 12px; }
+.lede { color: var(--ink-2); margin: 0 0 24px; }
+.steps { padding-left: 20px; display: grid; gap: 8px; }
+.back a { color: var(--accent); }

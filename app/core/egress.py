@@ -23,6 +23,27 @@ def _local_http_allowed() -> bool:
     return "1" in (os.environ.get("EGRESS_ALLOW_HTTP_LOCAL", "").strip(), os.environ.get("WEBHOOK_ALLOW_HTTP_LOCAL", "").strip())
 
 
+def demo_allowed(url: str) -> bool:
+    """Demo izin listesi (config.DEMO_EGRESS_ALLOW): köken birebir, kullanıcı bilgisi yok, yol izinli yolun
+    kendisi ya da altı (8050/mcpx eşleşmez)."""
+    from app.core import config
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        return False
+    if u.username is not None or u.password is not None:
+        return False
+    for allowed in config.DEMO_EGRESS_ALLOW:
+        a = urlsplit(allowed)
+        if (u.scheme, u.hostname, port) != (a.scheme, a.hostname, a.port) or u.netloc != a.netloc:
+            continue
+        base = a.path.rstrip("/")
+        if u.path == a.path or u.path.startswith(base + "/"):
+            return True
+    return False
+
+
 def check_url(url: str, *, resolve=None) -> str:
     """Adres güvenliyse bağlanılacak IP'yi döner, değilse UnsafeUrl."""
     try:

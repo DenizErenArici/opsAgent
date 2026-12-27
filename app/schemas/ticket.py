@@ -36,10 +36,10 @@ class MessageOut(BaseModel):
 
     @computed_field
     @property
-    def body_md5(self) -> str:
-        """Onay isteğinin shown_md5'i: tarayıcıda md5 yok; onaylayan gördüğü sürümü bununla bildirir."""
-        from app.services.tickets import body_md5
-        return body_md5(self.body)
+    def body_sha(self) -> str:
+        """Onay isteğinin shown_sha değeri (SHA-256): tarayıcıda hesaplanmaz; onaylayan gördüğü sürümü bununla bildirir."""
+        from app.services.tickets import body_sha
+        return body_sha(self.body)
 
 
 class DraftEdit(BaseModel):
@@ -54,9 +54,9 @@ class DraftEdit(BaseModel):
 
 
 class DraftApprove(BaseModel):
-    # Onaylayan gördüğünü onaylar: gösterilen sürümün md5'i (değiştiyse 409) ve varsa düzelttiği metin.
+    # Onaylayan gördüğünü onaylar: gösterilen sürümün SHA-256 özeti (değiştiyse 409) ve varsa düzelttiği metin.
     body: str | None = Field(None, max_length=4000)
-    shown_md5: str | None = Field(None, max_length=32)
+    shown_sha: str | None = Field(None, max_length=64)
 
 
 class TicketListItem(BaseModel):

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
 import type { WebhookDelivery, WebhookEndpoint, WebhookEvent } from '../types'
 import { Badge, Button, Card, ConfirmButton, Empty, ErrorText, Field, Loader, Mono, PageHeader, when } from '../ui'
@@ -9,6 +10,10 @@ const EVENTS: WebhookEvent[] = ['action.executed', 'reply.approved']
 
 // Sadece sahip (sunucu da 403 verir). Sır sadece oluşturma ve yenilemede döner: sayfa yenilenince kaybolur.
 export default function Webhooks() {
+  return <DemoNote kind="webhook"><WebhooksPage /></DemoNote>
+}
+
+function WebhooksPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['webhooks'], queryFn: () => api.get<WebhookEndpoint[]>('/webhooks') })

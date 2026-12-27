@@ -1,0 +1,25 @@
+<!doctype html>
+{# Demo: OpsAgent'in sunduğu örnek müşteri sitesi (widget_routes.demo_site). Ziyaretçi sağ alttaki widget'la talep açar. #}
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ tenant }} · Yardım (demo)</title>
+  <link rel="stylesheet" href="{{ static_url('demo_site.css') }}">
+</head>
+<body>
+  <header class="top"><b>{{ tenant }}</b><span>Yardım merkezi</span><em>Örnek site · demo</em></header>
+  <main>
+    <h1>Size nasıl yardımcı olabiliriz?</h1>
+    <p class="lede">Bu sayfa demo için: gerçek bir müşterinin sitesini taklit eder. Sağ alttaki <b>Destek</b> düğmesine basın,
+      bir soru yazın ya da talep gönderin.</p>
+    <ol class="steps">
+      <li>Formu doldurun; e-posta olarak uydurma bir adres yazabilirsiniz.</li>
+      <li>Doğrulama e-postası gönderilmez: panelde <b>Giden kutusu</b> sayfasına düşer. Bağlantıyı oradan açın.</li>
+      <li>Talep açılır ve ajan cevap taslağını hazırlar; panelde <b>Talepler</b> ve <b>Ajan görevleri</b>nde görünür.</li>
+    </ol>
+    <p class="back"><a href="/app/settings/widget">Panele dön</a></p>
+  </main>
+  <script src="/static/widget.js" data-key="{{ key }}" data-placement="{{ placement }}" data-color="{{ color }}" data-origin="{{ origin }}" defer></script>
+</body>
+</html>

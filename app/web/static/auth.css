@@ -63,6 +63,10 @@ input[type=email]:focus, input.code:focus, .otp input:focus { border-color: var(
   transition: background-color 0.15s; }
 .btn:hover { background: var(--accent-hover); }
 .btn:disabled { opacity: 0.5; cursor: default; }
+.btn.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); }
+.btn.secondary:hover { background: var(--raised); }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.form.demo { padding-top: 20px; border-top: 1px solid var(--line); }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; text-decoration: none; }
 .link:hover { text-decoration: underline; }
 .link:disabled { color: var(--ink-3); cursor: default; text-decoration: none; }

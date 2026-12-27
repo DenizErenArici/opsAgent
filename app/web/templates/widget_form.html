@@ -35,7 +35,7 @@
       <h2>{{ t.doneTitle }}</h2>
       <p>{{ t.doneSent }} <b id="done-email"></b></p>
       <p class="w-muted">{{ t.doneNext }}</p>
-      {% if dev_mail %}<p class="w-dev">{{ t.devMail }}</p>{% endif %}
+      {% if demo_mail %}<p class="w-dev">{{ t.demoMail }}</p>{% elif dev_mail %}<p class="w-dev">{{ t.devMail }}</p>{% endif %}
       <button type="button" id="again" class="w-again">{{ t.again }}</button>
     </div>
   </section>

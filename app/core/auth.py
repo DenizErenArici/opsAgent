@@ -37,6 +37,7 @@ class Principal:
     display: str  # karar kaydında görünen ad: e-posta ya da "api:<anahtar adı>"
     csrf_token: str | None  # sadece panel oturumunda
     tenant_name: str = ""  # panel üst çubuğu
+    tenant_kind: str = "SEED"  # DEMO: e-posta/webhook Giden kutusuna, MCP/tarayıcı izin listesine (outbox, demo.check_egress); SIGNUP: eval yok
 
 
 def _from_api_key(s: Session, header: str | None) -> Principal:
@@ -50,7 +51,8 @@ def _from_api_key(s: Session, header: str | None) -> Principal:
     now = datetime.now(timezone.utc)
     if key.last_used_at is None or key.last_used_at + LAST_USED_STEP <= now:
         key.last_used_at = now
-    return Principal(key.tenant_id, key.role, None, key.id, f"api:{key.name}", None)
+    kind = s.scalar(select(Tenant.kind).where(Tenant.id == key.tenant_id))
+    return Principal(key.tenant_id, key.role, None, key.id, f"api:{key.name}", None, tenant_kind=kind)
 
 
 def _from_cookie(s: Session, token: str | None) -> Principal:
@@ -59,7 +61,7 @@ def _from_cookie(s: Session, token: str | None) -> Principal:
         raise AuthRequired("Oturum yok ya da süresi doldu.")
     if session.tenant_id is None:
         raise TenantRequired("Şirket seçin.")
-    row = s.execute(select(Membership.role, User.email, Tenant.name)
+    row = s.execute(select(Membership.role, User.email, Tenant.name, Tenant.kind)
                     .join(User, User.id == Membership.user_id).join(Tenant, Tenant.id == Membership.tenant_id)
                     .where(Membership.user_id == session.user_id,
                            Membership.tenant_id == session.tenant_id)).first()
@@ -67,7 +69,8 @@ def _from_cookie(s: Session, token: str | None) -> Principal:
         if s.scalar(select(Membership.tenant_id).where(Membership.user_id == session.user_id).limit(1)) is not None:
             raise TenantRequired("Bu şirkette üyeliğiniz yok; şirket seçin.")
         raise AuthRequired("Bu şirkette üyeliğiniz yok.")
-    return Principal(session.tenant_id, row.role, session.user_id, None, row.email, session.csrf_token, row.name)
+    return Principal(session.tenant_id, row.role, session.user_id, None, row.email, session.csrf_token, row.name,
+                     row.kind)
 
 
 def bind_principal(s: Session, request: Request) -> Principal:

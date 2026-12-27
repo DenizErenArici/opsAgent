@@ -69,5 +69,5 @@ def cost_by_day(s: Session) -> list[dict]:
     return [{"day": d, "model": m, "input_tokens": i, "output_tokens": o, "cost_usd": c} for d, m, i, o, c in rows]
 
 
-def quality(s: Session) -> dict:
-    return {"eval": latest_eval(), "cost_by_day": cost_by_day(s)}
+def quality(s: Session, with_eval: bool = True) -> dict:
+    return {"eval": latest_eval() if with_eval else None, "cost_by_day": cost_by_day(s)}

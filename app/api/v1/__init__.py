@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from . import (agent, articles, audit, crawl, customers, data_io, evals, mcp_servers, overview, plans, quality, tickets,
-               webhooks, widget)
+from . import (agent, articles, audit, crawl, customers, data_io, evals, mcp_servers, outbox, overview, plans, quality, team,
+               tickets, webhooks, widget)
 
 api_router = APIRouter()
 api_router.include_router(plans.router)
@@ -18,3 +18,5 @@ api_router.include_router(data_io.router)
 api_router.include_router(widget.router)
 api_router.include_router(crawl.router)
 api_router.include_router(mcp_servers.router)
+api_router.include_router(team.router)
+api_router.include_router(outbox.router)

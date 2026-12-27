@@ -109,6 +109,12 @@ API_CRAWL = {("GET", "/api/v1/crawl"), ("PUT", "/api/v1/crawl"), ("POST", "/api/
 API_MCP = {("GET", "/api/v1/mcp-servers"), ("POST", "/api/v1/mcp-servers"), ("PATCH", "/api/v1/mcp-servers/{id}"),
            ("DELETE", "/api/v1/mcp-servers/{id}"), ("POST", "/api/v1/mcp-servers/{id}/rotate"),
            ("POST", "/api/v1/mcp-servers/{id}/refresh"), ("PUT", "/api/v1/mcp-servers/{id}/tools")}
+# Ekip: üyeler fonksiyonda app.tenant_id'ye göre, davetler RLS'li (invites):
+# test_team.py::test_other_tenant_member_and_invite_look_missing.
+API_TEAM = {("GET", "/api/v1/team"), ("POST", "/api/v1/team/invites"), ("DELETE", "/api/v1/team/invites/{id}"),
+            ("PATCH", "/api/v1/team/members/{id}"), ("DELETE", "/api/v1/team/members/{id}")}
+# Demo giden kutusu RLS'li (demo_outbox): test_outbox.py::test_outbox_isolated_between_tenants.
+API_OUTBOX = {("GET", "/api/v1/outbox")}
 # Eval raporları kiracı verisi değil (sentetik, eval/reports dosyaları); şirket ayrımı yok, okuma herkese.
 API_EVALS = {("GET", "/api/v1/evals/{id}"), ("GET", "/api/v1/evals/reports/{id}"),
              ("GET", "/api/v1/evals/reports/{id}/cases/{id}/{id}"), ("GET", "/api/v1/evals/compare")}
@@ -173,7 +179,8 @@ def test_matrix_covers_all_api_routes():
 
     routes = {(m.upper(), re.sub(r"\{[^}]+\}", "{id}", p)) for p, ops in app.openapi()["paths"].items() for m in ops}
     covered = ({(m, p) for m, p, _ in API_BY_ID} | {(m, p) for m, p, _, _ in API_BY_UUID}
-               | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL | API_EVALS | API_MCP)
+               | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL | API_EVALS | API_MCP
+               | API_TEAM | API_OUTBOX)
     assert routes - covered == set()
 
 

@@ -1,0 +1,22 @@
+{% extends "auth_base.html" %}
+{% block title %}Kayıt kodu{% endblock %}
+{% block form %}
+  <form method="post" action="/signup/verify" class="form{{ ' has-error' if error }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="email" value="{{ email }}">
+    <div>
+      <h1>Kodu gir</h1>
+      <p class="lede"><b>{{ email }}</b> adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli.</p>
+    </div>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+      <label for="code">Doğrulama kodu</label>
+      <input id="code" class="code" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+             autocomplete="one-time-code" autofocus data-otp>
+    </div>
+    <button class="btn" type="submit">Şirketi aç</button>
+  </form>
+  <div class="row">
+    <a class="link" href="/signup">Bilgileri değiştir</a>
+  </div>
+{% endblock %}

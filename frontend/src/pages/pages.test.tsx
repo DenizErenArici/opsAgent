@@ -1,15 +1,18 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { me, mockApi, renderAt } from '../test/render'
+import { ApiFail, me, mockApi, renderAt } from '../test/render'
 import ArticleEdit from './ArticleEdit'
 import Articles from './Articles'
 import CrawlSettings from './CrawlSettings'
 import McpSettings from './McpSettings'
+import Outbox from './Outbox'
 import DataIO from './DataIO'
 import Overview from './Overview'
 import Quality from './Quality'
 import RunDetail from './RunDetail'
+import TeamSettings from './TeamSettings'
+import Traces from './Traces'
 import TicketDetail from './TicketDetail'
 import Tickets from './Tickets'
 import Webhooks from './Webhooks'
@@ -69,7 +72,7 @@ describe('TicketDetail', () => {
   it('denetleyicinin itirazını alıntısıyla gösterir', async () => {
     const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
       status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
-      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Ödemeniz gecikmiş.', body_md5: 'abc', created_at: '2026-12-23T10:01:00Z',
+      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Ödemeniz gecikmiş.', body_sha: 'abc', created_at: '2026-12-23T10:01:00Z',
         review: { status: 'OBJECTED', model: 'qwen3:8b', issues: [{ quote: 'Ödemeniz gecikmiş', kind: 'unsupported', why: 'kanıtta gecikme yok' }] } }] }
     mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket })
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
@@ -79,17 +82,17 @@ describe('TicketDetail', () => {
   it('taslağı gösterilen sürümün özetiyle onaylar', async () => {
     const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
       status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
-      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Dekontu iletir misiniz?', body_md5: 'abc123', created_at: '2026-12-23T10:01:00Z' }] }
+      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Dekontu iletir misiniz?', body_sha: 'abc123', created_at: '2026-12-23T10:01:00Z' }] }
     const calls = mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket, 'POST /tickets/5/drafts/9/approve': {} })
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
     await userEvent.click(await screen.findByRole('button', { name: 'Onayla (gönderime hazır)' }))
-    await waitFor(() => expect(calls.find((c) => c.url === '/tickets/5/drafts/9/approve')?.body).toEqual({ shown_md5: 'abc123' }))
+    await waitFor(() => expect(calls.find((c) => c.url === '/tickets/5/drafts/9/approve')?.body).toEqual({ shown_sha: 'abc123' }))
   })
 
   it('sürümlerde bir öncekine göre eklenen ve silinen kelimeleri işaretler', async () => {
     const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
       status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'x', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
-      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Dekontu hemen iletir misiniz?', body_md5: 'abc', created_at: '2026-12-23T10:01:00Z' }] }
+      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Dekontu hemen iletir misiniz?', body_sha: 'abc', created_at: '2026-12-23T10:01:00Z' }] }
     const ev = (id: number, body: string, action: string) => ({ id, at: '2026-12-23T10:0' + id + ':00Z', actor: 'onay@example.com', action,
       target_type: 'message', target_id: '9', before: null, after: { body } })
     mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket,
@@ -104,7 +107,7 @@ describe('TicketDetail', () => {
 const days = Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(10 + i).padStart(2, '0')}`, done: i % 3, waiting: 0, failed: 0, running: 0 }))
 const heat = Array.from({ length: 7 }, (_, i) => Array.from({ length: 24 }, (_, h) => (i === 2 && h === 10 ? 9 : 1)))
 const overview = {
-  range_days: 30, pending_approvals: 2, open_tickets: 17626, runs: 10, runs_prev: 4, approval_wait_minutes: 42, runs_by_day: days,
+  range_days: 30, getting_started: false, pending_approvals: 2, open_tickets: 17626, runs: 10, runs_prev: 4, approval_wait_minutes: 42, runs_by_day: days,
   queue: [
     { kind: 'draft', id: '9', ticket_id: 5, run_id: null, title: 'Kısıtlama', detail: '', created_at: '2026-12-23T08:00:00Z', channel: 'WIDGET' },
     { kind: 'action', id: 'a1', ticket_id: 5, run_id: 'r1', title: 'Talep #5', detail: 'Durum: OPEN → RESOLVED', created_at: '2026-12-23T09:00:00Z', channel: 'SEED' },
@@ -133,6 +136,21 @@ describe('Overview', () => {
     expect(map.querySelectorAll('[data-cell]')).toHaveLength(168)
     // Bekleme dağılımı: 4 karar noktası; 600 dk 8 saat sınırında kenara çekilir.
     expect(screen.getByRole('img', { name: 'son 30 gün: 4 kararın bekleme süreleri' }).querySelectorAll('circle')).toHaveLength(4 + 2)
+  })
+
+  it('ilk adımlar kutusu sadece boş şirkette, ayar sayfalarına bağlı', async () => {
+    mockApi({ '/me': me('OWNER'), '/overview': { ...overview, getting_started: true } })
+    renderAt('/overview', '/overview', <Overview />)
+    const box = await screen.findByRole('region', { name: 'İlk adımlar' })
+    expect(within(box).getAllByRole('link').map((a) => a.getAttribute('href')))
+      .toEqual(['/settings/crawl', '/settings/data', '/settings/widget', '/settings/team'])
+  })
+
+  it('dolu şirkette ilk adımlar kutusu yok', async () => {
+    mockApi({ '/me': me('OWNER'), '/overview': overview })
+    renderAt('/overview', '/overview', <Overview />)
+    await screen.findByText('Kısıtlama')
+    expect(screen.queryByRole('region', { name: 'İlk adımlar' })).toBeNull()
   })
 
   it('en çok kullanılan makaleler: getirilen ve kaynak gösterilen ayrı, makaleye bağlı', async () => {
@@ -424,5 +442,98 @@ describe('McpSettings', () => {
     expect(screen.getByRole('checkbox', { name: /^Cancel/ })).toBeInTheDocument()
     expect(screen.getByText(/işaretlediğiniz anda kaydedilir/)).toBeInTheDocument()
     expect(screen.getByText('Araçları getir', { selector: 'ol *' })).toBeInTheDocument() // üç adımlı rehber
+  })
+})
+
+const team = {
+  members: [
+    { user_id: 1, email: 'sahip@example.com', role: 'OWNER', joined_at: '2026-12-01T08:00:00Z' },
+    { user_id: 3, email: 'temsilci@example.com', role: 'AGENT', joined_at: '2026-12-02T08:00:00Z' },
+  ],
+  invites: [{ id: 7, email: 'bekleyen@example.com', role: 'VIEWER', invited_by: 'sahip@example.com', expires_at: '2027-01-03T08:00:00Z', created_at: '2026-12-27T08:00:00Z' }],
+}
+
+describe('TeamSettings', () => {
+  it('üyeleri ve bekleyen davetleri listeler, davet gönderir', async () => {
+    const calls = mockApi({ '/me': me('OWNER'), '/team': team, 'POST /team/invites': team.invites[0] })
+    renderAt('/settings/team', '/settings/team', <TeamSettings />)
+    expect(await screen.findByText('temsilci@example.com')).toBeInTheDocument()
+    expect(screen.getByText('bekleyen@example.com')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('E-posta'), 'yeni@example.com')
+    await user.selectOptions(screen.getByLabelText('Rol'), 'APPROVER')
+    await user.click(screen.getByRole('button', { name: 'Davet gönder' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ email: 'yeni@example.com', role: 'APPROVER' }))
+  })
+
+  it('rol değişikliği reddedilince sunucunun mesajını gösterir', async () => {
+    mockApi({ '/me': me('OWNER'), '/team': team, 'PATCH /team/members/1': new ApiFail(409, 'Şirketin son sahibi çıkarılamaz ya da rolü düşürülemez.') })
+    renderAt('/settings/team', '/settings/team', <TeamSettings />)
+    const select = await screen.findByLabelText('sahip@example.com rolü')
+    await userEvent.setup().selectOptions(select, 'VIEWER')
+    expect(await screen.findByRole('alert')).toHaveTextContent('son sahibi')
+  })
+})
+
+describe('Demo şirketi', () => {
+  const demoMe = { ...me('OWNER'), tenant_kind: 'DEMO', demo_urls: ['http://127.0.0.1:8050/mcp', 'http://127.0.0.1:8040/'] }
+  it.each([
+    ['Webhooks', <Webhooks />, '/settings/webhooks', '/webhooks', 'Giden kutusuna'],
+    ['CrawlSettings', <CrawlSettings />, '/settings/crawl', '/crawl', 'http://127.0.0.1:8040/'],
+    ['McpSettings', <McpSettings />, '/settings/mcp', '/mcp-servers', 'http://127.0.0.1:8050/mcp'],
+  ])('%s: demoda açık, üstte demo notu', async (_name, page, path, api, note) => {
+    const calls = mockApi({ '/me': demoMe })
+    renderAt(path, path, page)
+    expect(await screen.findByText((t) => t.includes(note))).toBeInTheDocument()
+    await waitFor(() => expect(calls.some((c) => c.url === api)).toBe(true))
+  })
+
+  it('widget: demoda örnek müşteri sayfası bağlantısı', async () => {
+    mockApi({ '/me': demoMe, '/widget': widgetCfg })
+    renderAt('/settings/widget', '/settings/widget', <WidgetSettings />)
+    expect(await screen.findByRole('link', { name: 'Örnek müşteri sayfasını aç' }))
+      .toHaveAttribute('href', `/demo/site?key=${widgetCfg.public_key}`)
+  })
+
+  it('giden kutusu: sadece kendi kökenimizdeki bağlantı tıklanır', async () => {
+    const own = `${window.location.origin}/invite/abc`
+    mockApi({ '/me': demoMe, '/outbox': [
+      { id: 2, kind: 'MAIL', recipient: 'ayse@demo.invalid', subject: 'Davet', body: `Kabul için: ${own}\nBaşka: https://evil.example/x`, created_at: '2026-12-27T20:00:00Z' },
+      { id: 1, kind: 'WEBHOOK', recipient: 'https://hooks.example/a', subject: 'webhook.test', body: 'webhook-id: x\n\n{}', created_at: '2026-12-27T19:00:00Z' },
+    ] })
+    renderAt('/outbox', '/outbox', <Outbox />)
+    expect(await screen.findByRole('link', { name: own })).toHaveAttribute('href', own)
+    expect(screen.queryByRole('link', { name: 'https://evil.example/x' })).toBeNull()
+    expect(screen.getByText((t) => t.includes('https://evil.example/x'))).toBeInTheDocument()
+    expect(screen.getByText('webhook.test')).toBeInTheDocument()
+  })
+})
+
+it('demoda davet: sadece ad yazılır, @demo.invalid eklenir, not görünür', async () => {
+  const calls = mockApi({ '/me': { ...me('OWNER'), tenant_kind: 'DEMO' }, '/team': team, 'POST /team/invites': {} })
+  renderAt('/settings/team', '/settings/team', <TeamSettings />)
+  expect(await screen.findByText('temsilci@example.com')).toBeInTheDocument()
+  expect(screen.getByText('Demoda davet sahte adreslere gider, e-posta Giden kutusuna düşer.')).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Ad'), 'ayse')
+  expect(screen.getByText('@demo.invalid')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Davet gönder' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ email: 'ayse@demo.invalid', role: 'AGENT' }))
+})
+
+describe('Kayıtla gelen şirket', () => {
+  const signup = { ...me('OWNER'), tenant_kind: 'SIGNUP' }
+  it('Kalite: eval raporu istenmez, kendi maliyeti ve açıklama görünür', async () => {
+    const calls = mockApi({ '/me': signup, '/overview': overview, '/quality': { eval: null, cost_by_day: [] } })
+    renderAt('/quality', '/quality', <Quality />)
+    expect(await screen.findByText('Bu şirkette henüz ölçüm koşulmadı.')).toBeInTheDocument()
+    expect(screen.queryByText(/python -m eval/)).toBeNull()
+    expect(calls.some((c) => c.url.startsWith('/evals'))).toBe(false)
+  })
+  it('İzler: sadece canlı görevler, eval sekmesi yok', async () => {
+    const calls = mockApi({ '/me': signup, '/agent/runs': [] })
+    renderAt('/traces?tab=eval', '/traces', <Traces />)
+    await waitFor(() => expect(calls.some((c) => c.url === '/agent/runs')).toBe(true))
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(calls.some((c) => c.url.startsWith('/evals'))).toBe(false)
   })
 })

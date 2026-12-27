@@ -19,12 +19,11 @@ from sqlalchemy.orm import Session
 
 from app.core import config, ratelimit
 from app.core.errors import InvalidInputError, InvalidTransitionError, NotFoundError, TooManyRequestsError
-from app.core.mailer import get_mailer
 from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant
 from app.models.enums import MessageKind, Priority, SubmissionStatus, TicketCategory, TicketChannel, TicketStatus
 from app.models.tables import Customer, Ticket, TicketMessage, WidgetSubmission
-from app.services import agent_runs, audit, dedupe
+from app.services import agent_runs, audit, dedupe, outbox
 
 log = logging.getLogger(__name__)
 
@@ -136,7 +135,7 @@ def submit(s: Session, data: SubmissionIn, *, ip: str, tenant_slug: str, now: da
         accept(s, sub, tenant_slug=tenant_slug, customer=customer)
         return
     raw, sub.token_hash = new_token()
-    get_mailer().send(d.email, "Talebinizi doğrulayın",
+    outbox.send_mail(s, d.email, "Talebinizi doğrulayın",
                       "Destek talebinizi başlatmak için 24 saat içinde bu bağlantıyı açın:\n"
                       f"{config.BASE_URL}/w/{tenant_slug}/verify/{raw}\n\n"
                       "Bu talebi siz göndermediyseniz e-postayı yok sayın.")
@@ -176,7 +175,7 @@ def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
     sub.status, sub.ticket_id = SubmissionStatus.ACCEPTED, ticket.id
     s.flush()
     # shortcut: e-posta commit'ten önce gider; commit düşerse müşteri çalışmayan bağlantı alır (nadir).
-    get_mailer().send(sub.email, f"Talebiniz alındı (#{ticket.id})",
+    outbox.send_mail(s, sub.email, f"Talebiniz alındı (#{ticket.id})",
                       f"Talebinizi ve cevaplarımızı bu bağlantıdan takip edebilirsiniz:\n"
                       f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.")
     return ticket, raw
@@ -190,7 +189,7 @@ def _merge(s: Session, sub: WidgetSubmission, ticket: Ticket, *, tenant_slug: st
     raw, ticket.access_hash = new_token()
     sub.status, sub.ticket_id = SubmissionStatus.MERGED, ticket.id
     s.flush()
-    get_mailer().send(sub.email, f"Mevcut talebiniz güncellendi (#{ticket.id})",
+    outbox.send_mail(s, sub.email, f"Mevcut talebiniz güncellendi (#{ticket.id})",
                       "Yeni mesajınız açık talebinize eklendi. Takip bağlantınız:\n"
                       f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.")
     return ticket, raw
@@ -251,6 +250,9 @@ def reply(s: Session, raw_token: str, body: str, *, ip: str) -> Ticket:
         raise TooManyRequestsError("Çok fazla gönderim. Daha sonra tekrar deneyin.")
     audit.set_actor(s, ACTOR)
     add_customer_message(s, ticket.id, ticket.customer.contact_name, body)
-    agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None,
-                          target_ticket_id=ticket.id)
+    try:
+        agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None,
+                              target_ticket_id=ticket.id)
+    except TooManyRequestsError:  # accept ile aynı: yanıt kaybolmasın, ekip ajansız yanıtlar
+        log.warning("ajan kotası dolu: talep #%s yanıtı ajansız eklendi", ticket.id)
     return ticket

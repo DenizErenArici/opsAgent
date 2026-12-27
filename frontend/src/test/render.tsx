@@ -5,6 +5,13 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { vi } from 'vitest'
 
 // Sahte API: yol → cevap verisi (fonksiyonsa çağrı sayısına göre). Yapılan istekler calls'ta.
+/** mockApi rotası hata dönsün: { 'PATCH /team/members/1': new ApiFail(409, '...') } */
+export class ApiFail {
+  status: number
+  message: string
+  constructor(status: number, message: string) { this.status = status; this.message = message }
+}
+
 export function mockApi(routes: Record<string, unknown | ((n: number) => unknown)>) {
   const counts: Record<string, number> = {}
   const calls: { method: string; url: string; body: unknown; headers: Headers }[] = []
@@ -16,6 +23,9 @@ export function mockApi(routes: Record<string, unknown | ((n: number) => unknown
     const entry = routes[key] ?? routes[url]
     counts[key] = (counts[key] ?? 0) + 1
     const data = typeof entry === 'function' ? (entry as (n: number) => unknown)(counts[key]) : entry
+    if (data instanceof ApiFail) {
+      return new Response(JSON.stringify({ success: false, data: null, error: { code: 'ERR', message: data.message } }), { status: data.status })
+    }
     return new Response(JSON.stringify({ success: true, data }), { status: 200 })
   })
   return calls
@@ -32,4 +42,4 @@ export function renderAt(path: string, pattern: string, element: ReactElement) {
   )
 }
 
-export const me = (role: string) => ({ display: `${role.toLowerCase()}@example.com`, role, user_id: 1, tenant_id: 1, tenant_name: 'Defterix', csrf_token: 'csrf-x' })
+export const me = (role: string) => ({ display: `${role.toLowerCase()}@example.com`, role, user_id: 1, tenant_id: 1, tenant_name: 'Defterix', tenant_kind: 'SEED', demo_urls: [] as string[], csrf_token: 'csrf-x' })

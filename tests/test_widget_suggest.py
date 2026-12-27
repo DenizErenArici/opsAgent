@@ -35,6 +35,21 @@ def test_suggest_returns_published_only(anon_client, db, key):
     assert all(i["url"].startswith(f"/w/{key}/a/") for i in items)
 
 
+def _policy_slugs(db) -> set[str]:
+    return set(db.scalars(select(Article.slug).where(Article.kind == ArticleKind.POLICY)))
+
+
+def test_suggest_hides_policy_articles(anon_client, db, key):
+    """İç politika makaleleri (iade, SLA, KVKK...) widget'ta önerilmez: sadece yardım makaleleri (güvenlik taraması 28 Aralık)."""
+    items = anon_client.get(f"/w/{key}/suggest", params={"q": "iade süresi kaç gün"}).json()["data"]
+    assert items and not {i["url"].rsplit("/", 1)[1] for i in items} & _policy_slugs(db)
+
+
+def test_article_page_policy_404(anon_client, db, key):
+    slug = sorted(_policy_slugs(db))[0]
+    assert anon_client.get(f"/w/{key}/a/{slug}").status_code == 404
+
+
 def test_suggest_max_three_unique(anon_client, key):
     items = anon_client.get(f"/w/{key}/suggest", params={"q": "fatura ödeme plan iade e-fatura"}).json()["data"]
     assert 1 <= len(items) <= 3 and len({i["url"] for i in items}) == len(items)
@@ -53,7 +68,7 @@ def test_suggest_rate_limit_61st_429(anon_client, key):
 
 
 def test_article_page_published(anon_client, db, key):
-    a = db.scalars(select(Article).where(Article.status == ArticleStatus.PUBLISHED)).first()
+    a = db.scalars(select(Article).where(Article.status == ArticleStatus.PUBLISHED, Article.kind == ArticleKind.HELP)).first()
     r = anon_client.get(f"/w/{key}/a/{a.slug}")
     assert r.status_code == 200 and a.title in r.text and f'href="/w/{key}"' in r.text
 
@@ -64,7 +79,7 @@ def test_article_page_draft_404(anon_client, db, key):
 
 
 def test_article_page_escapes(anon_client, db, key):
-    a = db.scalars(select(Article).where(Article.status == ArticleStatus.PUBLISHED)).first()
+    a = db.scalars(select(Article).where(Article.status == ArticleStatus.PUBLISHED, Article.kind == ArticleKind.HELP)).first()
     a.body = "Giriş paragrafı.\n\n<img src=x onerror=alert(1)>"
     db.commit()
     r = anon_client.get(f"/w/{key}/a/{a.slug}")

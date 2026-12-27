@@ -62,23 +62,36 @@ def active_user(s: Session, email: str) -> User | None:
         exists().where(Membership.user_id == User.id)))
 
 
+def is_disabled(s: Session, email: str) -> bool:
+    """Hesap var ve devre dışı mı (kayıt: devre dışı hesaba yeni şirket açılmaz)."""
+    _as_login(s, email)
+    return s.scalar(select(User.disabled_at).where(func.lower(User.email) == email)) is not None
+
+
 def request_code(s: Session, email: str) -> tuple[str, str, str] | None:
     """Kodu üretip kaydeder, gönderilecek e-postayı (alıcı, konu, gövde) DÖNER; göndermez. Gönderim
     cevaptan ve commit'ten sonra (send_login_mail, arka plan): SMTP süresi ya da hatası kayıtlı adresi
     ele vermesin, sayaçları geri almasın. Kayıtlı değilse None; çağıran cevabı aynı verir."""
     email = normalize_email(email)
-    user = active_user(s, email)
-    if user is None:
+    if email.endswith("@" + config.DEMO_EMAIL_DOMAIN):
+        return None  # demo hesapları tekrar giriş yapmaz (oturum demo/davetle açılır); cevap kayıtsızla aynı
+    if active_user(s, email) is None:
         return None  # cevap aynı kalsın: kayıtlı olup olmadığı dışarıdan anlaşılmaz
-    # Önceki kodlar ölür: aynı anda tek geçerli kod.
-    s.execute(update(LoginCode).where(LoginCode.email == email, LoginCode.used_at.is_(None))
-              .values(used_at=_now()))
+    return issue_code(s, email, f"{config.BASE_URL}/login")
+
+
+def issue_code(s: Session, email: str, where: str, purpose: str = "LOGIN") -> tuple[str, str, str]:
+    """Kodu kaydeder (aynı amaçtaki önceki kodlar ölür: amaç başına tek geçerli kod), e-posta üçlüsünü döner.
+    Hesap kontrolü çağıranda (giriş: kayıtlı kullanıcı; davet kabulü (INVITE): davetteki adres)."""
+    s.execute(update(LoginCode).where(LoginCode.email == email, LoginCode.purpose == purpose,
+                                      LoginCode.used_at.is_(None)).values(used_at=_now()))
     code = f"{secrets.randbelow(10**6):06d}"
-    s.add(LoginCode(email=email, code_hash=_code_hash(email, code), expires_at=_now() + config.CODE_TTL))
+    s.add(LoginCode(email=email, code_hash=_code_hash(email, code), purpose=purpose,
+                    expires_at=_now() + config.CODE_TTL))
     s.flush()
     minutes = int(config.CODE_TTL.total_seconds() // 60)
     return (email, "OpsAgent giriş kodunuz",
-            f"Giriş kodunuz: {code}\n\n{config.BASE_URL}/login sayfasına yazın. "
+            f"Giriş kodunuz: {code}\n\n{where} sayfasına yazın. "
             f"Kod {minutes} dakika geçerli ve tek kullanımlık.\n"
             "Bu girişi siz istemediyseniz bu e-postayı yok sayın.")
 
@@ -94,18 +107,31 @@ def send_login_mail(to: str, subject: str, body: str) -> None:
 
 def verify_code(s: Session, email: str, code: str) -> User | None:
     email = normalize_email(email)
+    if email.endswith("@" + config.DEMO_EMAIL_DOMAIN):
+        return None  # demo hesabı girişle açılmaz (request_code ile aynı kural): davet kodu buraya taşınamasın
+    return active_user(s, email) if check_code(s, email, code) else None
+
+
+def check_code(s: Session, email: str, code: str, purpose: str = "LOGIN") -> bool:
+    """Kod doğru mu (kullanır). Yanlışsa deneme sayılır; 5'te kod ölür."""
     row = s.scalar(select(LoginCode).where(
-        LoginCode.email == email, LoginCode.used_at.is_(None), LoginCode.expires_at > _now(),
+        LoginCode.email == email, LoginCode.purpose == purpose, LoginCode.used_at.is_(None),
+        LoginCode.expires_at > _now(),
         LoginCode.attempts < config.CODE_MAX_ATTEMPTS)
         .order_by(LoginCode.created_at.desc(), LoginCode.id.desc()).limit(1)
         .with_for_update())  # aynı kodla iki eşzamanlı deneme sayacı atlamasın
     if row is None:
-        return None
+        return False
     if not hmac.compare_digest(row.code_hash, _code_hash(email, code.strip())):
         row.attempts += 1  # 5'e ulaşınca sorgu bu kodu bir daha bulmaz
-        return None
+        return False
     row.used_at = _now()
-    return active_user(s, email)
+    return True
+
+
+def user_by_id(s: Session, user_id: int) -> User | None:
+    _as_user(s, user_id)  # users RLS: kendi satırı
+    return s.get(User, user_id)
 
 
 def memberships_of(s: Session, user_id: int) -> list[Membership]:
@@ -114,13 +140,16 @@ def memberships_of(s: Session, user_id: int) -> list[Membership]:
                           .order_by(Membership.tenant_id)))
 
 
-def create_session(s: Session, user: User, ip: str | None, user_agent: str | None) -> tuple[str, AuthSession]:
-    """Ham token sadece döner (çereze yazılır); DB'de özeti."""
+def create_session(s: Session, user: User, ip: str | None, user_agent: str | None,
+                   tenant_id: int | None = None) -> tuple[str, AuthSession]:
+    """Ham token sadece döner (çereze yazılır); DB'de özeti. tenant_id: oturum o şirkette başlar
+    (kayıt/davet/demo; çağıran üyeliği yeni açtı). Yoksa tek üyelikte o şirket, çoklu üyelikte seçim."""
     token = secrets.token_urlsafe(32)  # 256 bit
-    members = memberships_of(s, user.id)
+    if tenant_id is None:
+        members = memberships_of(s, user.id)
+        tenant_id = members[0].tenant_id if len(members) == 1 else None
     session = AuthSession(
-        token_hash=sha256_hex(token), user_id=user.id,
-        tenant_id=members[0].tenant_id if len(members) == 1 else None,
+        token_hash=sha256_hex(token), user_id=user.id, tenant_id=tenant_id,
         csrf_token=secrets.token_urlsafe(32), expires_at=_now() + config.SESSION_ABSOLUTE,
         ip=ip, user_agent=(user_agent or "")[:200] or None)
     s.add(session)

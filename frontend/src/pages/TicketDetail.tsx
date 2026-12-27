@@ -147,7 +147,7 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
   const base = `/tickets/${ticketId}/drafts/${m.id}`
   const edit = useMutation({ mutationFn: (body: string) => api.post(`${base}/edit`, { body }), onSuccess: () => { setEditing(false); onChange() } })
   // Onaylayan gördüğü sürümü onaylar: bu arada değiştiyse sunucu 409 döner.
-  const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_md5: m.body_md5 }), onSuccess: onChange })
+  const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_sha: m.body_sha }), onSuccess: onChange })
   const versions = useQuery({ queryKey: ['versions', m.id], queryFn: () => api.get<AuditEvent[]>(`${base}/versions`), enabled: showVersions })
   const draftish = m.kind === 'DRAFT' || m.kind === 'REPLY'
   return (

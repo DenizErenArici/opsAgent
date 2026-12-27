@@ -24,7 +24,7 @@
         <form method="post" action="/tickets/{{ t.id }}/drafts/{{ m.id }}/edit" class="stack"
               hx-post="/tickets/{{ t.id }}/drafts/{{ m.id }}/edit" hx-target="#messages">
           <input type="hidden" name="csrf_token" value="{{ principal.csrf_token }}">
-          <input type="hidden" name="shown_md5" value="{{ m.body | md5 }}">
+          <input type="hidden" name="shown_sha" value="{{ m.body | sha256 }}">
           <textarea name="body" maxlength="10000" required aria-label="Taslak metni">{{ m.body }}</textarea>
           <div class="row">
             <button type="submit">Taslağı kaydet</button>

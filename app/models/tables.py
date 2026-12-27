@@ -31,12 +31,14 @@ from .enums import (
     JobStatus,
     McpAuth,
     MessageKind,
+    OutboxKind,
     Priority,
     Role,
     RunStatus,
     StepType,
     SubmissionStatus,
     TicketCategory,
+    TenantKind,
     TicketChannel,
     TicketStatus,
 )
@@ -77,6 +79,7 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)  # ajanın prompt'una giren "şirket ne yapar"
+    kind: Mapped[TenantKind] = mapped_column(enum_col(TenantKind), default=TenantKind.SEED, server_default="SEED")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -86,7 +89,7 @@ class TenantScoped:
 
     @declared_attr
     def tenant_id(cls) -> Mapped[int]:
-        return mapped_column(ForeignKey("tenants.id"), server_default=TENANT_DEFAULT)
+        return mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), server_default=TENANT_DEFAULT)
 
 
 def created_at_col() -> Mapped[datetime]:
@@ -440,7 +443,7 @@ class Job(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Platform kuyruğu: RLS yok (worker tüm kiracıların işini alır), ama iş kiracısını taşır; worker
     # işleyiciyi bu kiracının bağlamında çalıştırır. Varsayılan: enqueue eden oturumun kiracısı.
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), server_default=TENANT_DEFAULT)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), server_default=TENANT_DEFAULT)
     kind: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict] = mapped_column(JSONB)
     status: Mapped[JobStatus] = mapped_column(enum_col(JobStatus), default=JobStatus.QUEUED)
@@ -498,12 +501,43 @@ class LoginCode(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254))
     code_hash: Mapped[str] = mapped_column(String(64))
+    purpose: Mapped[str] = mapped_column(String(10), default="LOGIN", server_default="LOGIN")  # LOGIN | INVITE
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (Index("ix_login_codes_email_created", "email", "created_at"),)
+
+
+class SignupCode(Base):
+    """Kayıt kodu (Aşama 6a): LoginCode deseni + bekleyen şirket bilgisi. Kod doğrulanmadan şirket açılmaz."""
+    __tablename__ = "signup_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    company_name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class Invite(TenantScoped, Base):
+    """Ekip daveti (Aşama 6a). Token'ın kendisi değil sha256 özeti; kabul accept_invite fonksiyonunda."""
+    __tablename__ = "invites"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    role: Mapped[Role] = mapped_column(enum_col(Role))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by: Mapped[str] = mapped_column(String(254))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
 
 
 class AuthSession(Base):
@@ -600,3 +634,16 @@ class McpServer(TenantScoped, Base):
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_mcp_servers_tenant_name"),)
+
+
+class DemoOutbox(TenantScoped, Base):
+    """Demo kiracısının e-postaları ve webhook çağrıları: dışarı gitmez, panelde Giden kutusunda görünür
+    (app/services/outbox.py). Demo silinince CASCADE ile gider."""
+    __tablename__ = "demo_outbox"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[OutboxKind] = mapped_column(enum_col(OutboxKind))
+    recipient: Mapped[str] = mapped_column(String(500))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()

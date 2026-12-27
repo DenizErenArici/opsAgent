@@ -21,7 +21,7 @@ from app.core.egress import UnsafeUrl, check_url
 from app.core.errors import AppError, ConflictError, InvalidInputError, NotFoundError
 from app.models.enums import McpAuth
 from app.models.tables import McpServer
-from app.services import audit
+from app.services import audit, demo
 
 MAX_SERVERS = 3
 MAX_TOOLS = 8  # kiracı genelinde açık dış araç: her araç her adımda modelin girdisine eklenir
@@ -99,6 +99,7 @@ def create_server(s: Session, label: str, url: str, auth: str) -> tuple[McpServe
         raise ConflictError(f"En fazla {MAX_SERVERS} MCP sunucusu bağlanabilir")
     if any(x.casefold() == label.casefold() for x in s.scalars(select(McpServer.label))):
         raise ConflictError(f"'{label}' adlı bir bağlantı zaten var")
+    demo.check_egress(s, url)
     srv = McpServer(name=_unique_name(s, base), label=label, url=_safe(url), auth=McpAuth(auth), token_version=1,
                     tools=[], enabled_tools=[], active=True)
     try:
@@ -125,6 +126,7 @@ def update_server(s: Session, server_id: int, *, url: str | None = None, active:
         srv.label = label
     if url is not None and url != srv.url:
         # Onaylanan araçlar eski adresteki sunucu içindi: yeni sunucunun araçları getirilip yeniden onaylanmalı.
+        demo.check_egress(s, url)
         srv.url = _safe(url)
         srv.tools, srv.enabled_tools, srv.last_checked_at, srv.last_error = [], [], None, None
     if active is not None:

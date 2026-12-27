@@ -20,7 +20,9 @@
     "widget": "Widget",
     "crawl": "Knowledge source",
     "traces": "Traces",
-    "mcp": "Connections (MCP)"
+    "mcp": "Connections (MCP)",
+    "team": "Team",
+    "outbox": "Outbox"
   },
   "common": {
     "loading": "Loading…",
@@ -332,7 +334,19 @@
     "retrievedCol": "retrieved",
     "citedCol": "cited",
     "articlesUnused": "{{n}} retrieved but never cited",
-    "channelIcon": "Channel: {{name}}"
+    "channelIcon": "Channel: {{name}}",
+    "start": {
+      "title": "First steps",
+      "lede": "Your company is empty. The agent needs knowledge and tickets to answer.",
+      "crawl": "Add a knowledge source",
+      "crawlNote": "Point to your help site; articles come from there",
+      "data": "Upload CSV",
+      "dataNote": "Import your customers and plans from a spreadsheet",
+      "widget": "Set up the widget",
+      "widgetNote": "Add a support form to your site; tickets land here",
+      "team": "Invite your team",
+      "teamNote": "Bring in approvers and agents by email"
+    }
   },
   "stamp": {
     "APPROVED": "APPROVED",
@@ -494,7 +508,9 @@
       }
     },
     "ctaTitle": "Try the panel with sample company data",
-    "ctaText": "Tickets and articles of Defterix, a fictional company; the sign-in code arrives by email.",
+    "ctaText": "In a copy of the fictional company Defterix, no sign-up. The demo company is deleted after 24 hours.",
+    "signup": "Sign up",
+    "signupCta": "Register your company",
     "footer": "Demo running on synthetic data",
     "source": "Source code",
     "stack": {
@@ -575,7 +591,8 @@
         "Status change waits for a person",
         "Approved: the ticket now waits for the customer"
       ]
-    }
+    },
+    "demo": "Try the demo"
   },
   "quality": {
     "title": "Quality",
@@ -624,6 +641,7 @@
     },
     "casesSum": "{{n}} cases · {{pass}} passed · {{flaky}} flaky · {{fail}} failed",
     "noEval": "No eval report yet. To run one:",
+    "noEvalTenant": "No evaluation has been run for this company yet.",
     "costTitle": "Tokens and cost",
     "costSub": "last 30 days · daily · estimated",
     "inTok": "Input tokens",
@@ -722,7 +740,10 @@
     "rotate": "Rotate key",
     "rotateConfirm": "The old key stops working right away; you need to update the line on your site.",
     "preview": "Preview",
-    "rotateTitle": "Renew the key?"
+    "rotateTitle": "Renew the key?",
+    "demoSiteTitle": "Sample customer page",
+    "demoSiteText": "A customer site served by OpsAgent for the demo, with the widget embedded.",
+    "demoSite": "Open the sample customer page"
   },
   "channel": {
     "WIDGET": "Form",
@@ -907,5 +928,43 @@
     "rotateConfirm": "The old token stops working right away. The agent cannot reach this system until you install the new token on your server.",
     "rename": "Rename",
     "labelBox": "Display name"
+  },
+  "team": {
+    "title": "Team",
+    "hint": "Manage who can access your company and what they can do.",
+    "invite": "Invite",
+    "email": "Email",
+    "name": "Name",
+    "role": "Role",
+    "send": "Send invite",
+    "inviteHint": "The invite link is valid for 7 days. The person joins with a code sent to their own address.",
+    "members": "Members",
+    "you": "(you)",
+    "joined": "joined {{at}}",
+    "roleOf": "Role of {{email}}",
+    "remove": "Remove",
+    "removeTitle": "Remove member",
+    "removeConfirm": "{{email}} will be removed from this company and their sessions closed. To undo, invite them again.",
+    "pending": "Pending invites",
+    "noPending": "No pending invites",
+    "expires": "expires {{at}}",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke invite",
+    "revokeConfirm": "The link sent to {{email}} will stop working. This cannot be undone; send a new invite if needed."
+  },
+  "demo": {
+    "inviteNote": "In the demo, invites go to fake addresses; the email lands in the Outbox.",
+    "mailNote": "No email is sent in the demo; verification and tracking emails land in the Outbox.",
+    "webhookNote": "Webhook calls do not leave the demo; the signed request and its headers land in the Outbox.",
+    "egressNote": "In the demo you can only connect to the sample servers: {{urls}}"
+  },
+  "outbox": {
+    "title": "Outbox",
+    "hint": "Emails and webhook calls sent by the demo company. None of them left the server.",
+    "empty": "Nothing yet. Invite someone from Team or open a request on the sample customer page.",
+    "kind": {
+      "MAIL": "Email",
+      "WEBHOOK": "Webhook"
+    }
   }
 }

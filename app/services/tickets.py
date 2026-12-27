@@ -146,19 +146,19 @@ def _replace_body(s: Session, m: TicketMessage, body: str) -> None:
     m.body, m.review = body, None
 
 
-def body_md5(body: str) -> str:
+def body_sha(body: str) -> str:
     """Onaylayana gösterilen sürümün parmak izi (formda gizli alan)."""
-    return hashlib.md5(body.encode()).hexdigest()
+    return hashlib.sha256(body.encode()).hexdigest()
 
 
 def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
-                  body: str | None = None, shown_md5: str | None = None) -> TicketMessage:
-    """Onaylayan neyi gördüyse onu onaylar: gösterilen sürüm (shown_md5) bu arada değiştiyse ret;
+                  body: str | None = None, shown_sha: str | None = None) -> TicketMessage:
+    """Onaylayan neyi gördüyse onu onaylar: gösterilen sürüm (shown_sha) bu arada değiştiyse ret;
     formdaki metin farklıysa önce onaylayanın düzenlemesi olarak kaydedilir, sonra onaylanır."""
     if body is not None:
         _check_len(body.strip())
     m = _draft_for_update(s, ticket_id, message_id)
-    if shown_md5 is not None and body_md5(m.body) != shown_md5:
+    if shown_sha is not None and body_sha(m.body) != shown_sha:
         raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")
     if body is not None and body.strip() and body.strip() != m.body:
         _replace_body(s, m, body.strip())

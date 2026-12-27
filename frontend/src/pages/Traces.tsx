@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
+import { useMe } from '../session'
 import { SignalChips } from '../components/Signals'
 import { seconds, tokens, usd } from '../format'
 import type { EvalList, EvalReport, RunSummary } from '../types'
@@ -16,7 +17,9 @@ const FAILURES = ['MAX_STEPS', 'PROVIDER_UNAVAILABLE', 'TOOL_ERROR', 'POLICY_VIO
 export default function Traces() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'eval' ? 'eval' : 'live'
+  const kind = useMe().data?.tenant_kind
+  const evals = kind !== undefined && kind !== 'SIGNUP'  // kayıtla gelen şirket eval izlerini görmez (sunucu 403)
+  const tab = evals && params.get('tab') === 'eval' ? 'eval' : 'live'
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -26,7 +29,7 @@ export default function Traces() {
   return (
     <>
       <PageHeader title={t('traces.title')} meta={t('traces.hint')} />
-      <div role="tablist" aria-label={t('traces.title')} className="no-print mb-4 inline-flex rounded-lg border border-line bg-raised p-0.5">
+      {evals && <div role="tablist" aria-label={t('traces.title')} className="no-print mb-4 inline-flex rounded-lg border border-line bg-raised p-0.5">
         {(['live', 'eval'] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k}
             onClick={() => setParams(k === 'eval' ? { tab: 'eval' } : {})}
@@ -34,7 +37,7 @@ export default function Traces() {
             {t(`traces.${k}`)}
           </button>
         ))}
-      </div>
+      </div>}
       {tab === 'live' ? <Live params={params} set={set} /> : <Eval params={params} set={set} />}
     </>
   )

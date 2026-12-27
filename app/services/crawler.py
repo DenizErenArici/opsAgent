@@ -28,7 +28,7 @@ from app.models.enums import ArticleKind, ArticleSource, ArticleStatus, JobStatu
 from app.models.tables import Article, CrawlSource, Job
 from app.rag.html_text import extract, links
 from app.repositories import articles as article_repo
-from app.services import audit, jobs
+from app.services import audit, demo, jobs
 
 UA = "OpsAgentBot/1 (+help-center crawler)"
 AGENT = "OpsAgentBot"
@@ -243,6 +243,7 @@ def get_source(s: Session) -> CrawlSource | None:
 
 def save_source(s: Session, **fields) -> CrawlSource:
     if "start_url" in fields:
+        demo.check_egress(s, fields["start_url"])
         try:
             check_url(fields["start_url"])
         except UnsafeUrl as e:

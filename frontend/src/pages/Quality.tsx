@@ -8,6 +8,7 @@ import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
 import { Legend, RunsChart } from './Overview'
 import { EvalHistory, OtherEvals } from './EvalDashboard'
 import { PrintButton } from '../components/PrintButton'
+import { useMe } from '../session'
 
 // Kalite: ajanın ölçümü. Karne ve vakalar son eval raporundan (python -m eval.agent_eval),
 // token/maliyet bu şirketin ajan adımlarından (app/services/quality.py).
@@ -15,6 +16,9 @@ export default function Quality() {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['quality'], queryFn: () => api.get<Data>('/quality') })
   const ov = useQuery({ queryKey: ['overview'], queryFn: () => api.get<Overview>('/overview') })
+  // Kayıtla gelen şirket eval raporlarını görmez (sunucu 403): ürünün ölçümü Defterix verisiyle koşulur.
+  const kind = useMe().data?.tenant_kind
+  const evals = kind !== undefined && kind !== 'SIGNUP'
   return (
     <>
       <PageHeader title={t('quality.title')} meta={q.data?.eval && <EvalMeta e={q.data.eval} />} actions={<PrintButton />} />
@@ -28,11 +32,12 @@ export default function Quality() {
               </>
             ) : (
               <Card title={t('quality.scoreTitle')}>
-                <Empty>{t('quality.noEval')} <Mono className="text-ink">python -m eval.agent_eval --repeats 3</Mono></Empty>
+                {kind === 'SIGNUP' ? <Empty>{t('quality.noEvalTenant')}</Empty>
+                  : <Empty>{t('quality.noEval')} <Mono className="text-ink">python -m eval.agent_eval --repeats 3</Mono></Empty>}
               </Card>
             )}
-            <EvalHistory />
-            <OtherEvals />
+            {evals && <EvalHistory />}
+            {evals && <OtherEvals />}
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               <Cost days={d.cost_by_day} />
               <Models days={d.cost_by_day} />

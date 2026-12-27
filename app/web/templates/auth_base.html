@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Giriş{% endblock %} · OpsAgent</title>
-  <link rel="stylesheet" href="/static/auth.css">
-  <script src="/static/auth.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('auth.css') }}">
+  <script src="{{ static_url('auth.js') }}" defer></script>
 </head>
 <body>
 <div class="split">

@@ -20,7 +20,7 @@ from app.core.egress import UnsafeUrl, check_url, safe_request
 from app.core.errors import AppError, ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import DeliveryStatus
 from app.models.tables import WebhookDelivery, WebhookEndpoint
-from app.services import audit, jobs
+from app.services import audit, jobs, outbox
 
 
 def _key(secret: str) -> bytes:
@@ -107,6 +107,12 @@ def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = Non
                "webhook-signature": sign(secret_for(ep.tenant_id, ep.id, ep.secret_version), str(d.id), ts, body),
                "content-type": "application/json", "user-agent": "OpsAgent-Webhooks/1"}
     d.attempts += 1
+    if outbox.is_demo(s):  # demo: imzalı istek ağa çıkmaz, Giden kutusunda görünür
+        outbox.record(s, "WEBHOOK", ep.url, d.event,
+                      "".join(f"{k}: {v}\n" for k, v in headers.items()) + "\n" + body.decode())
+        d.status, d.delivered_at, d.next_attempt_at, d.last_error = DeliveryStatus.DELIVERED, now, None, None
+        s.flush()
+        return
     try:
         r = post(ep.url, content=body, headers=headers, timeout=TIMEOUT, follow_redirects=False)
         d.last_status_code, error = r.status_code, (None if 200 <= r.status_code < 300 else f"HTTP {r.status_code}")

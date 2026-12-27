@@ -58,6 +58,13 @@ def require(min_role: Role) -> Callable:
     return check
 
 
+def forbid_signup(request: Request) -> None:
+    """Eval raporları ürünün kendi ölçümü (Defterix verisiyle koşulur, eval/reports, kiracıya bağlı değil):
+    sadece bizim örnek şirketlerimiz (SEED) ve demo görür; kayıtla gelen şirket başkasının verisini görmesin."""
+    if request.state.principal.tenant_kind == "SIGNUP":
+        raise ForbiddenError("Bu şirkette ölçüm koşulmadı.")
+
+
 async def check_csrf(request: Request, s: SessionDep) -> None:
     """Panelde durum değiştiren istek: form alanı csrf_token ya da başlık X-CSRF-Token (HTMX),
     oturumun token'ına eşit olmalı. Başka site formu gönderebilir ama bu değeri okuyamaz.

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
 import { humanize } from '../text'
 import type { McpServer } from '../types'
@@ -10,6 +11,10 @@ const MAX_TOOLS = 8 // app/services/mcp_servers.py::MAX_TOOLS
 
 // Sadece sahip (sunucu da 403 verir). Token sadece bağlarken ve yenilerken döner: sayfa yenilenince kaybolur.
 export default function McpSettings() {
+  return <DemoNote kind="egress"><McpSettingsPage /></DemoNote>
+}
+
+function McpSettingsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['mcp-servers'], queryFn: () => api.get<McpServer[]>('/mcp-servers') })

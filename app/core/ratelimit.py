@@ -26,6 +26,11 @@ SUGGEST_PER_IP = (60, timedelta(hours=1))
 AGENT_RUNS_PER_TENANT = (config.AGENT_RUNS_PER_HOUR, timedelta(hours=1))
 
 
+def daily_agent_limit(kind: str) -> int | None:
+    """Kiracı türüne göre günlük ajan görevi sınırı (Aşama 6a). Örnek şirketler ve şablon sınırsız."""
+    return {"SIGNUP": config.AGENT_RUNS_PER_DAY_SIGNUP, "DEMO": config.AGENT_RUNS_PER_DAY_DEMO}.get(str(kind))
+
+
 class RateLimiter(Protocol):
     def hit(self, key: str, limit: int, window: timedelta) -> bool: ...
 

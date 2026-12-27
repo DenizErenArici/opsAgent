@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import datetime
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Request
@@ -24,6 +25,21 @@ def _principal(request: Request) -> dict:
 
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates", context_processors=[_principal])
+STATIC = Path(__file__).parent / "static"
+
+
+@lru_cache(maxsize=64)
+def _digest(name: str, mtime_ns: int) -> str:
+    return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:10]
+
+
+def static_url(name: str) -> str:
+    """/static/<ad>?v=<içerik özeti>: dosya değişince adres değişir, tarayıcı eski CSS/JS'i önbellekten göstermez.
+    Özet dosya zamanıyla önbellekte (--reload'suz da güncel)."""
+    return f"/static/{name}?v={_digest(name, (STATIC / name).stat().st_mtime_ns)}"
+
+
+templates.env.globals["static_url"] = static_url
 
 
 def tl(value: Decimal | int | None) -> str:
@@ -64,7 +80,7 @@ LABELS = {
     "RUNNING": "Çalışıyor",
 }
 templates.env.filters["label"] = lambda v: LABELS.get(str(v), str(v))
-templates.env.filters["md5"] = lambda v: hashlib.md5(str(v).encode()).hexdigest()  # taslak sürüm parmak izi
+templates.env.filters["sha256"] = lambda v: hashlib.sha256(str(v).encode()).hexdigest()  # taslak sürüm parmak izi
 
 
 def render_error(request: Request, status: int, message: str):

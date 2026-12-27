@@ -42,7 +42,7 @@ def test_draft_edit_versions_and_approve(as_role, db):
 def test_draft_edit_rejects_empty_and_stale_approve(as_role, db):
     # Hata dönen istek test oturumunu geri alır (taslak da gider): her test tek hatalı istekle biter.
     tid, mid = _draft(db)
-    r = as_role(Role.APPROVER).post(f"/api/v1/tickets/{tid}/drafts/{mid}/approve", json={"shown_md5": "eski"})
+    r = as_role(Role.APPROVER).post(f"/api/v1/tickets/{tid}/drafts/{mid}/approve", json={"shown_sha": "eski"})
     assert r.status_code == 409 and r.json()["success"] is False
     assert as_role(Role.AGENT).post(f"/api/v1/tickets/{tid}/drafts/{mid}/edit", json={"body": "  "}).status_code == 422
 
@@ -61,8 +61,8 @@ def test_versions_of_message_from_another_ticket_is_404(client, db):
     assert client.get(f"/api/v1/tickets/{other}/drafts/{mid}/versions").status_code == 404
 
 
-def test_message_carries_md5_for_approve(as_role, db):
+def test_message_carries_sha_for_approve(as_role, db):
     tid, mid = _draft(db)
     msg = next(m for m in as_role(Role.APPROVER).get(f"/api/v1/tickets/{tid}").json()["data"]["messages"] if m["id"] == mid)
-    ok = as_role(Role.APPROVER).post(f"/api/v1/tickets/{tid}/drafts/{mid}/approve", json={"shown_md5": msg["body_md5"]})
+    ok = as_role(Role.APPROVER).post(f"/api/v1/tickets/{tid}/drafts/{mid}/approve", json={"shown_sha": msg["body_sha"]})
     assert ok.status_code == 200

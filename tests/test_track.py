@@ -152,3 +152,17 @@ def test_reply_length_limit(anon_client, db, mailer, body):
 
 def test_reply_bad_token_404(anon_client, db, mailer):
     assert _reply(anon_client, "/t/defterix/yanlis", "merhaba").status_code == 404
+
+
+def test_reply_kept_when_agent_quota_full(anon_client, db, mailer, monkeypatch):
+    """Kod incelemesi (28 Aralık): günlük ajan hakkı dolunca müşterinin yanıtı kaybolmasın; talep ajansız kalır."""
+    from app.core.errors import TooManyRequestsError
+    from app.services import agent_runs
+    path, t = _track(db, mailer)
+
+    def full(*a, **kw):
+        raise TooManyRequestsError("Bugünkü görev hakkı doldu.")
+    monkeypatch.setattr(agent_runs, "create_run", full)
+    assert _reply(anon_client, path, "Dekontu gönderdim.").status_code == 303
+    bodies = db.scalars(select(TicketMessage.body).where(TicketMessage.ticket_id == t.id)).all()
+    assert "Dekontu gönderdim." in bodies

@@ -138,7 +138,7 @@ def search(s: Session, query: str, k: int = TOP_K, *, rerank: bool = True) -> li
             # aramada gelir. Her sorgu en son commit'i görür (READ COMMITTED). Denetim 16 Aralık.
             continue
         c, a = rows[i]
-        result = {"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "content": c.content,
+        result = {"ref": f"{a.title} §{c.chunk_no}", "slug": a.slug, "kind": a.kind, "content": c.content,
                   "score": round(sim[i], 3) if i in sim else None,  # None: sadece kelimeyle geldi
                   "rerank": None, "stale": False}
         if c.source_md5 != source_md5(a):

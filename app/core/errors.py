@@ -58,3 +58,9 @@ class InvalidInputError(AppError):
 class TooManyRequestsError(AppError):
     code = "RATE_LIMITED"
     status = 429
+
+
+class ServiceUnavailableError(AppError):
+    """Geçici olarak verilemiyor (ör. demo sınırı dolu, demo şablonu yok)."""
+    code = "UNAVAILABLE"
+    status = 503

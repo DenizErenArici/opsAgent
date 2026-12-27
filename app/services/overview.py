@@ -148,6 +148,8 @@ def overview(s: Session, days: int | None = 30) -> dict:
                                              AgentRun.created_at < since)
     return {
         "range_days": days,
+        # Yeni şirket (talep ve makale yok): panel "İlk adımlar" kutusunu gösterir.
+        "getting_started": not s.scalar(select(select(Ticket.id).exists() | select(Article.id).exists())),
         "pending_approvals": _count(s, PendingAction, PendingAction.status == ActionStatus.PENDING)
                              + _count(s, TicketMessage, TicketMessage.kind == MessageKind.DRAFT),
         "open_tickets": _count(s, Ticket, Ticket.status != TicketStatus.RESOLVED),

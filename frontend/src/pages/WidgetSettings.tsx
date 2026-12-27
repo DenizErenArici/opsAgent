@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
+import { useMe } from '../session'
 import type { WidgetConfig } from '../types'
 import { Button, Card, ConfirmButton, ErrorText, Field, Loader, PageHeader } from '../ui'
 
 // Sadece sahip. Form müşteriye açık: izinli siteler CSP frame-ancestors'a yazılır (sunucu doğrular).
 export default function WidgetSettings() {
+  return <DemoNote kind="mail"><WidgetSettingsPage /></DemoNote>
+}
+
+function WidgetSettingsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['widget'], queryFn: () => api.get<WidgetConfig>('/widget') })
@@ -20,6 +26,7 @@ export default function WidgetSettings() {
 
 function WidgetForm({ cfg, onSaved }: { cfg: WidgetConfig; onSaved: (c: WidgetConfig) => void }) {
   const { t } = useTranslation()
+  const me = useMe()
   const [enabled, setEnabled] = useState(cfg.enabled)
   const [origins, setOrigins] = useState(cfg.allowed_origins.join('\n'))
   const [placement, setPlacement] = useState(cfg.placement)
@@ -70,6 +77,15 @@ function WidgetForm({ cfg, onSaved }: { cfg: WidgetConfig; onSaved: (c: WidgetCo
           <ErrorText error={save.error} />
         </form>
       </Card>
+
+      {me.data?.tenant_kind === 'DEMO' && (
+        <Card title={t('widget.demoSiteTitle')}>
+          <p className="px-5 py-4 text-sm text-ink-2">
+            {t('widget.demoSiteText')}{' '}
+            <a href={`/demo/site?key=${encodeURIComponent(cfg.public_key)}`} target="_blank" rel="noreferrer" className="text-accent-ink hover:underline">{t('widget.demoSite')}</a>
+          </p>
+        </Card>
+      )}
 
       <Card title={t('widget.snippet')} actions={
         <div className="flex gap-1">

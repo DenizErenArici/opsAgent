@@ -46,6 +46,17 @@ CODE_TTL = timedelta(minutes=10)
 CODE_MAX_ATTEMPTS = 5
 SESSION_IDLE = timedelta(hours=2)  # hareketsizlik (seçim, Claude: spec süre vermiyor)
 SESSION_ABSOLUTE = timedelta(hours=12)  # girişten sonra en fazla
+# Aşama 6a sınırları (spec: 20 / 10 / saatte 3 / 50 / 24 saat / 7 gün)
+AGENT_RUNS_PER_DAY_SIGNUP = 20
+AGENT_RUNS_PER_DAY_DEMO = 10
+DEMO_PER_IP = (3, timedelta(hours=1))
+DEMO_MAX_ACTIVE = 50
+DEMO_TTL = timedelta(hours=24)
+# Demoda MCP ve tarayıcının gidebileceği örnek sunucular (examples/billing_mcp --no-auth, examples/help_site).
+# Köken (şema+host+port) birebir, yol önek; yerel http için .env EGRESS_ALLOW_HTTP_LOCAL=1 yine gerekir.
+DEMO_EGRESS_ALLOW = ("http://127.0.0.1:8050/mcp", "http://127.0.0.1:8040/")
+DEMO_EMAIL_DOMAIN = "demo.invalid"  # .invalid hiç var olmayacak (RFC 2606): demo hesapları sahte, giriş yapmaz
+INVITE_TTL = timedelta(days=7)
 
 
 # OLLAMA_NUM_GPU: GPU'ya konacak katman sayısı (boş = Ollama karar verir, hepsi GPU'da). Dizüstü

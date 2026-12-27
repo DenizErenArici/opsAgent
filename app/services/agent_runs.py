@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -163,6 +163,11 @@ def create_run(s: Session, question: str, started_by: str, user_id: int | None,
     # Kiracı başına saatlik sınır: ajan model çağırır (kota/GPU); tek kiracı kuyruğu dolduramasın.
     if not PostgresRateLimiter(s).hit(f"agent:{current_tenant(s)}", *ratelimit.AGENT_RUNS_PER_TENANT):
         raise TooManyRequestsError("Saatlik ajan görevi sınırı doldu. Biraz sonra tekrar deneyin.")
+    # Günlük sınır kayıt/demo şirketlerinde (herkese açık kayıt model kotasını tüketmesin).
+    kind = s.scalar(select(Tenant.kind).where(Tenant.id == current_tenant(s)))
+    if (daily := ratelimit.daily_agent_limit(kind)) is not None and not PostgresRateLimiter(s).hit(
+            f"agent:day:{current_tenant(s)}", daily, timedelta(days=1)):
+        raise TooManyRequestsError("Bugünkü görev hakkı doldu.")
     run = _new_run(s, question, model_name="(kuyrukta)")
     run.started_by, run.started_by_user_id = started_by[:100], user_id
     run.target_ticket_id = target_ticket_id  # yazma araçları sadece bu talebe (tools.build_tools)

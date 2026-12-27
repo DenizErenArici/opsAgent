@@ -1,0 +1,29 @@
+{% extends "auth_base.html" %}
+{% block title %}Şirketini kaydet{% endblock %}
+{% block form %}
+  <form method="post" action="/signup" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <h1>Şirketini kaydet</h1>
+      <p class="lede">E-posta adresine bir kod göndereceğiz. Kodu girince şirketin açılır, sen sahibi olursun.</p>
+    </div>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+      <label for="company_name">Şirket adı</label>
+      <input id="company_name" name="company_name" required minlength="2" maxlength="200" autocomplete="organization"
+             value="{{ form.company_name or '' }}" autofocus>
+    </div>
+    <div class="field">
+      <label for="description">Ne iş yapıyorsunuz? (isteğe bağlı)</label>
+      <input id="description" name="description" maxlength="500" placeholder="ör. küçük işletmelere bulut ön muhasebe"
+             value="{{ form.description or '' }}">
+    </div>
+    <div class="field">
+      <label for="email">İş e-postası</label>
+      <input id="email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="ad@sirket.com"
+             value="{{ form.email or '' }}">
+    </div>
+    <button class="btn" type="submit">Kod gönder</button>
+    <p class="note">Hesabın varsa yeni şirket mevcut hesabına eklenir. <a class="link" href="/login">Giriş yap</a></p>
+  </form>
+{% endblock %}

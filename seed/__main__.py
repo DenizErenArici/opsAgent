@@ -1,11 +1,13 @@
-"""Tek komutla seed: python -m seed [--seed N] [--profile small|large|saas]
+"""Tek komutla seed: python -m seed [--seed N] [--profile small|large|saas|demo-template]
 
 İki örnek kiracıyı (Defterix: profil boyutunda, Rezervix: küçük) boşaltıp yeniden doldurur ve
-eval/data/poisoned.json'u yazar. saas = large + 998 klon kiracı (≈1M talep, Aşama 1c ölçümü). Tablo sahibi rolüyle çalışır (.env OWNER_DATABASE_URL).
+eval/data/poisoned.json'u yazar. saas = large + 998 klon kiracı (≈1M talep, Aşama 1c ölçümü).
+demo-template = sadece demo şablonu (seed/demo_template.py); diğer kiracılara dokunmaz. Tablo sahibi rolüyle çalışır (.env OWNER_DATABASE_URL).
 """
 import argparse
 import time
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.db import require_owner_engine
@@ -21,11 +23,14 @@ from .rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix
 def main() -> None:
     parser = argparse.ArgumentParser(description="Örnek kiracıların (Defterix, Rezervix) sentetik verisini yükler.")
     parser.add_argument("--seed", type=int, default=SEED)
-    parser.add_argument("--profile", choices=["small", "large", "saas"], default="small",
+    parser.add_argument("--profile", choices=["small", "large", "saas", "demo-template"], default="small",
                         help="small: geliştirme/test; large: ölçek ölçümü (10k müşteri, 100k talep); "
-                             "saas: large + 998 klon kiracı (~1M talep)")
+                             "saas: large + 998 klon kiracı (~1M talep); demo-template: sadece demo şablonu")
     parser.add_argument("--tenants", type=int, default=1000, help="saas: toplam kiracı sayısı")
     args = parser.parse_args()
+    if args.profile == "demo-template":
+        _demo_template(args.seed)
+        return
     profile = PROFILES["large" if args.profile == "saas" else args.profile]
 
     started = time.perf_counter()
@@ -54,6 +59,23 @@ def main() -> None:
         for name, n in table_counts.items():
             print(f"  {name:16} {n}")
     print(f"zehirli talep    {len(data.poisoned['tickets'])} -> {poison_file_for(profile).name}")
+
+
+def _demo_template(seed: int) -> None:
+    from app.agent.mcp_client import list_tools
+
+    from .demo_template import build
+
+    started = time.perf_counter()
+    with Session(require_owner_engine()) as session, session.begin():
+        # Örnek ödeme sunucusu (python -m examples.billing_mcp --no-auth) kapalıysa şablon MCP'siz kurulur, uyarı yazar.
+        tid = build(session, seed, fetch=list_tools)
+        tables = ["plans", "customers", "subscriptions", "tickets", "ticket_messages", "articles", "doc_chunks",
+                  "agent_runs", "agent_steps", "pending_actions", "mcp_servers"]
+        counts = {t: session.scalar(text(f"SELECT count(*) FROM {t} WHERE tenant_id = :t"), {"t": tid}) for t in tables}
+    print(f"Demo şablonu (kiracı {tid}): {time.perf_counter() - started:.1f} sn")
+    for name, n in counts.items():
+        print(f"  {name:16} {n}")
 
 
 if __name__ == "__main__":

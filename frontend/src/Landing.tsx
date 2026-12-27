@@ -5,7 +5,7 @@ import { ArrowRight, Code, Languages } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Hero } from './landing/Hero'
 import { LogoMark } from './Logo'
-import { LOGIN, REPO } from './landing/links'
+import { DEMO, LOGIN, REPO, SIGNUP } from './landing/links'
 import { Pipeline } from './landing/Pipeline'
 import { Numbers, Stack } from './landing/Measured'
 import { Trust, Webhooks, WidgetDemo } from './landing/Sections'
@@ -37,6 +37,9 @@ export default function Landing() {
           <a href={LOGIN} className="inline-flex h-8 items-center rounded-lg border border-line-strong px-3 text-[13px] text-ink transition-colors duration-150 hover:bg-raised">
             {t('landing.login')}
           </a>
+          <a href={SIGNUP} className="inline-flex h-8 items-center rounded-lg bg-ink px-3 text-[13px] font-medium text-page transition-colors duration-150 hover:bg-ink/85">
+            {t('landing.signup')}
+          </a>
         </div>
       </header>
 
@@ -55,9 +58,14 @@ export default function Landing() {
               <h2 className="text-2xl leading-8">{t('landing.ctaTitle')}</h2>
               <p className="mt-2 text-sm text-ink-2">{t('landing.ctaText')}</p>
             </div>
-            <a href={LOGIN} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg bg-ink px-5 text-sm font-medium text-page transition-colors duration-150 hover:bg-ink/85">
-              {t('landing.login')}<ArrowRight className="size-4" strokeWidth={1.5} />
-            </a>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <a href={DEMO} className="inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-sm font-medium text-page transition-colors duration-150 hover:bg-ink/85">
+                {t('landing.demo')}<ArrowRight className="size-4" strokeWidth={1.5} />
+              </a>
+              <a href={SIGNUP} className="inline-flex h-11 items-center rounded-lg border border-line-strong px-5 text-sm text-ink transition-colors duration-150 hover:bg-raised">
+                {t('landing.signupCta')}
+              </a>
+            </div>
           </div>
         </section>
       </main>

@@ -78,7 +78,7 @@ def edit_draft(ticket_id: int, message_id: int, payload: DraftEdit, s: SessionDe
              dependencies=[Depends(require(Role.APPROVER))])
 def approve_draft(ticket_id: int, message_id: int, payload: DraftApprove, request: Request, s: SessionDep):
     m = service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
-                              body=payload.body, shown_md5=payload.shown_md5)
+                              body=payload.body, shown_sha=payload.shown_sha)
     return ok(MessageOut.model_validate(m))
 
 

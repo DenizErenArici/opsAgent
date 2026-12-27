@@ -70,3 +70,18 @@ def test_cost_by_day_sums_tokens_per_model(as_role, db, tmp_path, monkeypatch):
     mine = [r for r in rows if r["model"] == "test-model"]
     assert len(mine) == 1 and (mine[0]["input_tokens"], mine[0]["output_tokens"]) == (200, 20)
     assert float(mine[0]["cost_usd"]) == 1.0 and (mine[0]["day"], "test-model") not in before
+
+
+def test_signup_tenant_sees_no_eval_reports(client, tmp_path, monkeypatch):
+    # Eval raporları ürünün kendi ölçümü (Defterix verisiyle): kayıtla gelen şirket görmez, kendi maliyetini görür.
+    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    _report(tmp_path / "agent-20261223-000000.json", "2026-12-23T00:00:00", 0.8, [])
+    signup = {"x-test-kind": "SIGNUP"}
+    res = client.get("/api/v1/quality", headers=signup)
+    assert res.status_code == 200 and res.json()["data"]["eval"] is None
+    assert "cost_by_day" in res.json()["data"]
+    for path in ("/api/v1/evals/agent", "/api/v1/evals/reports/agent-20261223-000000.json",
+                 "/api/v1/evals/reports/x/cases/p01/0", "/api/v1/evals/compare?a=x&b=y"):
+        assert client.get(path, headers=signup).status_code == 403, path
+    assert client.get("/api/v1/quality", headers={"x-test-kind": "DEMO"}).json()["data"]["eval"] is not None
+    assert client.get("/api/v1/evals/agent", headers={"x-test-kind": "DEMO"}).status_code == 200

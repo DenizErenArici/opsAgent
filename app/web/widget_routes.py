@@ -3,7 +3,7 @@ sonra oturum o kiracıya bağlanır (RLS). Panel şablonları (base.html) kullan
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,8 +13,8 @@ from app.core import config, ratelimit
 from app.core.errors import ForbiddenError, NotFoundError
 from app.core.netsec import client_ip
 from app.core.tenancy import set_tenant
-from app.models.enums import MessageKind, TicketCategory
-from app.models.enums import ArticleStatus
+from app.models.enums import MessageKind, TenantKind, TicketCategory
+from app.models.enums import ArticleKind, ArticleStatus
 from app.models.tables import Article, Tenant, WidgetConfig
 from app.schemas.common import ok
 from app.core.ratelimit import PostgresRateLimiter
@@ -34,6 +34,7 @@ TEXT = {
            "doneNext": "E-postadaki bağlantıyı açın; talebinizi ve cevaplarımızı oradan takip edersiniz. "
                        "Birkaç dakikada gelmezse istenmeyen (spam) klasörüne bakın.",
            "devMail": "Geliştirme modu: e-posta gönderilmedi, sunucu konsoluna yazıldı.",
+           "demoMail": "Demo: e-posta gönderilmedi, panelde Giden kutusuna düştü.",
            "again": "Yeni talep gönder",
            "categories": {"BILLING": "Fatura", "PAYMENT": "Ödeme", "INTEGRATION": "Entegrasyon",
                           "ACCOUNT": "Hesap", "OTHER": "Diğer"}},
@@ -46,6 +47,7 @@ TEXT = {
            "doneNext": "Open the link in the email to follow your request and our replies. "
                        "If it does not arrive in a few minutes, check your spam folder.",
            "devMail": "Development mode: no email was sent, it was written to the server console.",
+           "demoMail": "Demo: no email was sent; it is in the Outbox in the panel.",
            "again": "Send another request",
            "categories": {"BILLING": "Billing", "PAYMENT": "Payment", "INTEGRATION": "Integration",
                           "ACCOUNT": "Account", "OTHER": "Other"}},
@@ -79,7 +81,8 @@ def form_page(public_key: str, request: Request, s: PublicSessionDep):
         "key": cfg.public_key, "tenant": tenant.name, "color": cfg.color, "lang": cfg.language,
         "t": TEXT[cfg.language], "categories": list(TicketCategory),
         "stamp": intake.form_stamp(datetime.now(timezone.utc)),
-        "dev_mail": config.MAILER == "console"})  # e-posta konsolda: demo yapan nereye bakacağını bilsin
+        # e-posta gönderilmiyor: deneyen kişi nereye bakacağını bilsin (demo: Giden kutusu, geliştirme: konsol)
+        "dev_mail": config.MAILER == "console", "demo_mail": tenant.kind == TenantKind.DEMO})
     response.headers["Cache-Control"] = "no-store"  # imzalı zaman damgası sayfaya özel
     return response
 
@@ -184,7 +187,7 @@ def suggest(public_key: str, request: Request, s: PublicSessionDep, q: str = "")
         return ok([])
     items, seen = [], set()
     for r in docs.search(s, q, k=SUGGEST_MAX * 2, rerank=False):  # yayındaki makaleler (search zaten filtreler)
-        if r["slug"] in seen:
+        if r["kind"] != ArticleKind.HELP or r["slug"] in seen:  # iç politikalar müşteriye önerilmez
             continue
         seen.add(r["slug"])
         items.append({"title": r["ref"].split(" §")[0], "url": f"/w/{cfg.public_key}/a/{r['slug']}"})
@@ -194,7 +197,8 @@ def suggest(public_key: str, request: Request, s: PublicSessionDep, q: str = "")
 @router.get("/w/{public_key}/a/{slug}")
 def article(public_key: str, slug: str, request: Request, s: PublicSessionDep):
     cfg, tenant = _widget(s, public_key)
-    a = s.scalar(select(Article).where(Article.slug == slug, Article.status == ArticleStatus.PUBLISHED))
+    a = s.scalar(select(Article).where(Article.slug == slug, Article.status == ArticleStatus.PUBLISHED,
+                                       Article.kind == ArticleKind.HELP))  # iç politika herkese açık değil
     if a is None:
         raise NotFoundError("Makale bulunamadı.")
     request.state.frame_ancestors = list(cfg.allowed_origins)  # widget iframe'inde açılır
@@ -202,3 +206,16 @@ def article(public_key: str, slug: str, request: Request, s: PublicSessionDep):
     return templates.TemplateResponse(request, "widget_article.html", {
         "key": cfg.public_key, "tenant": tenant.name, "color": cfg.color, "lang": cfg.language,
         "t": TEXT[cfg.language], "article": a, "paragraphs": paragraphs})
+
+
+@router.get("/demo/site")
+def demo_site(request: Request, s: PublicSessionDep, key: Annotated[str, Query(max_length=40)] = ""):
+    """Demo için OpsAgent'in sunduğu örnek müşteri sitesi: demo şirketinin widget'ı gömülü. Sadece DEMO kiracısı
+    (başkasının widget'ını bizim sayfamızda göstermeyiz)."""
+    cfg = widget.public_config(s, key)
+    tenant = cfg and s.scalar(select(Tenant).where(Tenant.id == cfg.tenant_id))
+    if tenant is None or tenant.kind != TenantKind.DEMO:
+        raise NotFoundError("Demo sayfası bulunamadı.")
+    return templates.TemplateResponse(request, "demo_site.html", {
+        "key": cfg.public_key, "tenant": tenant.name, "color": cfg.color, "placement": cfg.placement,
+        "origin": config.BASE_URL})

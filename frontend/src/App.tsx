@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe, Plug } from 'lucide-react'
+import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe, MailOpen, Plug, Users } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
@@ -16,6 +16,7 @@ import CrawlSettings from './pages/CrawlSettings'
 import Overview from './pages/Overview'
 import Plans from './pages/Plans'
 import Quality from './pages/Quality'
+import Outbox from './pages/Outbox'
 import Traces from './pages/Traces'
 import EvalCompare from './pages/EvalCompare'
 import EvalTrace from './pages/EvalTrace'
@@ -25,6 +26,7 @@ import TicketDetail from './pages/TicketDetail'
 import Tickets from './pages/Tickets'
 import Webhooks from './pages/Webhooks'
 import McpSettings from './pages/McpSettings'
+import TeamSettings from './pages/TeamSettings'
 import { LogoMark } from './Logo'
 
 function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string }) {
@@ -120,6 +122,7 @@ export default function App() {
             <Item to="/agent" icon={Bot} label={t('nav.agent')} />
             <Item to="/traces" icon={Activity} label={t('nav.traces')} />
             <Item to="/quality" icon={Gauge} label={t('nav.quality')} />
+            {me?.tenant_kind === 'DEMO' && can(me, 'OWNER') && <Item to="/outbox" icon={MailOpen} label={t('nav.outbox')} />}
           </Group>
           <Group label={t('nav.knowledge')}>
             <Item to="/articles" icon={BookOpen} label={t('nav.articles')} />
@@ -127,6 +130,7 @@ export default function App() {
           </Group>
           {can(me, 'OWNER') && (
             <Group label={t('nav.admin')}>
+              <Item to="/settings/team" icon={Users} label={t('nav.team')} />
               <Item to="/audit" icon={ScrollText} label={t('nav.audit')} />
               <Item to="/settings/webhooks" icon={Webhook} label={t('nav.webhooks')} />
               <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
@@ -151,6 +155,7 @@ export default function App() {
             <Route path="/plans" element={<Plans />} />
             <Route path="/quality" element={<Quality />} />
             <Route path="/traces" element={<Traces />} />
+            <Route path="/outbox" element={<Outbox />} />
             <Route path="/quality/compare" element={<EvalCompare />} />
             <Route path="/quality/traces/:report/:case/:repeat" element={<EvalTrace />} />
             <Route path="/articles" element={<Articles />} />
@@ -159,6 +164,7 @@ export default function App() {
             <Route path="/audit" element={<Audit />} />
             <Route path="/settings/webhooks" element={<Webhooks />} />
             <Route path="/settings/mcp" element={<McpSettings />} />
+            <Route path="/settings/team" element={<TeamSettings />} />
             <Route path="/settings/data" element={<DataIO />} />
             <Route path="/settings/widget" element={<WidgetSettings />} />
             <Route path="/settings/crawl" element={<CrawlSettings />} />

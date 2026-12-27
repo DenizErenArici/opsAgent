@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 
+from app.core import config
 from app.api.deps import SessionDep, require
 from app.models.enums import Role
 from app.models.tables import AuditEvent
@@ -17,7 +18,9 @@ router = APIRouter(tags=["audit"])
 def me(request: Request, s: SessionDep):
     p = request.state.principal
     return ok(MeOut(display=p.display, role=str(p.role), user_id=p.user_id, tenant_id=p.tenant_id,
-                    tenant_name=p.tenant_name, csrf_token=p.csrf_token))
+                    tenant_name=p.tenant_name, tenant_kind=str(p.tenant_kind),
+                    demo_urls=list(config.DEMO_EGRESS_ALLOW) if p.tenant_kind == "DEMO" else [],
+                    csrf_token=p.csrf_token))
 
 
 @router.get("/audit", response_model=ApiResponse[list[AuditOut]], dependencies=[Depends(require(Role.OWNER))])

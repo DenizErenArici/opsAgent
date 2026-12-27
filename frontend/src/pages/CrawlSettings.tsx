@@ -1,12 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
 import type { CrawlSource } from '../types'
 import { Badge, Button, Card, ErrorText, Field, Loader, Mono, PageHeader, when } from '../ui'
 
 // Sadece sahip. Adres sunucuda SSRF kontrolünden geçer (app/core/egress.py); tarama worker'da (app/services/crawler.py).
 export default function CrawlSettings() {
+  return <DemoNote kind="egress"><CrawlSettingsPage /></DemoNote>
+}
+
+function CrawlSettingsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['crawl'], queryFn: () => api.get<CrawlSource | null>('/crawl') })

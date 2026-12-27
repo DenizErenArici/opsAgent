@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>{% block title %}Destek{% endblock %}</title>
-  <link rel="stylesheet" href="/static/widget.css">
-  <script src="/static/widget_form.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('widget.css') }}">
+  <script src="{{ static_url('widget_form.js') }}" defer></script>
 </head>
 <body data-color="{{ color or '' }}">
 {% block body %}{% endblock %}

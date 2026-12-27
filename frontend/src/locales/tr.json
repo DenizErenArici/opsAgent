@@ -20,7 +20,9 @@
     "widget": "Widget",
     "crawl": "Bilgi kaynağı",
     "traces": "İzler",
-    "mcp": "Bağlantılar (MCP)"
+    "mcp": "Bağlantılar (MCP)",
+    "team": "Ekip",
+    "outbox": "Giden kutusu"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -332,7 +334,19 @@
     "retrievedCol": "getirildi",
     "citedCol": "kaynak",
     "articlesUnused": "{{n}} makale getirildi ama hiç kaynak gösterilmedi",
-    "channelIcon": "Kanal: {{name}}"
+    "channelIcon": "Kanal: {{name}}",
+    "start": {
+      "title": "İlk adımlar",
+      "lede": "Şirketin henüz boş. Ajanın cevap verebilmesi için bilgi ve talep gerekir.",
+      "crawl": "Bilgi kaynağı ekle",
+      "crawlNote": "Yardım sitenin adresini ver, makaleler oradan gelsin",
+      "data": "CSV yükle",
+      "dataNote": "Müşterilerini ve planlarını tablodan aktar",
+      "widget": "Widget'ı kur",
+      "widgetNote": "Sitene destek formu ekle, talepler buraya düşsün",
+      "team": "Ekibini davet et",
+      "teamNote": "Onaylayan ve temsilcileri e-postayla çağır"
+    }
   },
   "stamp": {
     "APPROVED": "ONAYLANDI",
@@ -494,7 +508,9 @@
       }
     },
     "ctaTitle": "Paneli örnek şirket verisiyle deneyin",
-    "ctaText": "Defterix adlı hayali şirketin talepleri ve makaleleriyle; giriş kodu e-postayla gelir.",
+    "ctaText": "Defterix adlı hayali şirketin kopyasında, kayıt olmadan. Demo şirketi 24 saat sonra silinir.",
+    "signup": "Kayıt ol",
+    "signupCta": "Şirketini kaydet",
     "footer": "Sentetik verilerle çalışan demo",
     "source": "Kaynak kod",
     "stack": {
@@ -575,7 +591,8 @@
         "Durum değişikliği insan onayında",
         "Onaylandı: talep müşteri yanıtını bekliyor"
       ]
-    }
+    },
+    "demo": "Demoyu dene"
   },
   "quality": {
     "title": "Kalite",
@@ -624,6 +641,7 @@
     },
     "casesSum": "{{n}} vaka · {{pass}} tam geçti · {{flaky}} kararsız · {{fail}} kaldı",
     "noEval": "Henüz eval raporu yok. Çalıştırmak için:",
+    "noEvalTenant": "Bu şirkette henüz ölçüm koşulmadı.",
     "costTitle": "Token ve maliyet",
     "costSub": "son 30 gün · günlük · tahmini",
     "inTok": "Girdi token",
@@ -722,7 +740,10 @@
     "rotate": "Anahtarı yenile",
     "rotateConfirm": "Eski anahtar hemen çalışmayı bırakır; sitenizdeki satırı güncellemeniz gerekir.",
     "preview": "Önizleme",
-    "rotateTitle": "Anahtar yenilensin mi?"
+    "rotateTitle": "Anahtar yenilensin mi?",
+    "demoSiteTitle": "Örnek müşteri sayfası",
+    "demoSiteText": "Demo için OpsAgent'in sunduğu bir müşteri sitesi; widget gömülü.",
+    "demoSite": "Örnek müşteri sayfasını aç"
   },
   "channel": {
     "WIDGET": "Form",
@@ -907,5 +928,43 @@
     "rotateConfirm": "Eski token hemen çalışmayı bırakır. Yeni token'ı sunucunuza kurana kadar ajan bu sisteme bağlanamaz.",
     "rename": "Yeniden adlandır",
     "labelBox": "Görünen ad"
+  },
+  "team": {
+    "title": "Ekip",
+    "hint": "Şirketine kimlerin girebileceğini ve ne yapabileceğini buradan yönetirsin.",
+    "invite": "Davet et",
+    "email": "E-posta",
+    "name": "Ad",
+    "role": "Rol",
+    "send": "Davet gönder",
+    "inviteHint": "Davet bağlantısı 7 gün geçerli. Kişi bağlantıyı açınca kendi adresine gelen kodla katılır.",
+    "members": "Üyeler",
+    "you": "(sen)",
+    "joined": "katıldı: {{at}}",
+    "roleOf": "{{email}} rolü",
+    "remove": "Çıkar",
+    "removeTitle": "Üyeyi çıkar",
+    "removeConfirm": "{{email}} bu şirketten çıkarılacak ve açık oturumları kapanacak. Geri almak için yeniden davet etmen gerekir.",
+    "pending": "Bekleyen davetler",
+    "noPending": "Bekleyen davet yok",
+    "expires": "son gün: {{at}}",
+    "revoke": "İptal et",
+    "revokeTitle": "Daveti iptal et",
+    "revokeConfirm": "{{email}} adresine gönderilen bağlantı çalışmayacak. Geri alınamaz; gerekirse yeni davet gönderirsin."
+  },
+  "demo": {
+    "inviteNote": "Demoda davet sahte adreslere gider, e-posta Giden kutusuna düşer.",
+    "mailNote": "Demoda e-posta gönderilmez; doğrulama ve takip e-postaları panelde Giden kutusuna düşer.",
+    "webhookNote": "Demoda webhook çağrıları ağa gitmez; imzalı istek başlıklarıyla birlikte Giden kutusuna düşer.",
+    "egressNote": "Demoda sadece örnek sunuculara bağlanılır: {{urls}}"
+  },
+  "outbox": {
+    "title": "Giden kutusu",
+    "hint": "Demo şirketinin gönderdiği e-postalar ve webhook çağrıları. Hiçbiri dışarı gitmedi.",
+    "empty": "Henüz bir şey yok. Ekipten davet gönder ya da örnek müşteri sayfasından talep aç.",
+    "kind": {
+      "MAIL": "E-posta",
+      "WEBHOOK": "Webhook"
+    }
   }
 }

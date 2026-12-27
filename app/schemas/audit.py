@@ -23,6 +23,8 @@ class MeOut(BaseModel):
     user_id: int | None
     tenant_id: int
     tenant_name: str
+    tenant_kind: str  # SEED | SIGNUP | DEMO | TEMPLATE
+    demo_urls: list[str] = []  # demoda MCP/tarayıcının gidebileceği örnek sunucular (config.DEMO_EGRESS_ALLOW)
     # Çerezli oturumda yazma isteklerinin X-CSRF-Token değeri; API anahtarında yok. Aynı kökenden
     # okunur (CORS yok): başka site bu cevabı okuyamaz.
     csrf_token: str | None

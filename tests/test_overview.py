@@ -148,3 +148,17 @@ def test_articles_counted_by_runs_that_retrieved_and_cited_them(as_role, db):
     assert (delta(b.id, "retrieved"), delta(b.id, "cited")) == (1, 0)
     assert after[a.id]["title"] == a.title
     assert "articles" in _overview(as_role(Role.VIEWER))
+
+
+def test_getting_started_only_for_empty_tenant(as_role, db, as_owner):
+    """Yeni kayıt olan şirkette talep ve makale yok: panel 'İlk adımlar' kutusunu gösterir."""
+    from sqlalchemy import text
+
+    from app.core.tenancy import set_tenant
+    from app.services.overview import overview
+    assert as_role(Role.VIEWER).get("/api/v1/overview").json()["data"]["getting_started"] is False
+    with as_owner() as s:
+        tid = s.scalar(text("INSERT INTO tenants (slug, name, description, kind) "
+                            "VALUES ('bos-sirket', 'Boş', '', 'SIGNUP') RETURNING id"))
+    set_tenant(db, tid)
+    assert overview(db)["getting_started"] is True

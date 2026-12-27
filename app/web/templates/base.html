@@ -6,9 +6,9 @@
   {# HTMX varsayılanda satır içi <style> ekler; CSP (style-src 'self') bunu engeller. #}
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <title>{% block title %}OpsAgent{% endblock %}{% if principal %} · {{ principal.tenant_name }}{% endif %}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
   <script src="/static/htmx.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <script src="{{ static_url('app.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 {# HTMX her isteğe oturumun CSRF token'ını başlık olarak ekler. Jinja kaçışı açık; |safe yok. #}

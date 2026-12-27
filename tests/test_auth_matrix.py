@@ -9,7 +9,7 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers
+from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers, team, outbox
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
@@ -24,10 +24,12 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers)))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers, team, outbox)))
           | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
-PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
+PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"),
+          ("GET", "/signup"), ("POST", "/signup"), ("POST", "/signup/verify"),
+          ("POST", "/demo"), ("GET", "/demo/site"), ("GET", "/invite/{token}"), ("POST", "/invite/{token}"), ("POST", "/invite/{token}/verify"), ("GET", "/app"), ("GET", "/app/{path:path}"), ("GET", "/")}
 # Widget (Aşama 5b): müşteriye açık; kimlik yerine widget anahtarı / takip anahtarı + hız sınırı.
 PUBLIC |= {("GET", "/w/{public_key}"), ("POST", "/w/{public_key}/submit"), ("GET", "/w/{slug}/verify/{token}"),
            ("GET", "/t/{slug}/{token}"), ("GET", "/w/{public_key}/suggest"), ("GET", "/w/{public_key}/a/{slug}"),
@@ -44,7 +46,7 @@ MIN_ROLE = {
     ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
     ("GET", "/api/v1/agent/runs"): V, ("GET", "/api/v1/me"): V, ("GET", "/api/v1/overview"): V, ("GET", "/api/v1/quality"): V,
     ("GET", "/api/v1/evals/{kind}"): V, ("GET", "/api/v1/evals/reports/{name}"): V,
-    ("GET", "/api/v1/evals/reports/{name}/cases/{case_id}/{repeat}"): V, ("GET", "/api/v1/evals/compare"): V, ("GET", "/api/v1/audit"): Role.OWNER,
+    ("GET", "/api/v1/evals/reports/{name}/cases/{case_id}/{repeat}"): V, ("GET", "/api/v1/evals/compare"): V, ("GET", "/api/v1/audit"): Role.OWNER, ("GET", "/api/v1/outbox"): Role.OWNER,
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
     ("GET", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/versions"): V,
@@ -55,6 +57,9 @@ MIN_ROLE = {
     **{(m, "/api/v1/mcp-servers" + p): Role.OWNER for m, p in [
         ("GET", ""), ("POST", ""), ("PATCH", "/{server_id}"), ("DELETE", "/{server_id}"),
         ("POST", "/{server_id}/rotate"), ("POST", "/{server_id}/refresh"), ("PUT", "/{server_id}/tools")]},
+    **{(m, "/api/v1/team" + p): Role.OWNER for m, p in [
+        ("GET", ""), ("POST", "/invites"), ("DELETE", "/invites/{invite_id}"),
+        ("PATCH", "/members/{user_id}"), ("DELETE", "/members/{user_id}")]},
     ("POST", "/api/v1/import/{kind}"): Role.OWNER,
     ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
     ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/crawl"): Role.OWNER, ("PUT", "/api/v1/crawl"): Role.OWNER,

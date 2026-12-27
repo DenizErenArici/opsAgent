@@ -124,6 +124,15 @@ def can_transition(transitions: dict, current, target) -> bool:
     return target in transitions[current]
 
 
+class TenantKind(StrEnum):
+    """Kiracı türü (Aşama 6a): SEED örnek şirketler (sınırsız), SIGNUP kendi kaydolan, DEMO 'Demoyu dene'
+    (24 saatte silinir), TEMPLATE demo şablonu (üyesi yok)."""
+    SEED = "SEED"
+    SIGNUP = "SIGNUP"
+    DEMO = "DEMO"
+    TEMPLATE = "TEMPLATE"
+
+
 class Role(StrEnum):
     """Şirket içi rol (Aşama 1b). Hiyerarşik: üst rol alttakinin her yetkisine sahip (ROLE_RANK)."""
     VIEWER = "VIEWER"  # izleyici: sadece okur
@@ -133,6 +142,12 @@ class Role(StrEnum):
 
 
 ROLE_RANK = {Role.VIEWER: 0, Role.AGENT: 1, Role.APPROVER: 2, Role.OWNER: 3}
+
+
+class OutboxKind(StrEnum):
+    """Demo giden kutusu satırı: gönderilmeyen e-posta ya da webhook çağrısı."""
+    MAIL = "MAIL"
+    WEBHOOK = "WEBHOOK"
 
 
 class McpAuth(StrEnum):

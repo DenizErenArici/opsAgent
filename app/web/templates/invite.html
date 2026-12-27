@@ -1,0 +1,39 @@
+{% extends "auth_base.html" %}
+{% block title %}Davet{% endblock %}
+{% block form %}
+  {% if stage == "invalid" %}
+    <div class="form">
+      <div>
+        <h1>Davet</h1>
+        <p class="error" role="alert">{{ error }}</p>
+        <p class="lede">Yeni bir davet için şirketinizin yöneticisine yazın.</p>
+      </div>
+      <a class="link" href="/login">Giriş sayfasına dön</a>
+    </div>
+  {% elif stage == "start" %}
+    <form method="post" action="/invite/{{ token }}" class="form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <h1>{{ tenant_name }} seni davet etti</h1>
+        <p class="lede"><b>{{ email }}</b> adresiyle <b>{{ role }}</b> rolünde katılacaksın. Bu adrese tek kullanımlık bir kod göndereceğiz.</p>
+      </div>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <button class="btn" type="submit">Kod gönder</button>
+    </form>
+  {% else %}
+    <form method="post" action="/invite/{{ token }}/verify" class="form{{ ' has-error' if error }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <h1>Kodu gir</h1>
+        <p class="lede"><b>{{ email }}</b> adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli.</p>
+      </div>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <div class="field">
+        <label for="code">Doğrulama kodu</label>
+        <input id="code" class="code" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+               autocomplete="one-time-code" autofocus data-otp>
+      </div>
+      <button class="btn" type="submit">Katıl</button>
+    </form>
+  {% endif %}
+{% endblock %}

@@ -13,6 +13,9 @@ test('tanıtım: başlık, giriş bağlantısı, API çağrısı yok', () => {
   render(<Landing />)
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Destek ekibiniz onaylar, OpsAgent hazırlar')
   expect(screen.getAllByRole('link', { name: /Panele gir/ })[0]).toHaveAttribute('href', '/login')
+  expect(screen.getByRole('link', { name: /Demoyu dene/ })).toHaveAttribute('href', '/login#demo')
+  for (const a of screen.getAllByRole('link', { name: /Kayıt ol|Şirketini kaydet/ })) expect(a).toHaveAttribute('href', '/signup')
+  expect(screen.getAllByRole('link', { name: /Kayıt ol|Şirketini kaydet/ })).toHaveLength(2)
   expect(fetchSpy).not.toHaveBeenCalled()
 })
 

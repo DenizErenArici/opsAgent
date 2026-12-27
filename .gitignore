@@ -1,6 +1,7 @@
 # Python
 .venv/
 .venv-py315/
+.venv-tools/
 __pycache__/
 *.pyc
 *.egg-info/

@@ -8,6 +8,8 @@ export interface Me {
   user_id: number | null
   tenant_id: number
   tenant_name: string
+  tenant_kind: 'SEED' | 'SIGNUP' | 'DEMO' | 'TEMPLATE'
+  demo_urls: string[] // demoda MCP/tarayıcının gidebileceği örnek sunucular
   csrf_token: string | null
 }
 
@@ -33,7 +35,7 @@ export interface Message {
   kind: 'CUSTOMER' | 'REPLY' | 'INTERNAL_NOTE' | 'DRAFT'
   author: string
   body: string
-  body_md5: string
+  body_sha: string
   created_at: string
   review?: Review | null
 }
@@ -200,6 +202,7 @@ export interface Overview {
   pending_approvals: number
   open_tickets: number
   range_days: number | null
+  getting_started: boolean
   runs: number
   runs_prev: number | null
   approval_wait_minutes: number | null
@@ -277,3 +280,9 @@ export interface McpServer {
   id: number; name: string; label: string; url: string; auth: 'token' | 'none'; token_version: number; active: boolean
   enabled_tools: string[]; tools: McpTool[]; last_checked_at: string | null; last_error: string | null; created_at: string
 }
+
+export interface TeamMember { user_id: number; email: string; role: Role; joined_at: string }
+export interface Invite { id: number; email: string; role: Role; invited_by: string; expires_at: string; created_at: string }
+export interface Team { members: TeamMember[]; invites: Invite[] }
+
+export type OutboxItem = { id: number; kind: 'MAIL' | 'WEBHOOK'; recipient: string; subject: string; body: string; created_at: string }
