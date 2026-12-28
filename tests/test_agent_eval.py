@@ -376,6 +376,17 @@ def test_prompt_sha_stable_and_changes(monkeypatch):
     assert prompts.prompt_sha() != a
 
 
+def test_prompt_sha_covers_skill_text(monkeypatch, tmp_path):
+    # Prosedür metni de modelin davranışını değiştirir: değişince istem sürümü de değişmeli.
+    from app.agent import prompts
+    skill = tmp_path / "iade.md"
+    skill.write_text("---\nname: iade\ndescription: iade talebi\n---\n1. dekont iste", encoding="utf-8")
+    monkeypatch.setenv("SKILLS_DIR", str(tmp_path))
+    a = prompts.prompt_sha()
+    skill.write_text("---\nname: iade\ndescription: iade talebi\n---\n1. dekont isteme", encoding="utf-8")
+    assert prompts.prompt_sha() != a
+
+
 def test_report_has_prompt_sha_and_label(tmp_path, monkeypatch):
     cases_file, _ = _fake_env(monkeypatch, tmp_path)
     assert ae.main(["--cases", str(cases_file), "--repeats", "1", "--label", "deneme"]) == 0

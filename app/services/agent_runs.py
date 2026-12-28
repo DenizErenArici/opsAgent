@@ -7,7 +7,8 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,10 +23,11 @@ from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
 from app.agent.tools import build_tools
 from app.core import ratelimit
+from app.core.config import TODAY
 from app.core.errors import TooManyRequestsError
 from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant
-from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType
+from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType, TenantKind
 from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant, Ticket
 from app.rag.decompose import MAX_PARTS, split_questions
 from app.services import jobs
@@ -80,14 +82,23 @@ def _pending_count(s: Session, run_id: uuid.UUID) -> int:
         PendingAction.run_id == run_id, PendingAction.status == ActionStatus.PENDING))
 
 
+def today_for(tenant: Tenant) -> date:
+    """Ajanın 'bugün'ü. Kayıtla gelen şirket gerçek takvimde yaşar; seed, demo ve eval kiracılarının
+    verisi TODAY'e göre üretildi, gerçek tarih verilirse talepler haftalarca eski görünür (DECISIONS #66)."""
+    if tenant.kind == TenantKind.SIGNUP:
+        return datetime.now(ZoneInfo("Europe/Istanbul")).date()
+    return TODAY
+
+
 def company_line(s: Session) -> str:
-    """Görevin ilk satırı: oturumun kiracısı (şirket adı + ne iş yaptığı). Model hangi şirket
-    adına konuştuğunu buradan öğrenir; sistem talimatı bütün kiracılarda aynıdır."""
+    """Görevin ilk satırı: oturumun kiracısı (şirket adı + ne iş yaptığı) ve bugünün tarihi. Model
+    hangi şirket adına konuştuğunu buradan öğrenir; sistem talimatı bütün kiracılarda aynıdır."""
     tenant_id = current_tenant(s)
     if tenant_id is None:  # kiracısız oturumda ajan zaten hiçbir veri göremez: açık hata
         raise RuntimeError("ajan kiracısız oturumda çalıştırıldı (set_tenant çağrılmadı)")
     tenant = s.get(Tenant, tenant_id)
-    return f"{COMPANY_PREFIX}{tenant.name} ({tenant.description})."
+    return (f"{COMPANY_PREFIX}{tenant.name} ({tenant.description}). "
+            f"Bugünün tarihi: {today_for(tenant).isoformat()}.")
 
 
 def _requests(s: Session, run: AgentRun, task: str) -> list[str]:
