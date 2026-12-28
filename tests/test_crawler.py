@@ -323,8 +323,10 @@ def test_jinja_form_readonly_and_status_change_with_crlf(client, db):
 
 def test_crawl_does_not_lock_source_row(postgres):
     """Denetim (28 Aralık): tarama sürerken sahip ayarları kaydedebilsin. Eskiden tarama kaynak satırını
-    transaction sonuna kadar FOR UPDATE ile tutuyordu; kaydetme taramanın bitmesini (2 saate kadar) bekliyordu."""
+    transaction sonuna kadar FOR UPDATE ile tutuyordu; kaydetme taramanın bitmesini (2 saate kadar) bekliyordu.
+    Sayfalar 200 döner: ilk sayfa kaydedilirken (savepoint) erken yazılan RUNNING satırı da kilitliyordu."""
     from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
 
     from app.core.db import require_owner_engine, tenant_session
     owner = require_owner_engine()
@@ -336,13 +338,19 @@ def test_crawl_does_not_lock_source_row(postgres):
                              "VALUES (:t, :u, true, 200, 3, 7, 0, 0, 0) RETURNING id"),
                         {"t": tid, "u": f"{BASE}/"}).scalar()
     crawling, saver = tenant_session(tid), tenant_session(tid)
+    site, blocked = linked_site(), []
     try:
-        def fetch(url):  # tarama ortasında: başka istek kaynağı günceller
-            saver.execute(text("SET LOCAL lock_timeout = '1s'"))
-            saver.execute(text("UPDATE crawl_sources SET max_pages = max_pages WHERE id = :i"), {"i": sid})
+        def fetch(url):  # her istekte: başka bağlantı kaynağı günceller (sahip ayar kaydediyor)
+            try:
+                saver.execute(text("SET LOCAL lock_timeout = '1s'"))
+                saver.execute(text("UPDATE crawl_sources SET max_pages = max_pages WHERE id = :i"), {"i": sid})
+            except OperationalError:  # tarayıcı içinde yakalanmasın diye burada kaydedilir
+                blocked.append(url)
             saver.rollback()
-            return 404, HTML, "", url
+            return site(url)
         crawler.crawl(crawling, {"source_id": sid}, fetch=fetch, sleep=lambda _: None, now=NOW)
+        assert f"{BASE}/fatura.html" in site.calls  # ilk sayfa kaydedildikten sonra da istek gitti
+        assert blocked == []
     finally:
         crawling.rollback()
         crawling.close()

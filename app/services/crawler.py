@@ -123,7 +123,8 @@ def crawl(s: Session, payload: dict, *, fetch=None, sleep=time.sleep, now: datet
         return
     fetch = fetch or http_fetch
     now = now or datetime.now(timezone.utc)
-    src.last_started_at, src.last_status, src.last_error = now, "RUNNING", None
+    # Kaynak satırı ancak en sonda yazılır: erken bir yazım ilk savepoint'te (sayfa kaydı) veritabanına gider
+    # ve satırı tarama bitene kadar kilitlerdi (28 Aralık). "RUNNING" commit edilmediği için zaten görünmüyordu.
     start = urlsplit(src.start_url)
     origin = f"{start.scheme}://{start.netloc}"
     prefix = start.path[:start.path.rfind("/") + 1] or "/"  # /help/index.html → /help/
@@ -214,7 +215,7 @@ def crawl(s: Session, payload: dict, *, fetch=None, sleep=time.sleep, now: datet
             audit.record(s, audit.ARTICLE_UPDATED, "article", a.id, before, _snapshot(a))
             jobs.enqueue(s, "reindex_article", {"article_id": a.id})  # parçaları siler
             removed += 1
-    src.last_finished_at = now
+    src.last_started_at = src.last_finished_at = now
     src.last_status = "OK" if complete else ("LIMIT" if limit else "FAILED")
     src.last_error = ("; ".join(errors) if errors else (None if seen else "Hiç sayfa alınamadı."))
     src.last_error = src.last_error[:ERROR_MAX] if src.last_error else None
