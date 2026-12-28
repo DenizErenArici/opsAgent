@@ -14,6 +14,8 @@ __pycache__/
 # Kişisel çalışma notları ve araç klasörleri
 *.md
 !README.md
+# Ajanın iş prosedürleri ürün davranışıdır, not değil (28 Aralık)
+!skills/*.md
 docs/
 .claude/
 .superpowers/
