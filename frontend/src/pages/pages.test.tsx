@@ -221,18 +221,31 @@ describe('Quality grafikleri', () => {
     { day: today, model: 'gemini-3.5-flash-lite', input_tokens: 5138, output_tokens: 85, cost_usd: '0.0017539' },
     { day: today, model: 'qwen3:8b', input_tokens: 2000, output_tokens: 40, cost_usd: '0' }] }
 
-  it('ajan görevleri ve maliyet grafiği odakta son günü, ← ile önceki günü gösterir', async () => {
-    mockApi({ '/me': me('VIEWER'), '/overview': overview, '/quality': quality, '/evals/agent': { reports: [], baseline: null },
-      '/evals/search': { reports: [], baseline: null }, '/evals/injection': { reports: [], baseline: null } })
+  const mockQuality = () => mockApi({ '/me': me('VIEWER'), '/overview': overview, '/quality': quality, '/evals/agent': { reports: [], baseline: null },
+    '/evals/search': { reports: [], baseline: null }, '/evals/injection': { reports: [], baseline: null } })
+
+  it('ajan görevleri: seri başına yığılmış sütun; lejantta seriye gelince diğerleri soluk; odakta gün, → sonraki gün', async () => {
+    mockQuality()
     renderAt('/quality', '/quality', <Quality />)
     const runs = await screen.findByRole('img', { name: /ajan görevi/ })
+    expect(runs.querySelectorAll('.recharts-bar')).toHaveLength(4)
+    await userEvent.hover(screen.getByRole('button', { name: 'Hata' }))
+    expect([...runs.querySelectorAll('.recharts-bar')].map((b) => b.classList.contains('opacity-20'))).toEqual([true, true, false, true])
+    await userEvent.unhover(screen.getByRole('button', { name: 'Hata' }))
     act(() => runs.focus())
-    expect(tipOf(runs)).toHaveTextContent('Toplam1')  // 23 Aralık: done = 13 % 3
-    await userEvent.keyboard('{ArrowLeft}')
-    expect(tipOf(runs)).toHaveTextContent('Toplam0')
-    const cost = screen.getByRole('img', { name: 'Son 30 günde günlük token ve maliyet' })
+    await waitFor(() => expect(tipOf(runs)).toHaveTextContent('Toplam0'))  // 10 Aralık: done = 0 % 3
+    await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(tipOf(runs)).toHaveTextContent('Toplam1'))
+  })
+
+  it('maliyet: token çizgileri ve maliyet sütunları iki grafik; ipucunda token, maliyet ve model kırılımı', async () => {
+    mockQuality()
+    renderAt('/quality', '/quality', <Quality />)
+    const cost = await screen.findByRole('img', { name: 'Son 30 günde günlük token ve maliyet' })
+    expect(cost.closest('figure')!.querySelectorAll('svg.recharts-surface')).toHaveLength(2)
     act(() => cost.focus())
-    expect(tipOf(cost)).toHaveTextContent('7.138')  // girdi token: iki modelin toplamı
+    await userEvent.keyboard('{ArrowRight>29/}')  // odak ilk günde açılır; bugün 30. gün
+    await waitFor(() => expect(tipOf(cost)).toHaveTextContent('7.138'))  // girdi token: iki modelin toplamı
     expect(tipOf(cost)).toHaveTextContent('$0,0018')
     expect(tipOf(cost)).toHaveTextContent('gemini-3.5-flash-lite')
   })

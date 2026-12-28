@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import type { ReactNode } from 'react'
 import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
-import type { ArticleUse, DayRuns, Funnel, Overview as Data, QueueItem, ToolUse } from '../types'
+import type { ArticleUse, Funnel, Overview as Data, QueueItem, ToolUse } from '../types'
 import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth } from '../ui'
 
 const LONG = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -416,96 +416,6 @@ function Stats({ d, span }: { d: Data; span: string }) {
   )
 }
 
-const SERIES = [
-  { key: 'done', cls: 'fill-ink-3/45' },
-  { key: 'waiting', cls: 'fill-wait' },
-  { key: 'failed', cls: 'fill-bad' },
-  { key: 'running', cls: 'fill-accent' },
-] as const
-
-export function Legend() {
-  const { t } = useTranslation()
-  return (
-    <span className="hidden items-center gap-3 sm:flex">
-      {SERIES.slice(0, 3).map((s) => (
-        <span key={s.key} className="inline-flex items-center gap-1.5 text-xs text-ink-3">
-          <svg aria-hidden width="8" height="8"><rect width="8" height="8" rx="2" className={s.cls} /></svg>{t(`overview.series.${s.key}`)}
-        </span>
-      ))}
-    </span>
-  )
-}
-
-// Yığılmış sütun grafik, elle SVG (ek paket yok), gerçek genişlikte sabit yükseklik (viewBox büyütmez).
-// Üstüne gelince / odakta ok tuşlarıyla o günün sütunu öne çıkar, dikey çizgi + günün dağılımı kutusu.
-export function RunsChart({ days }: { days: DayRuns[] }) {
-  const { t } = useTranslation()
-  const [box, measured] = useWidth()
-  const W = measured || 640, H = 180, PAD_L = 28, PAD_B = 24, PAD_T = 8
-  const total = (d: DayRuns) => d.done + d.waiting + d.failed + d.running
-  const max = Math.max(4, ...days.map(total))
-  const step = Math.ceil(max / 4)
-  const top = step * 4
-  const plotH = H - PAD_B - PAD_T
-  const slot = (W - PAD_L) / days.length
-  const bar = Math.min(20, slot * 0.56)
-  const y = (v: number) => PAD_T + plotH - (v / top) * plotH
-  const cx = (i: number) => PAD_L + i * slot + slot / 2
-  const fmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' })
-  const sum = days.reduce((a, d) => a + total(d), 0)
-  const nav = useChartNav({
-    count: days.length, start: () => days.length - 1,
-    at: (fx) => Math.min(days.length - 1, Math.max(0, Math.floor((fx * W - PAD_L) / slot))),
-  })
-  const hover = nav.i
-  return (
-    <figure ref={box} className="px-5 pt-4 pb-3">
-      <div className="relative">
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className={cn('block max-w-full', NAV)} role="img"
-          aria-label={t('overview.chartLabel', { n: sum })} {...nav.bind}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <g key={i}>
-              <line x1={PAD_L} x2={W} y1={y(i * step)} y2={y(i * step)} className="stroke-line" strokeWidth={1} />
-              <text x={PAD_L - 8} y={y(i * step) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{i * step}</text>
-            </g>
-          ))}
-          {hover !== null && (
-            <line x1={cx(hover)} x2={cx(hover)} y1={PAD_T} y2={H - PAD_B} className="stroke-ink-3" strokeWidth={1} strokeDasharray="3 3" />
-          )}
-          {days.map((d, i) => {
-            const x = PAD_L + i * slot + (slot - bar) / 2
-            const today = i === days.length - 1
-            let acc = 0
-            return (
-              <g key={d.day} className={cn('transition-opacity duration-150', hover === null ? (today ? '' : 'opacity-75') : hover === i ? '' : 'opacity-35')}>
-                {SERIES.map((s) => {
-                  const v = d[s.key]
-                  if (!v) return null
-                  const y0 = y(acc + v), h = y(acc) - y(acc + v)
-                  acc += v
-                  return <rect key={s.key} x={x} y={y0} width={bar} height={Math.max(h - 1, 1)} rx={3} className={s.cls} />
-                })}
-                {(i % 2 === days.length % 2 || today) && (
-                  <text x={x + bar / 2} y={H - 6} textAnchor="middle" className={cn('font-mono text-[11px]', today ? 'fill-ink' : 'fill-ink-3')}>
-                    {today ? t('overview.today') : fmt.format(new Date(d.day))}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-        </svg>
-        {hover !== null && (
-          <ChartTip x={cx(hover) / W} title={LONG_DAY.format(new Date(days[hover].day))}>
-            {SERIES.map((s) => <TipRow key={s.key} swatch={s.cls} label={t(`overview.series.${s.key}`)} value={days[hover][s.key]} />)}
-            <TipRow strong label={t('overview.total')} value={total(days[hover])} />
-          </ChartTip>
-        )}
-      </div>
-    </figure>
-  )
-}
-
-const LONG_DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
 
 const REL = new Intl.RelativeTimeFormat('tr-TR', { numeric: 'auto', style: 'short' })
 

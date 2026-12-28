@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { me, mockApi, renderAt } from '../test/render'
@@ -26,7 +26,7 @@ describe('Eval geçmişi', () => {
     expect(main.querySelectorAll('[data-point]')).toHaveLength(3)
   })
 
-  it('odakta son raporun değeri, modeli ve istem özeti; ← ile önceki rapor', async () => {
+  it('odakta ilk raporun değeri, modeli ve istem özeti; → ile sonraki rapor', async () => {
     const reports = [meta('agent-3.json', 'bbb', 0.8), meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: { task_success: 0.79 } } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
@@ -34,11 +34,32 @@ describe('Eval geçmişi', () => {
     const main = container.querySelector('svg[role="img"]')!
     act(() => (main as SVGSVGElement).focus())
     const tip = () => within(main.parentElement as HTMLElement).queryByRole('status')
-    expect(tip()).toHaveTextContent('80%')
+    await waitFor(() => expect(tip()).toHaveTextContent('60%'))  // Recharts odakta ilk noktayı açar
     expect(tip()).toHaveTextContent('qwen3:8b')
+    expect(tip()).toHaveTextContent('aaa')
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+    await waitFor(() => expect(tip()).toHaveTextContent('80%'))
     expect(tip()).toHaveTextContent('bbb')
-    await userEvent.keyboard('{ArrowLeft}')
-    expect(tip()).toHaveTextContent('70%')
+  })
+
+  it('tek rapor: tek nokta, çökmez', async () => {
+    mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports: [meta('agent-1.json', 'aaa', 0.6)], baseline: null } })
+    const { container } = renderAt('/quality', '/quality', <EvalHistory />)
+    await screen.findByText('Görev başarısı')
+    expect(container.querySelector('svg[role="img"]')!.querySelectorAll('[data-point]')).toHaveLength(1)
+  })
+
+  it('metrik düğmesinin üstüne gelince diğer çizgiler soluklaşır', async () => {
+    const reports = [meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
+    mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: null } })
+    const { container } = renderAt('/quality', '/quality', <EvalHistory />)
+    await screen.findByText('Görev başarısı')
+    await userEvent.click(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
+    const lines = () => [...container.querySelector('svg[role="img"]')!.querySelectorAll('.recharts-line')]
+    await userEvent.hover(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
+    expect(lines().map((l) => l.classList.contains('opacity-20'))).toEqual([true, false])
+    await userEvent.unhover(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
+    expect(lines().some((l) => l.classList.contains('opacity-20'))).toBe(false)
   })
 })
 
@@ -49,19 +70,19 @@ describe('Eval geçmişi: renkli metrikler ve model şeridi', () => {
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
     await screen.findByText('Görev başarısı')
     const main = () => container.querySelector('svg[role="img"]')!
-    expect(main().querySelectorAll('[data-series]')).toHaveLength(1)
+    expect(main().querySelectorAll('.recharts-line')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
     expect(screen.getByRole('button', { name: /Kaynak doğruluğu/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(main().querySelectorAll('[data-series]')).toHaveLength(2)
+    expect(main().querySelectorAll('.recharts-line')).toHaveLength(2)
     expect(main().querySelector('[data-baseline]')).toBeNull()  // iki metrikte baseline karışır
     act(() => (main() as SVGSVGElement).focus())
-    const tip = within(main().parentElement as HTMLElement).getByRole('status')
-    expect(tip).toHaveTextContent('Görev başarısı80%')
+    const tip = await within(main().parentElement as HTMLElement).findByRole('status')
+    expect(tip).toHaveTextContent('Görev başarısı60%')
     expect(tip).toHaveTextContent('Kaynak doğruluğu100%')
     // Son seçili metrik kapatılamaz: grafik boş kalmaz.
     await userEvent.click(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
     await userEvent.click(screen.getByRole('button', { name: /Görev başarısı/ }))
-    expect(main().querySelectorAll('[data-series]')).toHaveLength(1)
+    expect(main().querySelectorAll('.recharts-line')).toHaveLength(1)
   })
 
   it('x ekseni altında model şeridi: aynı modelin ardışık raporları tek bant, adı bandın içinde', async () => {

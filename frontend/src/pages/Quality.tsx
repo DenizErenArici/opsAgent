@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
-import type { CostDay, EvalCase, EvalRun, Overview, Quality as Data } from '../types'
+import type { CostDay, DayRuns, EvalCase, EvalRun, Overview, Quality as Data } from '../types'
 import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth, when } from '../ui'
-import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
-import { Legend, RunsChart } from './Overview'
+import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
+import type { ReactNode } from 'react'
+import { TipRow } from '../components/ChartTip'
+import { AXIS, CURSOR, ChartLegend, GRID, SURFACE, TipBox, fadeCls, motion, useReducedMotion, useSeriesFocus, type SeriesFocus } from '../components/charts'
 import { EvalHistory, OtherEvals } from './EvalDashboard'
 import { PrintButton } from '../components/PrintButton'
 import { useMe } from '../session'
@@ -43,7 +45,7 @@ export default function Quality() {
               <Models days={d.cost_by_day} />
             </div>
             {ov.data && (
-              <Card title={t('quality.runsTitle')} actions={<Legend />}><RunsChart days={ov.data.runs_by_day} /></Card>
+              <RunsCard title={t('quality.runsTitle')} days={ov.data.runs_by_day} />
             )}
           </div>
         )}
@@ -210,26 +212,41 @@ function series(days: CostDay[]) {
 
 const SHORT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' })
 
-// Günlük token (iki çizgi) + maliyet (alttaki sütunlar). Gerçek genişlikte çizilir; üstüne gelince / odakta
-// dikey çizgi + o günün token, maliyet ve model kırılımı kutusu.
+// Günlük token (iki çizgi) + maliyet (alttaki sütunlar): farklı ölçek, çift eksen yerine iki grafik; imleç ortak (syncId).
+// Üstüne gelince / odakta o günün token, maliyet ve model kırılımı kutusu.
+const TOKEN_LINES = [
+  { key: 'in', curve: '[&_.recharts-line-curve]:stroke-ink', swatch: 'fill-ink', dot: 'fill-card stroke-ink' },
+  { key: 'out', curve: '[&_.recharts-line-curve]:stroke-ink-3', swatch: 'fill-ink-3', dot: 'fill-card stroke-ink-3' },
+] as const
+
 function Cost({ days }: { days: CostDay[] }) {
   const { t } = useTranslation()
   const [box, measured] = useWidth()
+  const reduce = useReducedMotion()
+  const focus = useSeriesFocus(TOKEN_LINES.map((l) => l.key))
   const s = series(days)
   const sum = s.reduce((a, d) => ({ in: a.in + d.in, out: a.out + d.out, cost: a.cost + d.cost }), { in: 0, out: 0, cost: 0 })
-  const W = measured || 720, PL = 44, PR = 56, PT = 12, LH = 120, GAP = 20, BH = 36, H = PT + LH + GAP + BH + 20
-  const n = s.length, X = (i: number) => PL + (i * (W - PL - PR)) / (n - 1)
-  const top = Math.max(1, ...s.map((d) => d.in)), Y = (v: number) => PT + LH - (v / top) * LH
-  const cmax = Math.max(...s.map((d) => d.cost)), by = PT + LH + GAP
-  const path = (k: 'in' | 'out') => s.map((d, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(d[k]).toFixed(1)}`).join('')
-  const bw = Math.max(3, (W - PL - PR) / (n - 1) - 4)
-  const nav = useChartNav({
-    count: n, start: () => n - 1,
-    at: (fx) => Math.min(n - 1, Math.max(0, Math.round(((fx * W - PL) / (W - PL - PR)) * (n - 1)))),
-  })
-  const sel = nav.i === null ? null : s[nav.i]
-  const models = sel ? days.filter((d) => d.day === sel.day) : []
+  const W = measured || 720, n = s.length
+  const top = Math.max(1, ...s.map((d) => d.in))
+  const ticks = s.filter((_, i) => i % 7 === 2 || i === n - 1).map((d) => d.day)
+  const label = { in: t('quality.inTok'), out: t('quality.outTok') }
   const num = (v: number) => v.toLocaleString('tr-TR')
+  const margin = { top: 12, right: 16, bottom: 0, left: 0 }
+  const tip = ({ active, label: day }: { active?: boolean; label?: unknown }) => {
+    const sel = s.find((d) => d.day === day)
+    if (!active || !sel) return null
+    const models = days.filter((d) => d.day === sel.day)
+    return (
+      <TipBox title={LONG_DAY.format(new Date(`${sel.day}T00:00`))}>
+        <TipRow swatch="fill-ink" label={label.in} value={num(sel.in)} />
+        <TipRow swatch="fill-ink-3" label={label.out} value={num(sel.out)} />
+        <TipRow swatch="fill-accent" label={t('quality.cost')} value={usd(sel.cost)} />
+        {models.map((m) => (
+          <TipRow key={m.model} label={<Mono>{m.model}</Mono>} value={usd(Number(m.cost_usd))} strong={m === models[0]} />
+        ))}
+      </TipBox>
+    )
+  }
   return (
     <Card title={t('quality.costTitle')} actions={<Mono>{t('quality.costSub')}</Mono>}>
       <dl className="flex flex-wrap gap-x-8 gap-y-2 px-5 pt-4">
@@ -238,57 +255,85 @@ function Cost({ days }: { days: CostDay[] }) {
         ))}
       </dl>
       {sum.in + sum.out === 0 ? <Empty>{t('quality.noCost')}</Empty> : (
-        <figure ref={box} className="px-5 pt-2 pb-3">
-          <div className="relative">
-            <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className={cn('block max-w-full', NAV)} role="img"
-              aria-label={t('quality.costLabel')} {...nav.bind}>
-              {[0, 0.5, 1].map((f) => (
-                <g key={f}>
-                  <line x1={PL} x2={W - PR} y1={Y(top * f)} y2={Y(top * f)} className={f ? 'stroke-line' : 'stroke-line-strong'} />
-                  <text x={PL - 8} y={Y(top * f) + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">{f ? tok(top * f) : '0'}</text>
-                </g>
-              ))}
-              {nav.i !== null && (
-                <line x1={X(nav.i)} x2={X(nav.i)} y1={PT} y2={by + BH} className="stroke-ink-3" strokeWidth={1} strokeDasharray="3 3" />
-              )}
-              <path d={path('in')} fill="none" className="stroke-ink" strokeWidth={1.75} strokeLinejoin="round" />
-              <path d={path('out')} fill="none" className="stroke-ink-3" strokeWidth={1.75} strokeLinejoin="round" />
-              <text x={W - PR + 8} y={Y(s[n - 1].in) + 4} className="fill-ink text-[11px]">{t('quality.inTok').split(' ')[0].toLowerCase()}</text>
-              <text x={W - PR + 8} y={Y(s[n - 1].out) + 4} className="fill-ink-3 text-[11px]">{t('quality.outTok').split(' ')[0].toLowerCase()}</text>
-              {s.map((d, i) => (
-                <g key={d.day}>
-                  {cmax > 0 && d.cost > 0 && (
-                    <rect x={X(i) - bw / 2} y={by + BH - (d.cost / cmax) * BH} width={bw} height={(d.cost / cmax) * BH} rx={1}
-                      className={nav.i === i ? 'fill-accent' : 'fill-accent/40'} />
-                  )}
-                  {(i % 7 === 2 || i === n - 1) && (
-                    <text x={X(i)} y={H - 4} textAnchor="middle" className="fill-ink-3 font-mono text-[11px]">{SHORT.format(new Date(`${d.day}T00:00`))}</text>
-                  )}
-                </g>
-              ))}
-              {sel && nav.i !== null && (
-                <g className="pointer-events-none">
-                  <circle cx={X(nav.i)} cy={Y(sel.in)} r={3.5} className="fill-card stroke-ink" strokeWidth={2} />
-                  <circle cx={X(nav.i)} cy={Y(sel.out)} r={3.5} className="fill-card stroke-ink-3" strokeWidth={2} />
-                </g>
-              )}
-              <line x1={PL} x2={W - PR} y1={by + BH} y2={by + BH} className="stroke-line-strong" />
-              <text x={PL - 8} y={by + BH / 2 + 4} textAnchor="end" className="fill-ink-3 font-mono text-[11px]">$</text>
-            </svg>
-            {sel && nav.i !== null && (
-              <ChartTip x={X(nav.i) / W} y={PT / H} title={LONG_DAY.format(new Date(`${sel.day}T00:00`))}>
-                <TipRow swatch="fill-ink" label={t('quality.inTok')} value={num(sel.in)} />
-                <TipRow swatch="fill-ink-3" label={t('quality.outTok')} value={num(sel.out)} />
-                <TipRow swatch="fill-accent" label={t('quality.cost')} value={usd(sel.cost)} />
-                {models.map((m) => (
-                  <TipRow key={m.model} label={<Mono>{m.model}</Mono>} value={usd(Number(m.cost_usd))} strong={m === models[0]} />
-                ))}
-              </ChartTip>
-            )}
-          </div>
+        <figure ref={box} className={cn('px-5 pt-2 pb-3', SURFACE)}>
+          <ChartLegend items={TOKEN_LINES.map((l) => ({ key: l.key, label: label[l.key], swatch: l.swatch }))} focus={focus} />
+          <LineChart width={W} height={140} data={s} syncId="cost" accessibilityLayer role="img" aria-label={t('quality.costLabel')} margin={margin}>
+            <CartesianGrid {...GRID} />
+            <XAxis dataKey="day" hide />
+            <YAxis {...AXIS} domain={[0, top]} ticks={[0, top / 2, top]} tickFormatter={(v: number) => (v ? tok(v) : '0')} width={44} />
+            <Tooltip content={tip} cursor={CURSOR} isAnimationActive={false} />
+            {TOKEN_LINES.map((l) => (
+              <Line key={l.key} dataKey={l.key} type="monotone" strokeWidth={2} dot={false} hide={focus.hidden.has(l.key)}
+                className={cn(l.curve, fadeCls(focus, l.key))} activeDot={{ r: 3.5, className: l.dot, strokeWidth: 2 }}
+                onMouseEnter={() => focus.setActive(l.key)} onMouseLeave={() => focus.setActive(null)} {...motion(reduce)} />
+            ))}
+          </LineChart>
+          <BarChart width={W} height={64} data={s} syncId="cost" margin={margin} accessibilityLayer={false}>
+            <XAxis {...AXIS} dataKey="day" ticks={ticks} interval={0} tickFormatter={(d: string) => SHORT.format(new Date(`${d}T00:00`))} />
+            <YAxis {...AXIS} width={44} ticks={[]} label={{ value: '$', position: 'insideRight', className: 'fill-ink-3 font-mono text-[11px]' }} />
+            <Tooltip content={() => null} cursor={{ className: 'fill-ink/5' }} isAnimationActive={false} />
+            <Bar dataKey="cost" maxBarSize={14} radius={1} className="[&_.recharts-rectangle]:fill-accent/40" {...motion(reduce)} />
+          </BarChart>
         </figure>
       )}
     </Card>
+  )
+}
+
+// Seri rengi seriye bağlı. Recharts sütunu saran gruba sınıf koyar: renk alt elemanı hedefleyen sınıfla
+// (tam ad yazılı kalmalı, Tailwind tarar); segment arası 2 px kart rengi çizgi.
+const SERIES = [
+  { key: 'done', swatch: 'fill-ink-3/45', bar: '[&_.recharts-rectangle]:fill-ink-3/45' },
+  { key: 'waiting', swatch: 'fill-wait', bar: '[&_.recharts-rectangle]:fill-wait' },
+  { key: 'failed', swatch: 'fill-bad', bar: '[&_.recharts-rectangle]:fill-bad' },
+  { key: 'running', swatch: 'fill-accent', bar: '[&_.recharts-rectangle]:fill-accent' },
+] as const
+
+/** Kart: lejant (ilk 3 seri) ve grafik aynı odak durumunu paylaşır. */
+function RunsCard({ title, days }: { title: ReactNode; days: DayRuns[] }) {
+  const { t } = useTranslation()
+  const focus = useSeriesFocus(SERIES.map((s) => s.key))
+  const items = SERIES.slice(0, 3).map((s) => ({ key: s.key, label: t(`overview.series.${s.key}`), swatch: s.swatch }))
+  return <Card title={title} actions={<ChartLegend items={items} focus={focus} />}><RunsChart days={days} focus={focus} /></Card>
+}
+
+// Yığılmış sütun grafik (Recharts). Üstüne gelince / odakta ok tuşlarıyla günün dağılımı kutusu.
+function RunsChart({ days, focus }: { days: DayRuns[]; focus: SeriesFocus }) {
+  const { t } = useTranslation()
+  const [box, measured] = useWidth()
+  const reduce = useReducedMotion()
+  const total = (d: DayRuns) => d.done + d.waiting + d.failed + d.running
+  const step = Math.ceil(Math.max(4, ...days.map(total)) / 4)
+  const fmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' })
+  const last = days.at(-1)?.day
+  const ticks = days.filter((_, i) => i % 2 === days.length % 2 || i === days.length - 1).map((d) => d.day)
+  const sum = days.reduce((a, d) => a + total(d), 0)
+  const tip = ({ active, label }: { active?: boolean; label?: unknown }) => {
+    const d = days.find((x) => x.day === label)
+    if (!active || !d) return null
+    return (
+      <TipBox title={LONG_DAY.format(new Date(d.day))}>
+        {SERIES.map((s) => <TipRow key={s.key} swatch={s.swatch} label={t(`overview.series.${s.key}`)} value={d[s.key]} />)}
+        <TipRow strong label={t('overview.total')} value={total(d)} />
+      </TipBox>
+    )
+  }
+  return (
+    <figure ref={box} className={cn('px-5 pt-4 pb-3', SURFACE)}>
+      <BarChart width={measured || 640} height={180} data={days} accessibilityLayer role="img"
+        aria-label={t('overview.chartLabel', { n: sum })} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+        <CartesianGrid {...GRID} />
+        <XAxis {...AXIS} dataKey="day" ticks={ticks} interval={0}
+          tickFormatter={(d: string) => (d === last ? t('overview.today') : fmt.format(new Date(d)))} />
+        <YAxis {...AXIS} domain={[0, step * 4]} ticks={[0, 1, 2, 3, 4].map((k) => k * step)} width={28} allowDecimals={false} />
+        <Tooltip content={tip} cursor={{ className: 'fill-ink/5' }} isAnimationActive={false} />
+        {SERIES.map((s) => (
+          <Bar key={s.key} dataKey={s.key} stackId="d" maxBarSize={20} radius={2} strokeWidth={2} hide={focus.hidden.has(s.key)}
+            className={cn(s.bar, '[&_.recharts-rectangle]:stroke-card', fadeCls(focus, s.key))} {...motion(reduce)}
+            onMouseEnter={() => focus.setActive(s.key)} onMouseLeave={() => focus.setActive(null)} />
+        ))}
+      </BarChart>
+    </figure>
   )
 }
 

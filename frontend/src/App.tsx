@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe, MailOpen, Plug, Users } from 'lucide-react'
-import { useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Suspense, lazy, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
 import { can, useMe } from './session'
@@ -15,7 +15,6 @@ import WidgetSettings from './pages/WidgetSettings'
 import CrawlSettings from './pages/CrawlSettings'
 import Overview from './pages/Overview'
 import Plans from './pages/Plans'
-import Quality from './pages/Quality'
 import Outbox from './pages/Outbox'
 import Traces from './pages/Traces'
 import EvalCompare from './pages/EvalCompare'
@@ -28,6 +27,9 @@ import Webhooks from './pages/Webhooks'
 import McpSettings from './pages/McpSettings'
 import TeamSettings from './pages/TeamSettings'
 import { LogoMark } from './Logo'
+
+// Grafik kütüphanesi (Recharts, ~127 KB gz) sadece Kalite sayfasında: o sayfa açılınca iner.
+const Quality = lazy(() => import('./pages/Quality'))
 
 function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string }) {
   return (
@@ -153,7 +155,7 @@ export default function App() {
             <Route path="/agent/compare" element={<RunCompare />} />
             <Route path="/agent/runs/:id" element={<RunDetail />} />
             <Route path="/plans" element={<Plans />} />
-            <Route path="/quality" element={<Quality />} />
+            <Route path="/quality" element={<Suspense fallback={null}><Quality /></Suspense>} />
             <Route path="/traces" element={<Traces />} />
             <Route path="/outbox" element={<Outbox />} />
             <Route path="/quality/compare" element={<EvalCompare />} />
