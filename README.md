@@ -20,6 +20,7 @@ Support staff search tickets and read help articles. They can also ask the agent
   - Local Ollama (`qwen3:8b`).
   - A fallback chain, for example `gemini,ollama`. The step records which model answered it.
 - **RAG over help articles.** Hybrid search (pgvector plus Postgres `turkish` full-text, fused with RRF). An optional LLM reranker. Answers cite their sources, and the agent is instructed to say "not found" when the articles don't cover the question. Search quality is measured on a labelled set of synthetic articles: hit@5 0.93, MRR 0.86. Refusal on out-of-corpus questions is measured too, and the early result was weak (0.20).
+- **Messages with more than one request.** A rule splits a customer message into separate questions (only question sentences, or parts after "also"-type words, so single requests stay whole). Each part is searched on its own, and the run page lists the parts and marks which ones the answer backed with a source. Known limit: with the local model (`qwen3:8b`) both requests were fully answered in only about 4 of 10 such messages (8 cases × 3 runs); Gemini (flash-lite) did it in about 8 of 10. Retrieval finds both; the small model often skips one when it writes the answer. Messages that ask for two actions were not measured.
 - **Prompt-injection defences.**
   - Untrusted text is marked with a per-run nonce ("spotlighting").
   - A cheap pre-classifier flags suspicious tickets.

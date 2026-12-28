@@ -798,6 +798,15 @@
       "no_sources": "Draft without sources"
     }
   },
+  "requests": {
+    "title": "{{count}} separate requests in this message",
+    "hint": "split by rule",
+    "cited": "Answered with source:",
+    "missing": "No source, check",
+    "actions_one": "{{count}} proposal came from this message (alongside).",
+    "actions_other": "{{count}} proposals came from this message (alongside).",
+    "note": "The model can skip a request in multi-request messages; compare the items with the answer."
+  },
   "sources": {
     "title": "Retrieved sources",
     "cited": "cited",

@@ -122,6 +122,8 @@ export interface Action {
 
 export interface Signal { kind: string; detail: string }
 export interface Source { ref: string; cited: boolean; stale: boolean }
+/** Aynı mesajdaki ayrı istek (DECISIONS #64): cited ve actions boşsa karşılanmadı. */
+export interface RunRequest { no: number; text: string; cited: string[] }
 
 export interface Run {
   id: string
@@ -140,6 +142,7 @@ export interface Run {
   pending_actions: Action[]
   signals?: Signal[]
   sources?: Source[]
+  requests?: RunRequest[]
   external_tools?: Record<string, ExternalTool>
 }
 

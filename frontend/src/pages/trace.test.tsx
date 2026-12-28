@@ -67,6 +67,32 @@ describe('İz ayrıntısı', () => {
     expect(screen.getByText('Injection şüphesi')).toBeInTheDocument()
   })
 
+  it('aynı mesajdaki istekler madde madde: kaynaklı ya da kaynaksız; öneriler maddeye bağlanmaz, sayısı yazılır', async () => {
+    const action = { id: 'a1', run_id: 'r1', tool_name: 'update_ticket_status', args: { ticket_id: 5, status: 'WAITING' },
+      reason: 'dekont', status: 'PENDING', decided_by: null, decided_at: null, decision_note: null,
+      created_at: '2026-12-23T10:00:00Z', target: 'Talep #5', field: 'Durum', old: 'OPEN', new: 'WAITING' }
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ pending_actions: [action], requests: [
+      { no: 1, text: 'iade alabilir miyim', cited: ['İade Politikası §1'] },
+      { no: 2, text: 'mali müşaviri ekleyin', cited: [] },
+    ] }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByText('Bu mesajda 2 ayrı istek')).toBeInTheDocument()
+    const card = screen.getByText('mali müşaviri ekleyin').closest('section')!
+    const items = card.querySelectorAll('ol > li')
+    expect(items[0]).toHaveTextContent('Kaynakla cevaplandı:İade Politikası §1')
+    expect(items[0]).not.toHaveTextContent('Kaynak yok')
+    expect(items[1]).toHaveTextContent('Kaynak yok, kontrol et')
+    expect(card).toHaveTextContent('Bu mesajdan 1 öneri çıktı')
+    expect(card).toHaveTextContent('Model çok istekli mesajlarda bir isteği atlayabilir')
+  })
+
+  it('istek listesi yoksa kart görünmez', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run() })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    await screen.findByText('Tamam')
+    expect(screen.queryByText(/ayrı istek/)).not.toBeInTheDocument()
+  })
+
   it('getirilen kaynaklarda atıf yapılan işaretlenir', async () => {
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ sources: [
       { ref: 'SLA §1', cited: true, stale: false }, { ref: 'Fatura §3', cited: false, stale: false }] }) })

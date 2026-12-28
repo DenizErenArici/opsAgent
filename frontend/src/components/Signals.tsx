@@ -1,6 +1,6 @@
-import { Check } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { Signal, Source } from '../types'
+import type { RunRequest, Signal, Source } from '../types'
 import { Card, Mono, cn } from '../ui'
 
 // İşaretler doğruluk iddiası değil: bir insanın bakması gereken durumlar (app/services/traces.py::signals).
@@ -52,6 +52,40 @@ export function SourcesCard({ sources }: { sources: Source[] }) {
             ))}
           </ul>
         )}
+    </Card>
+  )
+}
+
+/** Aynı mesajdaki istekler madde madde: kaynakla cevaplandı mı, ona bağlı öneri var mı. İkisi de yoksa
+ *  "karşılanmadı": ajan bir isteği atladıysa kaybolmasın, insan baksın. Bölme kuralla (app/rag/decompose.py). */
+// Öneriler maddeye bağlanmaz (DECISIONS #64): modele numaralı liste göstermek cevabı bozdu; sayısı yazılır, kartlar yanda.
+export function RequestsCard({ items, actions }: { items: RunRequest[]; actions: number }) {
+  const { t } = useTranslation()
+  if (items.length === 0) return null
+  return (
+    <Card title={t('requests.title', { count: items.length })} actions={<Mono>{t('requests.hint')}</Mono>}>
+      <ol className="divide-y divide-line">
+        {items.map((r) => (
+          <li key={r.no} className="px-5 py-3 text-[13px]">
+            <p className="text-ink"><span className="mr-2 tabular text-ink-3">{r.no}.</span>{r.text}</p>
+            <div className="mt-1.5 pl-5">
+              {r.cited.length > 0 ? (
+                <span className="inline-flex min-w-0 items-center gap-1 text-ok">
+                  <Check className="size-3.5 shrink-0" strokeWidth={1.5} />{t('requests.cited')}
+                  <span className="truncate font-mono text-ink-2">{r.cited.join(', ')}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-bad">
+                  <AlertTriangle className="size-3.5" strokeWidth={1.5} />{t('requests.missing')}
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="border-t border-line px-5 py-3 text-xs text-ink-3">
+        {actions > 0 && <>{t('requests.actions', { count: actions })} </>}{t('requests.note')}
+      </p>
     </Card>
   )
 }

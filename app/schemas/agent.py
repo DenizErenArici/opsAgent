@@ -70,6 +70,13 @@ class SourceOut(BaseModel):
     stale: bool
 
 
+class RequestOut(BaseModel):
+    """Aynı mesajdaki ayrı bir istek (DECISIONS #64). cited boşsa panel "kaynak yok, kontrol et" der."""
+    no: int
+    text: str  # maskeli
+    cited: list[str]  # bu isteğin aramasında gelen ve cevapta/taslakta atıf yapılan kaynaklar
+
+
 class RunOut(BaseModel):
     id: uuid.UUID
     question: str
@@ -88,6 +95,7 @@ class RunOut(BaseModel):
     pending_actions: list[ActionOut]
     signals: list[Signal] = []
     sources: list[SourceOut] = []
+    requests: list[RequestOut] = []
     # Dış MCP adımları için okunur ad: '<sunucu>__<araç>' → {server (görünen ad), tool, description}
     external_tools: dict[str, dict[str, str]] = {}
 

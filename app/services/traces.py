@@ -96,6 +96,13 @@ def sources(steps, answer: str = "") -> list[dict]:
     return out
 
 
+def requests(items: list[dict] | None, sources: list[dict]) -> list[dict]:
+    """Madde durumu: atıf yapılan kaynak bu isteğin aramasından geldiyse kaynakla cevaplanmış sayılır.
+    Öneriler maddeye bağlanmaz: modele numaralı liste göstermek cevabı bozdu (DECISIONS #64), tahminle bağlamak yanıltır."""
+    cited = {x["ref"] for x in sources if x["cited"]}
+    return [{"no": it["no"], "text": it["text"], "cited": [r for r in it["refs"] if r in cited]} for it in items or []]
+
+
 def _flagged():
     """signals()'taki 'action_approved' dışındaki her işaretin SQL karşılığı."""
     st = aliased(AgentStep)

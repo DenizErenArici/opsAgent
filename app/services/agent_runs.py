@@ -25,8 +25,9 @@ from app.core import ratelimit
 from app.core.errors import TooManyRequestsError
 from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant
-from app.models.enums import ActionStatus, RunStatus, StepType
-from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant
+from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType
+from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant, Ticket
+from app.rag.decompose import MAX_PARTS, split_questions
 from app.services import jobs
 
 log = logging.getLogger("opsagent.agent")
@@ -89,8 +90,23 @@ def company_line(s: Session) -> str:
     return f"{COMPANY_PREFIX}{tenant.name} ({tenant.description})."
 
 
+def _requests(s: Session, run: AgentRun, task: str) -> list[str]:
+    """Görevin ayrı istekleri; görev tek istekse ve run bir talebe bağlıysa (widget) talebin müşteri metninden."""
+    if questions := split_questions(task):
+        return questions
+    if run.target_ticket_id is None:
+        return []
+    t = s.get(Ticket, run.target_ticket_id)
+    texts = [t.body, *(m.body for m in t.messages if m.kind == MessageKind.CUSTOMER)]
+    return list(dict.fromkeys(q for x in texts for q in split_questions(x)))[:MAX_PARTS]
+
+
 def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> AgentRun:
+    # Alt istekler sadece ilk turda: onay sonrası turun istemi özet ister, bölünmez.
+    questions = [] if RESUME_MARK in prompt else _requests(s, run, prompt)
     prompt = f"{company_line(s)}\n{prompt}"  # ilk tur ve onay sonrası tur aynı yoldan geçer
+    must_draft = wants_draft(prompt)
+    found: dict[str, list[str]] = {}
     first_no = s.scalar(select(func.count()).select_from(AgentStep)
                         .where(AgentStep.run_id == run.id))
     # Modele ve kayda giden her metin bundan geçer. Run'ın önceki etiketleri geri yüklenir:
@@ -103,9 +119,10 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
             log.exception("denetleyici kurulamadı")
             sup = Unavailable(e)
         tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None,
-                            target_ticket_id=run.target_ticket_id)
+                            target_ticket_id=run.target_ticket_id, questions=questions,
+                            found=found)
         answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
-                                    must_draft=wants_draft(prompt),
+                                    must_draft=must_draft,
                                     max_steps=max_steps)
         # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.
         failure = failure_of(entries[-1])
@@ -133,6 +150,9 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int) -> A
                             ensure_ascii=False))
 
     run.answer = masker.mask(answer) if answer else answer
+    if questions:
+        run.requests = [{"no": i, "text": masker.mask(q), "refs": found.get(q, [])}
+                        for i, q in enumerate(questions, 1)]
     run.pii_map = masker.to_dict()  # bu turda yeni görülen değerler de saklansın
     # Bekleyen öneri varsa run hata vermiş olsa bile insan kararını bekler (öneri sahipsiz kalmaz).
     run.status = (RunStatus.WAITING_APPROVAL if _pending_count(s, run.id)

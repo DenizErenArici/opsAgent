@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import String, func, select
 
 from app.agent.tools import build_tools
+from app.rag.decompose import split_questions
 from app.models.enums import ArticleStatus
 from app.models.tables import Article, DocChunk
 from app.schemas.article import ArticleIn
@@ -75,6 +76,38 @@ def test_search_docs_tool(db):
     assert out["results"][0]["ref"].startswith("İade Politikası")
     out = tools["search_docs"]["fn"](query="Mars uzay teleskobu")
     assert out["results"] == [] and "bulamadım" in out["note"]
+
+
+def test_search_docs_adds_sub_questions_of_task(db):
+    """Çok istekli talep: görevdeki her alt soru ayrıca aranır, sonuçlar modelin sorgusununkilere eklenir
+    (modelin sorgusu yine 5 sonuç); aynı parça iki kez gelmez."""
+    task = "İade Politikası iade talep nasıl yapılır? Ayrıca Abonelik Ödeme Yöntemleri havale kabul ediliyor mu?"
+    alone = build_tools(db)["search_docs"]["fn"](query="iade talep")
+    out = build_tools(db, questions=split_questions(task))["search_docs"]["fn"](query="iade talep")
+    refs = [r["ref"] for r in out["results"]]
+    assert refs[:len(alone["results"])] == [r["ref"] for r in alone["results"]]  # modelin sonuçları önde, aynen
+    assert any(r.startswith("Abonelik Ödeme Yöntemleri") for r in refs) and len(refs) == len(set(refs))
+    assert not any("query" in r for r in out["results"])  # D1'de alan modeli kaynaksız cevaba itti (DECISIONS #62)
+
+
+def test_search_docs_single_task_unchanged(db):
+    task = "İade Politikası iade talep nasıl yapılır?"
+    alone = build_tools(db)["search_docs"]["fn"](query="iade talep")["results"]
+    out = build_tools(db, questions=split_questions(task))["search_docs"]["fn"](query="iade talep")["results"]
+    assert [r["ref"] for r in out] == [r["ref"] for r in alone]
+
+
+def test_search_docs_uses_fetched_ticket_customer_text(db):
+    """Widget run'ında görev sadece 'Talep #N için taslak' der: müşteri metni get_ticket'tan gelir."""
+    from app.models.enums import MessageKind
+    from app.models.tables import TicketMessage
+    db.add(TicketMessage(ticket_id=1, kind=MessageKind.CUSTOMER, author="Müşteri",
+                         body="İade Politikası iade talep nasıl yapılır? Bir de Abonelik Ödeme Yöntemleri havale var mı?"))
+    db.flush()
+    tools = build_tools(db)  # görev tek istek: alt soru yok
+    tools["get_ticket"]["fn"](ticket_id=1)
+    refs = [r["ref"] for r in tools["search_docs"]["fn"](query="iade talep")["results"]]
+    assert any(r.startswith("Abonelik Ödeme Yöntemleri") for r in refs)
 
 
 def test_draft_articles_never_returned(db):

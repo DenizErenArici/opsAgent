@@ -8,7 +8,7 @@ import { can, useMe } from '../session'
 import type { Action, Run } from '../types'
 import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText } from '../text'
-import { SignalsCard, SourcesCard } from '../components/Signals'
+import { RequestsCard, SignalsCard, SourcesCard } from '../components/Signals'
 import { TraceView } from '../components/TraceView'
 import { PrintButton } from '../components/PrintButton'
 import { Signature } from './TicketDetail'
@@ -71,6 +71,7 @@ export default function RunDetail() {
                     <div className="px-5 py-4 text-sm leading-[22px]"><RichText text={run.answer} /></div>
                   </Card>
                 )}
+                <RequestsCard items={run.requests ?? []} actions={run.pending_actions.length} />
                 <SignalsCard items={run.signals ?? []} />
                 <Card title={t('run.trace')} actions={<Mono>{t('run.traceHint')}</Mono>}>
                   <TraceView steps={run.steps} live={live} liveLabel={t('run.thinking')} externalTools={run.external_tools} />

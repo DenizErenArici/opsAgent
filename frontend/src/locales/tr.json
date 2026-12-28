@@ -798,6 +798,15 @@
       "no_sources": "Kaynaksız taslak"
     }
   },
+  "requests": {
+    "title": "Bu mesajda {{count}} ayrı istek",
+    "hint": "kural ile ayrıldı",
+    "cited": "Kaynakla cevaplandı:",
+    "missing": "Kaynak yok, kontrol et",
+    "actions_one": "Bu mesajdan {{count}} öneri çıktı (yanda).",
+    "actions_other": "Bu mesajdan {{count}} öneri çıktı (yanda).",
+    "note": "Model çok istekli mesajlarda bir isteği atlayabilir; maddeleri cevapla karşılaştır."
+  },
   "sources": {
     "title": "Getirilen kaynaklar",
     "cited": "atıf yapıldı",

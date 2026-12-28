@@ -38,7 +38,8 @@ from app.agent.tools.write import (
 )
 from app.agent.untrusted import UNTRUSTED, mark, new_nonce
 from app.core.errors import AppError
-from app.models.enums import McpAuth
+from app.rag.decompose import MAX_PARTS, split_questions
+from app.models.enums import McpAuth, MessageKind
 from app.models.tables import McpServer, Ticket
 from app.services import actions as actions_service
 
@@ -138,7 +139,8 @@ WRITE_TOOLS = {"draft_reply", "update_ticket_status", "change_customer_plan"}
 
 
 def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None,
-                target_ticket_id: int | None = None) -> dict:
+                target_ticket_id: int | None = None, questions: list[str] = (),
+                found: dict[str, list[str]] | None = None) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
@@ -146,9 +148,20 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
     reviewer: taslak denetleyicisi (app/agent/supervisor.py), çağıran MaskedModel ile sarar; None = kapalı.
     Talep/makale metni run'a özel işaretlerle sarılır (app/agent/untrusted.py); NONCE çağrı başına bir.
     target_ticket_id: run bir talebe bağlıysa yazma araçları başka talebe/müşteriye yazamaz (okuma serbest).
+    questions: görevin ayrı istekleri (app/rag/decompose.py); search_docs her birini ayrıca arar. Bu turda
+    get_ticket ile okunan müşteri metninin istekleri de eklenir. found: alt soru → aramasında gelen kaynaklar
+    (çağıran doldurulmuş hâlini run'a yazar; panelde madde madde izlenir).
     """
     nonce = new_nonce()
     calls = []  # (araç, sonuç) bu turda: taslaktaki kaynaklar bunlara karşı doğrulanır
+    customer_texts = []  # bu turda okunan taleplerin müşteri metni
+    searched = set()  # her alt soru run başına bir kez aranır
+
+    def search_with_subquestions(s: Session, a: SearchDocsArgs) -> dict:
+        subs = dict.fromkeys([*questions, *(q for t in customer_texts for q in split_questions(t))])
+        extra = [q for q in subs if q not in searched][:MAX_PARTS]
+        searched.update(extra)
+        return search_docs(s, a, extra, found)
 
     def bind(name: str, tool: Tool):
         def fn(**raw) -> dict:
@@ -166,6 +179,9 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
             # (12 Aralık: eval ile testler aynı DB'de çakışınca görüldü, GELISTIRME_GUNLUGU).
             with s.begin_nested():
                 out = _call(tool, args)
+            if name == "get_ticket" and "error" not in out:  # ham metin, işaretlemeden önce
+                customer_texts.extend([out["body"], *(m["body"] for m in out["messages"]
+                                                      if m["kind"] == MessageKind.CUSTOMER)])
             out = injection_guard.annotate(name, out)  # ham metin üzerinden, işaretlemeden önce
             if name in UNTRUSTED:
                 source, paths = UNTRUSTED[name]
@@ -208,6 +224,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
 
     tools = dict(TOOLS)
     tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs, reviewer))
+    tools["search_docs"] = Tool(TOOLS["search_docs"].description, SearchDocsArgs, search_with_subquestions)
     catalog = skills.load_all()
     if catalog:  # prosedür yoksa araç da yok: model boş listeyle uğraşmaz
         tools["load_skill"] = _skill_tool(catalog)

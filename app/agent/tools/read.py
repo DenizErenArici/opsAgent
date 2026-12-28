@@ -105,9 +105,23 @@ class SearchDocsArgs(BaseModel):
     query: str = Field(min_length=2, max_length=300, description="Doğal dilde soru veya konu")
 
 
-def search_docs(s: Session, a: SearchDocsArgs) -> dict:
+MULTI_K = 2  # alt soru başına parça: 3 iken model kaynak yazmayı daha sık bıraktı (DECISIONS #62)
+
+
+def search_docs(s: Session, a: SearchDocsArgs, extra: list[str] = (), found: dict | None = None) -> dict:
+    """extra: müşteri metninin alt soruları (app/rag/decompose.py); modelin sorgusunun sonuçlarına eklenir.
+    found: alt soru → aramasında gelen kaynaklar (tekrar ayıklanmadan; madde izlenebilirliği için)."""
+    queries = list(dict.fromkeys([a.query, *extra]))
+    results, seen = [], set()
     try:
-        results = docs_service.search(s, a.query)
+        for q in queries:  # her konu kendi sorgusuyla: tek sorguda embedding baskın konuya kayıyordu (DECISIONS #58)
+            hits = docs_service.search(s, q, docs_service.TOP_K if q == a.query else MULTI_K)
+            if found is not None and q in extra:
+                found[q] = [r["ref"] for r in hits]
+            for r in hits:
+                if r["ref"] not in seen:
+                    seen.add(r["ref"])
+                    results.append({**r, "query": q})
     except httpx.HTTPError:
         # Embedding servisi (Ollama) kapalı: doküman yok değil, arama yapılamadı. "Bulamadım" demek
         # temsilciye "böyle bir politika yok" dedirtir.

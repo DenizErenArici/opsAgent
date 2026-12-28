@@ -278,6 +278,8 @@ class AgentRun(TenantScoped, Base):
     started_by_user_id: Mapped[int | None] = mapped_column()
     # Görev bir talep için başladıysa (widget, talep sayfası): yazma araçları sadece bu talebe yazar.
     target_ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
+    # Aynı mesajdaki ayrı istekler (app/rag/decompose.py): [{"no", "text" (maskeli), "refs"}]; tek istekte NULL.
+    requests: Mapped[list | None] = mapped_column(JSONB)
 
     steps: Mapped[list["AgentStep"]] = relationship(order_by="AgentStep.step_no")
 

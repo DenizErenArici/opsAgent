@@ -16,6 +16,7 @@ from app.schemas.agent import (
     DecisionOut,
     RejectIn,
     RunCreate,
+    RequestOut,
     RunOut,
     RunSummary,
     Signal,
@@ -58,6 +59,7 @@ def _cost_total(steps):
 def run_out(s: Session, run: AgentRun) -> RunOut:
     pending = s.scalars(select(PendingAction).where(PendingAction.run_id == run.id)
                         .order_by(PendingAction.created_at)).all()
+    sources = traces.sources(run.steps, run.answer or "")
     return RunOut(id=run.id, question=run.question, model=run.model, status=run.status,
                   answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
                   started_by=run.started_by,
@@ -69,7 +71,8 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   pending_actions=[action_out(s, a) for a in pending],
                   signals=[Signal(**x) for x in traces.signals(run.steps, [(a.tool_name, a.status) for a in pending],
                                                                run.failure_code, run.answer or "")],
-                  sources=[SourceOut(**x) for x in traces.sources(run.steps, run.answer or "")],
+                  sources=[SourceOut(**x) for x in sources],
+                  requests=[RequestOut(**x) for x in traces.requests(run.requests, sources)],
                   external_tools=mcp_servers.external_labels(s, {st.tool_name for st in run.steps}))
 
 
