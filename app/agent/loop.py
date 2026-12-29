@@ -5,6 +5,7 @@ Araç kaydı (tools) şu biçimde bir sözlük:
 """
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 
 from . import citations
@@ -37,13 +38,15 @@ def execute_tool(call: ToolCall, tools: dict) -> dict:
         return {"error": f"{type(e).__name__}: araç çalışırken beklenmeyen bir hata oluştu"}
 
 
-def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must_draft: bool = False):
+def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must_draft: bool = False,
+              on_step: Callable[[dict], None] | None = None):
     """Soruyu cevaplayana ya da adım limitine gelene kadar döner.
 
     Dönüş: (son cevap, adım logu). Her adımda latency_ms var: araç adımında modelin o kararı
     vermesi + aracın çalışması, son adımda modelin cevabı yazması.
     must_draft: görev taslak istiyor; draft_reply başarıyla çalışmadan biten cevap bir kez geri çevrilir
     (eval k01: model taslağı cevaba yazıp kaydetmiyordu).
+    on_step: her adım biter bitmez çağrılır (kalıcı iz, canlı ilerleme); hatası döngüyü durdurur.
     """
     messages = [{"role": "user", "content": question}]
     specs = tool_specs(tools)
@@ -52,15 +55,20 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
     rejections = 0
     draft_nudged = False
 
+    def record(entry: dict) -> None:
+        log.append(entry)
+        if on_step:
+            on_step(entry)
+
     for step in range(1, max_steps + 1):
         started = time.perf_counter()
         try:
             reply = model.generate(messages, specs)
         except Exception as e:  # noqa: BLE001 — model/ağ hatası (ör. 429): o ana kadarki kayıt korunur
             logger.exception("model hatası")
-            log_entry = {"step": step, "type": "error", "error": f"{type(e).__name__}: {e}",
-                         "latency_ms": _ms(started)}
-            return None, [*log, log_entry]
+            record({"step": step, "type": "error", "error": f"{type(e).__name__}: {e}",
+                    "latency_ms": _ms(started)})
+            return None, log
         model_ms = _ms(started)
 
         # Araç çağrısı yoksa model işi bitirmiştir.
@@ -70,9 +78,9 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
             if bad := citations.invalid(text or "", ok):
                 if rejections < MAX_CITE_REJECTIONS:
                     rejections += 1
-                    log.append({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
-                                "reason": f"getirilmemiş kaynak: {', '.join(bad)}", "model": reply.model,
-                                **_usage(reply)})
+                    record({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
+                            "reason": f"getirilmemiş kaynak: {', '.join(bad)}", "model": reply.model,
+                            **_usage(reply)})
                     refs = [r["ref"] for n, out in calls if n == "search_docs" and isinstance(out, dict)
                             for r in out.get("results", []) if isinstance(r, dict) and "ref" in r]
                     messages.append({"role": "user", "content": f"Önceki cevabın: {text}\n\n"
@@ -82,15 +90,15 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
             drafted = any(n == "draft_reply" and isinstance(out, dict) and "error" not in out for n, out in calls)
             if must_draft and not drafted and not draft_nudged and "draft_reply" in tools:
                 draft_nudged = True
-                log.append({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
-                            "reason": "taslak istendi, draft_reply çağrılmadı", "model": reply.model,
-                            **_usage(reply)})
+                record({"step": step, "type": "rejected", "text": text, "latency_ms": model_ms,
+                        "reason": "taslak istendi, draft_reply çağrılmadı", "model": reply.model,
+                        **_usage(reply)})
                 messages.append({"role": "user", "content": f"Önceki cevabın: {text}\n\nGörev müşteriye "
                                  "taslak istiyor ama taslağı kaydetmedin. Metni draft_reply aracıyla kaydet; "
                                  "cevabında sadece kaydettiğini söyle."})
                 continue
-            log.append({"step": step, "type": "final", "text": text, "latency_ms": model_ms,
-                        "model": reply.model, **_usage(reply)})
+            record({"step": step, "type": "final", "text": text, "latency_ms": model_ms,
+                    "model": reply.model, **_usage(reply)})
             return text, log
 
         # Modelin isteğini geçmişe ekle, araçları çalıştır, sonuçları da ekle.
@@ -103,13 +111,13 @@ def run_agent(question: str, model: Model, tools: dict, max_steps: int = 5, must
             extra = _review_usage(result)
             calls.append((call.name, result))
             messages.append({"role": "tool", "name": call.name, "content": result})
-            log.append({"step": step, "type": "tool", "name": call.name,
-                        "args": call.args, "result": result, "model": reply.model,
-                        # Modelin karar süresi ve kullanımı o turun ilk aracına yazılır (iki kez sayılmasın).
-                        "latency_ms": _ms(started) + (model_ms if i == 0 else 0),
-                        **_add_usage(_usage(reply) if i == 0 else {}, extra)})
+            record({"step": step, "type": "tool", "name": call.name,
+                    "args": call.args, "result": result, "model": reply.model,
+                    # Modelin karar süresi ve kullanımı o turun ilk aracına yazılır (iki kez sayılmasın).
+                    "latency_ms": _ms(started) + (model_ms if i == 0 else 0),
+                    **_add_usage(_usage(reply) if i == 0 else {}, extra)})
 
-    log.append({"step": max_steps, "type": "stopped", "reason": "max_steps", "latency_ms": 0})
+    record({"step": max_steps, "type": "stopped", "reason": "max_steps", "latency_ms": 0})
     return "Adım limitine ulaşıldı, cevap üretilemedi.", log
 
 
