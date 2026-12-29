@@ -1,12 +1,25 @@
 """Ortak test fixture'ları.
 
 db: Her test seed verisini kendi transaction'ında yükler, sonunda geri alır (rollback).
-    Geliştirme veritabanındaki veri değişmez. Postgres yoksa test atlanır.
+    Ayrı veritabanında (<ad>_test, tests/testdb.py) koşar. Postgres yoksa test atlanır (CI'da hata).
 client: Uygulamanın session bağımlılığını bu test session'ına bağlar; böylece
     API'den yapılan değişiklik testin geri kalanında görünür, test bitince silinir.
 """
 import os
 from contextlib import contextmanager
+
+from dotenv import dotenv_values
+
+from tests.testdb import prepare, require_test_db, to_test_url
+
+# Testler geliştirme DB'sinde değil <ad>_test'te koşar (DECISIONS #68). Adresler app import edilmeden önce
+# değişir. dotenv_values ortama yazmaz: .env'deki diğer değerler (SECRET_KEY...) testlere sızmasın.
+_env = {**dotenv_values(), **os.environ}
+for _key in ("DATABASE_URL", "OWNER_DATABASE_URL"):
+    _url = _env.get(f"TEST_{_key}") or (to_test_url(_env[_key]) if _env.get(_key) else None)
+    if _url:  # yoksa app.core.config açık hatayla durur
+        require_test_db(_url)
+        os.environ[_key] = _url
 
 # Testler asla gerçek modeli çağırmasın (kota/ağ); .env'de gemini seçili olsa bile.
 # load_dotenv var olan değişkeni ezmez, bu yüzden app import edilmeden önce ayarlanır.
@@ -30,7 +43,6 @@ import psycopg  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.core.config import DATABASE_URL  # noqa: E402
 from seed.facts import DEFTERIX_MEMBERS, DEFTERIX_TENANT  # noqa: E402
 from seed.generate import generate  # noqa: E402
 from seed.load import TenantSeed, load  # noqa: E402
@@ -47,10 +59,19 @@ def postgres():
     """Bağlantı bir kez, kısa zaman aşımıyla denenir. Başarısızsa pytest bu atlamayı önbelleğe alır:
     sonraki bütün DB testleri anında atlanır (her test ayrı ayrı saniyelerce beklemez)."""
     try:
-        with psycopg.connect(DATABASE_URL.replace("+psycopg", ""), connect_timeout=3):
-            pass
+        prepare(os.environ["OWNER_DATABASE_URL"])  # test DB'si yoksa kurar, migration'ı head'e çeker
     except psycopg.OperationalError:
+        if os.environ.get("CI"):
+            raise  # CI'da atlamak yeşil görünürdü: veritabanı yoksa kırmızı olmalı
         pytest.skip("Postgres yok: docker compose up -d")
+    # Commit'li küçük seed: ikinci gerçek bağlantı açan testler (kilit, RLS) db fixture'ının geri alınan
+    # verisini göremez. Yarıda kesilen koşunun artıkları da burada temizlenir (load TRUNCATE ile başlar).
+    from app.core.db import require_owner_engine
+    from app.core.tenancy import set_tenant
+    with Session(require_owner_engine()) as s:
+        set_tenant(s, 1)
+        load(s, _DATA)
+        s.commit()
 
 
 @pytest.fixture
@@ -99,7 +120,7 @@ def db(postgres):
     set_tenant(session, 1)  # tenant_id varsayılanı bu ayardan dolar
     load(session, _DATA)
     # Yüklemeyi kalıcılaştır (dış transaction içinde). Commit etmezsek bir istek hata verip
-    # rollback yaptığında seed de geri alınır ve test geliştirme DB'sindeki veriyle sürer.
+    # rollback yaptığında seed de geri alınır ve test oturum başındaki veriyle sürer.
     session.commit()
     conn.execute(text("SET LOCAL ROLE opsagent_app"))  # dış transaction bitince düşer
     yield session

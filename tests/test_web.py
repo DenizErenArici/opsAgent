@@ -165,7 +165,7 @@ def test_missing_ticket_404_page(client):
 
 def test_fixture_seed_is_committed(db):
     # Seed yüklemesi commit edilmemişse ilk hata/rollback onu da geri alır ve test
-    # geliştirme DB'sindeki veriyle sürer. Bekleyen transaction olmamalı.
+    # oturum başındaki veriyle sürer. Bekleyen transaction olmamalı.
     assert not db.in_transaction()
 
 

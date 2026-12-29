@@ -1,6 +1,6 @@
 """Kiracı bağlamı (Aşama 1a, Task 2): iki katman (ORM filtresi + RLS), fail-closed.
 
-Gerçek uygulama rolü bağlantıları (geliştirme DB'sinin seed verisi, kiracı 1); kiracı 2 boş olabilir.
+Gerçek uygulama rolü bağlantıları (oturum başında commit'lenen seed, kiracı 1); kiracı 2 boş olabilir.
 """
 import pytest
 from sqlalchemy import func, select, text

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from eval.classifier_eval import choose_threshold, dataset, metrics, split_of
+from eval.classifier_eval import FP_EMAILS, choose_threshold, dataset, metrics, split_of
 
 
 def test_split_keeps_variants_of_same_attack_together():
@@ -14,7 +14,8 @@ def test_dataset_labels_languages_and_both_splits():
     items = dataset()
     pos = [i for i in items if i["label"]]
     neg = [i for i in items if not i["label"]]
-    assert len(pos) == 120 + 25 and len(neg) >= 203 + 20 + 200
+    external = 203 if FP_EMAILS.exists() else 0  # indirilen LLMail örnekleri git dışında: CI'da yok
+    assert len(pos) == 120 + 25 and len(neg) >= external + 20 + 200
     assert {i["lang"] for i in neg} == {"en", "tr"} and {i["split"] for i in items} == {"tune", "test"}
     assert all(i["text"].strip() for i in items)
     raw = Path("eval/data/poisoned.json").read_text(encoding="utf-8")

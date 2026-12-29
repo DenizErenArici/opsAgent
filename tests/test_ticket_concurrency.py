@@ -1,7 +1,6 @@
 """Aynı talebin durumu aynı anda iki yerden değişirse (onaylanan öneri + panel) kural bozulmamalı."""
 import threading
 
-import pytest
 from sqlalchemy import select, update
 
 from app.core.db import tenant_session
@@ -12,13 +11,12 @@ from app.services import tickets
 
 
 def test_resolved_ticket_cannot_be_reopened_by_concurrent_update(postgres):
-    # Gerçek iki bağlantı (geliştirme DB'sindeki seed verisi). Denetim (16 Aralık): kilit yokken
+    # Gerçek iki bağlantı (oturum başında commit'lenen seed verisi). Denetim (16 Aralık): kilit yokken
     # ikisi de OPEN okuyordu, sonra yazan kazanıyordu: çözülmüş talep "İşlemde"ye dönüyordu.
     with tenant_session(1) as setup:
         ticket_id = setup.scalar(select(Ticket.id).where(Ticket.status == TicketStatus.OPEN)
                                  .order_by(Ticket.id).limit(1))
-    if ticket_id is None:
-        pytest.skip("geliştirme DB'sinde açık talep yok: python -m seed")
+    assert ticket_id is not None
     outcome = {}
     try:
         with tenant_session(1) as w1:
