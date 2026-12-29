@@ -144,7 +144,9 @@ User and key management:
 python -m pytest
 ```
 
-Database tests run inside a transaction that is rolled back, so they don't change your data. They need the Docker database to be running; without it they are skipped. Tests always use the `mock` model and a fake embedder, so they need no network access and no Ollama.
+Database tests use a separate database, `opsagent_test`, on the same Postgres server. The test run creates and migrates it by itself, so your development data is not touched and the app, worker or an eval can keep running meanwhile. The Docker database must be running; without it these tests are skipped. Tests always use the `mock` model and a fake embedder, so they need no network access and no Ollama.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend tests, the TypeScript check and the frontend tests on every push and pull request.
 
 ## Other commands
 
