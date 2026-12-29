@@ -3,6 +3,7 @@
 Ollama'ya özel her şey bu dosyada. Döngü (loop.py) Ollama'yı bilmez.
 """
 import json
+import logging
 import os
 import re
 from decimal import Decimal
@@ -15,6 +16,22 @@ from app.core.config import ollama_options
 from .base import ModelReply, ToolCall
 
 THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
+logger = logging.getLogger(__name__)
+TEXT_CALL = re.compile(r"([A-Za-z_][\w.-]*)\s*(\{.*\})", re.DOTALL)
+
+
+def text_call(text: str, tools: list[dict]) -> ToolCall | None:
+    """qwen3:8b ara sıra çağrıyı <tool_call> etiketi olmadan düz metne yazar ('search_docs\n{...}');
+    Ollama çözemez, content olarak döner. Metnin TAMAMI bu turdaki bir aracın adı + JSON nesnesiyse
+    çağrıdır (gerçek cevap hiç böyle olmaz; yazma araçları yine sadece öneri üretir). DECISIONS #67."""
+    m = TEXT_CALL.fullmatch(text)
+    if not m or m.group(1) not in {t["name"] for t in tools}:
+        return None
+    try:
+        args = json.loads(m.group(2))
+    except ValueError:
+        return None
+    return ToolCall(m.group(1), args) if isinstance(args, dict) else None
 
 
 class OllamaModel:
@@ -42,6 +59,9 @@ class OllamaModel:
         calls = [ToolCall(c["function"]["name"], dict(c["function"].get("arguments") or {}))
                  for c in msg.get("tool_calls") or []]
         text = THINK.sub("", msg.get("content") or "").strip()
+        if not calls and (call := text_call(text, tools)):
+            calls = [call]
+            logger.warning("ollama: metne yazılmış araç çağrısı kurtarıldı: %s", call.name)
         body = r.json()
         # Yerel model: token sayılır (hız/kapasite için) ama maliyet 0.
         return ModelReply(text=None if calls else text, tool_calls=calls,

@@ -77,3 +77,21 @@ def test_num_gpu_is_sent_only_when_set(monkeypatch):
     monkeypatch.setattr(config, "OLLAMA_NUM_GPU", 20)
     _model({"role": "assistant", "content": "x"}, seen).generate([{"role": "user", "content": "x"}], TOOLS)
     assert "num_gpu" not in seen[0]["options"] and seen[1]["options"]["num_gpu"] == 20
+
+
+def test_tool_call_written_as_text_is_recovered():
+    # qwen3:8b ara sıra çağrıyı <tool_call> etiketi olmadan metne yazıyor; Ollama çözemeyip content
+    # olarak döndürüyor (29 Aralık ana set: 150 koşuda 5). Metnin tamamı ad + JSON ise çağrıdır.
+    reply = _model({"role": "assistant", "content": 'get_ticket\n{"ticket_id": 5}'}, []).generate(
+        [{"role": "user", "content": "x"}], TOOLS)
+    assert reply.tool_calls == [ToolCall("get_ticket", {"ticket_id": 5})] and reply.text is None
+
+
+def test_text_that_only_mentions_a_tool_stays_text():
+    for content in ('get_ticket ile baktım: {"ticket_id": 5} açık.',  # metnin tamamı değil
+                    'search_docs\n{"query": "iade"}',                 # bu turda verilmeyen araç
+                    'get_ticket\n{"ticket_id": 5',                     # bozuk JSON
+                    'get_ticket\n[5]'):                                # nesne değil
+        reply = _model({"role": "assistant", "content": content}, []).generate(
+            [{"role": "user", "content": "x"}], TOOLS)
+        assert reply.tool_calls == [] and reply.text == content, content
