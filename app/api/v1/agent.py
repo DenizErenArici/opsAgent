@@ -22,9 +22,11 @@ from app.schemas.agent import (
     Signal,
     SourceOut,
     StepOut,
+    SuggestionOut,
 )
 from app.schemas.common import ApiResponse, ok
 from app.services import actions, agent_runs, mcp_servers, traces
+from app.services import suggestions as suggestions_service
 from app.services import tickets as tickets_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -114,6 +116,12 @@ def get_run(run_id: uuid.UUID, s: SessionDep):
     if run is None:
         raise NotFoundError(f"Run {run_id} bulunamadı")
     return ok(run_out(s, run))
+
+
+@router.get("/suggestions", response_model=ApiResponse[list[SuggestionOut]], dependencies=[Depends(require(Role.AGENT))])
+def list_suggestions(s: SessionDep):
+    """Görev kutusundaki silik öneri; sadece görev başlatabilen rollere."""
+    return ok([SuggestionOut(**x) for x in suggestions_service.suggestions(s)])
 
 
 @router.get("/pending-actions", response_model=ApiResponse[list[ActionOut]])

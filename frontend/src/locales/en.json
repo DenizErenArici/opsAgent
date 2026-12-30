@@ -109,11 +109,23 @@
     "decisions": "Decisions",
     "compare": "Compare",
     "pickTwo": "Pick two runs to compare.",
-    "composerHint": "Writes (status, plan) wait as proposals and apply once a person approves them.",
+    "composerHint": "Writes (status, plan, priority, category, internal note) wait as proposals and apply once a person approves them.",
     "filter": "Run filter",
     "all": "All",
     "pick": "Pick",
-    "picked": "{{n}}/2 picked"
+    "picked": "{{n}}/2 picked",
+    "suggest": {
+      "status": "Ticket #{{id}}: the customer replied. Read the last message and propose a status update.",
+      "draft": "Draft a reply to the customer for ticket #{{id}}.",
+      "category": "Which category fits ticket #{{id}}? Read it and propose the right category.",
+      "why": {
+        "status": "Customer replied",
+        "draft": "No reply drafted yet",
+        "category": "Uncategorized"
+      },
+      "use": "Use suggestion",
+      "next": "Another suggestion"
+    }
   },
   "run": {
     "answer": "Answer",

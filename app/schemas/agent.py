@@ -1,11 +1,11 @@
 import uuid
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, PlainSerializer
 
-from app.models.enums import ActionStatus, RunStatus, StepType
+from app.models.enums import ActionStatus, Priority, RunStatus, StepType
 
 
 class RunCreate(BaseModel):
@@ -18,6 +18,12 @@ class RunCreate(BaseModel):
         if not v.strip():
             raise ValueError("Görev boş olamaz")
         return v.strip()
+
+
+class SuggestionOut(BaseModel):
+    kind: Literal["status", "draft", "category"]  # cümleyi panel kurar (agent.suggest.<kind>)
+    ticket_id: int
+    priority: Priority
 
 
 # Para JSON'da düz metin: Postgres sıfırı 0E-8 döndürür; float yuvarlama hatası da olmasın.

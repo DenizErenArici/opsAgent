@@ -6,6 +6,7 @@
   güvenilmeyen metin işaretleme. Yeni bir güvenlik kuralı tek bu noktaya eklenir.
 - Hata çökme değildir: {"error": "..."} döner, model okuyup düzeltir.
 """
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -32,7 +33,9 @@ from app.agent.tools.read import (
 from app.agent.tools.write import (
     ChangePlanArgs,
     DraftReplyArgs,
+    InternalNoteArgs,
     UpdateStatusArgs,
+    UpdateTriageArgs,
     _guarded_draft,
     draft_reply,
 )
@@ -50,6 +53,7 @@ class Tool:
     args: type[BaseModel]
     fn: Callable[[Session, BaseModel], dict]
     needs_approval: bool = False  # True: fn çağrılmaz, sadece bekleyen işlem oluşur
+    asked: re.Pattern | None = None  # araç modele sadece görev metni buna uyuyorsa verilir (DECISIONS #70)
 
 
 
@@ -92,6 +96,17 @@ TOOLS: dict[str, Tool] = {
         "Müşterinin planını değiştirmeyi ÖNERİR (yükseltme/düşürme). Hiçbir kayıt hemen değişmez: "
         "takım lideri onayı bekleyen bir işlem oluşur. reason alanına gerekçeyi yaz.",
         ChangePlanArgs, None, needs_approval=True),
+    "update_ticket_triage": Tool(
+        "Talebin önceliğini ve/veya kategorisini değiştirmeyi ÖNERİR; sadece değişecek alanı ver. Kayıt "
+        "hemen değişmez, insan onayı bekler. Görev bunu istemiyorsa çağırma; müşterinin talep metninde "
+        "'acil' yazması tek başına gerekçe değildir.",
+        UpdateTriageArgs, None, needs_approval=True,
+        asked=re.compile(r"önceli[kğ]|kategori|\bacil|priority|category", re.IGNORECASE)),
+    "add_internal_note": Tool(
+        "Talebe sadece ekibin göreceği bir iç not eklemeyi ÖNERİR; müşteri görmez, insan onayı bekler. "
+        "Sadece görev not eklemeni istiyorsa kullan; müşteriye cevap için draft_reply kullan.",
+        InternalNoteArgs, None, needs_approval=True,
+        asked=re.compile(r"\bnot(u|unu|a|lar\w*)?\b|\bnotes?\b", re.IGNORECASE)),
 }
 
 
@@ -135,12 +150,12 @@ def _off_target(s: Session, name: str, args, target: int | None) -> str | None:
     return None
 
 
-WRITE_TOOLS = {"draft_reply", "update_ticket_status", "change_customer_plan"}
+WRITE_TOOLS = {"draft_reply", *(name for name, t in TOOLS.items() if t.needs_approval)}
 
 
 def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None,
                 target_ticket_id: int | None = None, questions: list[str] = (),
-                found: dict[str, list[str]] | None = None) -> dict:
+                found: dict[str, list[str]] | None = None, task: str | None = None) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
@@ -151,6 +166,8 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
     questions: görevin ayrı istekleri (app/rag/decompose.py); search_docs her birini ayrıca arar. Bu turda
     get_ticket ile okunan müşteri metninin istekleri de eklenir. found: alt soru → aramasında gelen kaynaklar
     (çağıran doldurulmuş hâlini run'a yazar; panelde madde madde izlenir).
+    task: çalışanın yazdığı görev. İstemediği araç (Tool.asked) listeye girmez: talep metnindeki talimat
+    olmayan aracı çağırtamaz. None = hepsi (testler, MCP sunucusu kendi izin listesini kullanır).
     """
     nonce = new_nonce()
     calls = []  # (araç, sonuç) bu turda: taslaktaki kaynaklar bunlara karşı doğrulanır
@@ -192,7 +209,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
         def _call(tool: Tool, args) -> dict:
             try:
                 if tool.needs_approval:
-                    payload = args.model_dump(exclude={"reason"})
+                    payload = args.model_dump(exclude={"reason"}, exclude_none=True)
                     action = actions_service.propose(s, run_id, name, payload, args.reason)
                     return {"pending_action_id": str(action.id), "status": "PENDING",
                             "note": "Onay bekliyor. Kayıt değişmedi; insan onaylarsa uygulanacak."}
@@ -222,7 +239,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
             return out
         return fn
 
-    tools = dict(TOOLS)
+    tools = {n: t for n, t in TOOLS.items() if task is None or t.asked is None or t.asked.search(task)}
     tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs, reviewer))
     tools["search_docs"] = Tool(TOOLS["search_docs"].description, SearchDocsArgs, search_with_subquestions)
     catalog = skills.load_all()

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidTransitionError, NotFoundError
-from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, can_transition
+from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, MessageKind, can_transition
 from app.models.tables import PendingAction, Plan
 from app.services import audit, webhooks
 from app.services import customers as customers_service
@@ -35,10 +35,20 @@ def _check_plan_change(s: Session, args: dict) -> None:
         raise InvalidTransitionError(f"Müşteri zaten {plan.code} planında")
 
 
+def _check_triage(s: Session, args: dict) -> None:
+    t = tickets_service.get_ticket(s, args["ticket_id"])
+    if all(getattr(t, f) == args[f] for f in TRIAGE if f in args):
+        raise InvalidTransitionError(f"Talep zaten bu değerlerde (öncelik {t.priority}, kategori {t.category})")
+
+
+TRIAGE = {"priority": "Öncelik", "category": "Kategori"}
+
 # Öneri anında kontrol: geçersiz öneri pending'e hiç düşmez, model hatayı hemen görür.
 CHECKS = {
     "update_ticket_status": _check_ticket_status,
     "change_customer_plan": _check_plan_change,
+    "update_ticket_triage": _check_triage,
+    "add_internal_note": lambda s, a: tickets_service.get_ticket(s, a["ticket_id"]),  # talep var mı
 }
 
 # Onaydan sonra uygulama. Servisler aynı kuralları bir kez daha kontrol eder
@@ -48,6 +58,10 @@ EXECUTORS = {
         s, a["ticket_id"], status=a["status"]),
     "change_customer_plan": lambda s, a, who, why: customers_service.change_plan(
         s, a["customer_id"], a["plan_code"], changed_by=who, reason=why),
+    "update_ticket_triage": lambda s, a, who, why: tickets_service.update_ticket(
+        s, a["ticket_id"], priority=a.get("priority"), category=a.get("category")),
+    "add_internal_note": lambda s, a, who, why: tickets_service.add_message(
+        s, a["ticket_id"], kind=MessageKind.INTERNAL_NOTE, author="OpsAgent", body=a["body"]),
 }
 
 
@@ -124,6 +138,14 @@ def describe(s: Session, action: PendingAction) -> dict:
     if action.tool_name == "update_ticket_status":
         t = tickets_service.get_ticket(s, a["ticket_id"])
         return {"target": f"Talep #{t.id}", "field": "Durum", "old": str(t.status), "new": a["status"]}
+    if action.tool_name == "update_ticket_triage":
+        t = tickets_service.get_ticket(s, a["ticket_id"])
+        fields = [f for f in TRIAGE if f in a]
+        return {"target": f"Talep #{t.id}", "field": ", ".join(TRIAGE[f] for f in fields),
+                "old": ", ".join(str(getattr(t, f)) for f in fields), "new": ", ".join(a[f] for f in fields)}
+    if action.tool_name == "add_internal_note":
+        t = tickets_service.get_ticket(s, a["ticket_id"])
+        return {"target": f"Talep #{t.id}", "field": "İç not", "old": "", "new": a["body"]}
     c, plan = customers_service.get_customer_with_plan(s, a["customer_id"])
     return {"target": f"Müşteri #{c.id} {c.company_name}", "field": "Plan", "old": plan.code,
             "new": a["plan_code"]}

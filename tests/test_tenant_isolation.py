@@ -89,6 +89,7 @@ API_BY_UUID = [
 ]
 API_LISTS = {("GET", "/api/v1/tickets"), ("GET", "/api/v1/plans"), ("GET", "/api/v1/articles"),
              ("GET", "/api/v1/agent/pending-actions"), ("GET", "/api/v1/agent/runs"),
+             ("GET", "/api/v1/agent/suggestions"),
              ("GET", "/api/v1/audit"), ("GET", "/api/v1/me"),
              ("GET", "/api/v1/overview"), ("GET", "/api/v1/quality")}
 API_CREATE = {("POST", "/api/v1/articles"), ("POST", "/api/v1/agent/runs")}
@@ -192,6 +193,8 @@ TOOL_BY_ID = [  # (araç, argümanlar): {id} Rezervix ya da var olmayan id ile d
     ("draft_reply", {"ticket_id": "{id}", "body": "Merhaba, talebinizi inceledik."}),
     ("update_ticket_status", {"ticket_id": "{id}", "status": "RESOLVED"}),
     ("change_customer_plan", {"customer_id": "{id}", "plan_code": "PRO"}),
+    ("update_ticket_triage", {"ticket_id": "{id}", "priority": "HIGH"}),
+    ("add_internal_note", {"ticket_id": "{id}", "body": "not"}),
 ]
 TOOL_LISTS = {"search_tickets", "list_plans", "search_docs"}
 

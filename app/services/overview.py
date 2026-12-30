@@ -50,7 +50,7 @@ def _queue(s: Session) -> list[dict]:
     for a in pending:
         try:
             d = actions.describe(s, a)
-            title, detail = d["target"], f"{d['field']}: {d['old']} → {d['new']}"
+            title, detail = d["target"], f"{d['field']}: " + (f"{d['old']} → {d['new']}" if d["old"] else d["new"])
         except NotFoundError:  # hedef silinmiş olabilir; kuyrukta yine görünsün
             title, detail = a.tool_name, str(a.args)
         items.append({"kind": "action", "id": str(a.id), "ticket_id": a.args.get("ticket_id"), "run_id": str(a.run_id),

@@ -35,7 +35,7 @@
       <h2>{{ "Onay bekliyor" if a.status == "PENDING" else "İşlem: " ~ a.status }}</h2>
       <dl>
         <dt>Hedef</dt><dd>{{ a.target }}</dd>
-        <dt>Değişiklik</dt><dd>{{ a.field }}: {{ a.old | label }} → <strong>{{ a.new | label }}</strong></dd>
+        <dt>Değişiklik</dt><dd>{{ a.field }}: {% if a.old %}{{ a.old | label }} → {% endif %}<strong>{{ a.new | label }}</strong></dd>
         <dt>Ajanın gerekçesi</dt><dd>{{ a.reason }}</dd>
         {% if a.decided_by %}<dt>Karar</dt><dd>{{ a.decided_by }} · {{ a.decided_at | dt }}</dd>{% endif %}
         {% if a.decision_note %}<dt>Not</dt><dd>{{ a.decision_note }}</dd>{% endif %}

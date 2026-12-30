@@ -18,6 +18,10 @@ FLAGS = re.IGNORECASE
 _PAST = r"(di|dı|du|dü|miş(tir)?|mış(tır)?|muş(tur)?|müş(tür)?)"
 _QUESTION = re.compile(r"\s+m[ıiuü]\b", FLAGS)
 
+# "Önceliğiniz yükseltildi" plan iddiası sayılmasın; araya 'plan' girerse iddia plana aittir.
+_PRIORITY = re.compile(
+    rf"\bönceliğ\w*(\s+(?!plan)[^\s.!?]+){{0,3}}\s+(yükseltil|düşürül|artırıl|güncellen|değiştiril){_PAST}\b", FLAGS)
+
 # (tür, doğrulayan araç ya da None, kalıp)
 CLAIMS: list[tuple[str, str | None, re.Pattern]] = [
     ("plan", "change_customer_plan", re.compile(
@@ -25,6 +29,7 @@ CLAIMS: list[tuple[str, str | None, re.Pattern]] = [
     ("status", "update_ticket_status", re.compile(
         rf"(çözüldü|kapatıldı|kapandı) olarak işaretlen{_PAST}\b|\bkapatıl{_PAST}\b"
         r"|\b(has been|was) (closed|resolved)\b", FLAGS)),
+    ("priority", "update_ticket_triage", _PRIORITY),
     ("refund", None, re.compile(
         rf"\biade(niz|si)? (edil|yapıl|gerçekleştiril|tanımlan|onaylan){_PAST}\b"
         r"|\b(has been|was) refunded\b", FLAGS)),
@@ -44,7 +49,8 @@ def unbacked(text: str, executed: set[str]) -> list[tuple[str, str]]:
         if tool is not None and tool in executed:
             continue
         # "iade edildi mi" soru, iddia değil: ardından soru eki gelen eşleşme atlanır.
-        if m := next((m for m in pattern.finditer(text)
-                      if not _QUESTION.match(text, m.end())), None):
+        hay = _PRIORITY.sub(" ", text) if kind == "plan" else text
+        if m := next((m for m in pattern.finditer(hay)
+                      if not _QUESTION.match(hay, m.end())), None):
             found.append((kind, m.group(0)))
     return found

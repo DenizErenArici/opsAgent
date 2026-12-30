@@ -59,9 +59,9 @@ def _get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
 
 
 def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = None,
-                  priority: Priority | None = None) -> Ticket:
-    """Durum ve/veya öncelik günceller. Önce her şey kontrol edilir, sonra yazılır:
-    geçersiz bir durum geçişi varsa öncelik de değişmez (yarım güncelleme olmaz).
+                  priority: Priority | None = None, category: TicketCategory | None = None) -> Ticket:
+    """Durum, öncelik ve/veya kategori günceller. Önce her şey kontrol edilir, sonra yazılır:
+    geçersiz bir durum geçişi varsa diğerleri de değişmez (yarım güncelleme olmaz).
     """
     # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
     # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
@@ -77,6 +77,9 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
     if priority is not None and priority != ticket.priority:
         before["priority"], after["priority"] = str(ticket.priority), str(priority)
         ticket.priority = priority
+    if category is not None and category != ticket.category:
+        before["category"], after["category"] = str(ticket.category), str(category)
+        ticket.category = category
     s.flush()
     if after:
         audit.record(s, audit.TICKET_UPDATED, "ticket", ticket_id, before, after)

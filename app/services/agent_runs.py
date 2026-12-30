@@ -46,7 +46,7 @@ OUTCOME = {
 }
 
 
-_DRAFT_TASK = re.compile(r"taslağ|taslak (yaz|hazırla|oluştur)|cevap yaz", re.IGNORECASE)
+_DRAFT_TASK = re.compile(r"taslağ|taslak (yaz|hazırla|oluştur)|cevap yaz|\bdraft a reply", re.IGNORECASE)
 
 
 def wants_draft(prompt: str) -> bool:
@@ -184,7 +184,7 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
             sup = Unavailable(e)
         tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None,
                             target_ticket_id=run.target_ticket_id, questions=questions,
-                            found=found)
+                            found=found, task=run.question)
         answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
                                     must_draft=must_draft, on_step=save,
                                     max_steps=max_steps)
@@ -289,7 +289,8 @@ def continue_after_decision(s: Session, run_id: uuid.UUID, model,
         return run
     decided = s.scalars(select(PendingAction).where(PendingAction.run_id == run_id)
                         .order_by(PendingAction.created_at)).all()
-    lines = [f"- {a.tool_name} {json.dumps(a.args, ensure_ascii=False)}: "
+    # Not metni (body) isteme girmez: talepten kopyalanmış talimat burada işaretsiz düz metin olurdu.
+    lines = [f"- {a.tool_name} {json.dumps({k: v for k, v in a.args.items() if k != 'body'}, ensure_ascii=False)}: "
              + OUTCOME.get(a.status, str(a.status)).format(note=a.decision_note)
              for a in decided]
     # shortcut: önceki konuşma yerine özet (soru + önceki cevap + kararlar) gönderiliyor;

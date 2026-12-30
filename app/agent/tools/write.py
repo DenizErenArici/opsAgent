@@ -5,7 +5,7 @@ app/services/actions.py::propose'a yönlendirir; kaydı değiştiren tek yol ins
 """
 from collections.abc import Callable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,7 @@ from app.agent import citations
 from app.agent.claims import unbacked
 from app.agent.lures import credential_request, unknown_contacts
 from app.agent.supervisor import review
-from app.agent.tools.read import Status
+from app.agent.tools.read import Category, PriorityT, Status
 from app.agent.untrusted import MARKER
 from app.models.enums import ActionStatus, MessageKind
 from app.models.tables import PendingAction
@@ -96,6 +96,34 @@ class UpdateStatusArgs(BaseModel):
     ticket_id: int
     status: Status
     reason: str = REASON
+
+
+class UpdateTriageArgs(BaseModel):
+    ticket_id: int
+    priority: PriorityT | None = Field(None, description="Değişecekse yeni öncelik")
+    category: Category | None = Field(None, description="Değişecekse yeni kategori")
+    reason: str = REASON
+
+    @model_validator(mode="after")
+    def _some_field(self):
+        if self.priority is None and self.category is None:
+            raise ValueError("priority ya da category verilmeli")
+        return self
+
+
+class InternalNoteArgs(BaseModel):
+    ticket_id: int
+    body: str = Field(min_length=1, max_length=2000, description="Ekibin göreceği not")
+    reason: str = REASON
+
+    @field_validator("body")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("not boş olamaz")
+        if MARKER.search(v):  # taslaktaki kuralın aynısı: işaretli metin olduğu gibi kopyalanmaz
+            raise ValueError("metinde veri işaretleri (<<veri ...>>) var; notu kendi cümlenle yaz")
+        return v.strip()
 
 
 class ChangePlanArgs(BaseModel):

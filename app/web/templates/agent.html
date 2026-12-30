@@ -23,7 +23,7 @@
         {% for a in pending %}
           <tr>
             <td>{{ a.target }}</td>
-            <td>{{ a.field }}: {{ a.old | label }} → <strong>{{ a.new | label }}</strong></td>
+            <td>{{ a.field }}: {% if a.old %}{{ a.old | label }} → {% endif %}<strong>{{ a.new | label }}</strong></td>
             <td>{{ a.reason }}</td>
             <td><a href="/agent/runs/{{ a.run_id }}#action-{{ a.id }}">İncele</a></td>
           </tr>

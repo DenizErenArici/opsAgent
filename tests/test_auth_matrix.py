@@ -40,6 +40,7 @@ MIN_ROLE = {
     ("PATCH", "/api/v1/tickets/{ticket_id}"): AG, ("POST", "/api/v1/tickets/{ticket_id}/messages"): AG,
     ("GET", "/api/v1/articles"): V, ("GET", "/api/v1/articles/{article_id}"): V,
     ("POST", "/api/v1/articles"): AG, ("PUT", "/api/v1/articles/{article_id}"): AG,
+    ("GET", "/api/v1/agent/suggestions"): AG,
     ("POST", "/api/v1/agent/runs"): AG, ("GET", "/api/v1/agent/runs/{run_id}"): V,
     ("GET", "/api/v1/agent/pending-actions"): V,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/approve"): AP,

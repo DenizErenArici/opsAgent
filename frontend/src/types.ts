@@ -149,6 +149,12 @@ export interface Run {
 /** Dış MCP adımının okunur adı (run cevabındaki harita; sunucu silinmişse yok). */
 export interface ExternalTool { server: string; tool: string; description: string }
 
+export interface Suggestion {
+  kind: 'status' | 'draft' | 'category'
+  ticket_id: number
+  priority: string
+}
+
 export interface RunSummary {
   id: string
   question: string

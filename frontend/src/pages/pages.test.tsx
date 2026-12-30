@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiFail, me, mockApi, renderAt } from '../test/render'
+import Agent from './Agent'
 import ArticleEdit from './ArticleEdit'
 import Articles from './Articles'
 import CrawlSettings from './CrawlSettings'
@@ -65,6 +66,55 @@ describe('RunDetail', () => {
     await screen.findByText('arac2')
     const bars = [...container.querySelectorAll('rect[data-bar]')]
     expect(bars.map((b) => [b.getAttribute('x'), b.getAttribute('width')])).toEqual([['0', '250'], ['250', '750']])
+  })
+})
+
+describe('Agent görev kutusu', () => {
+  const list = [{ kind: 'draft', ticket_id: 5, priority: 'HIGH' }, { kind: 'category', ticket_id: 8, priority: 'LOW' }]
+  const ghost = 'Talep #5 için müşteriye cevap taslağı hazırla.'
+  const open = (extra = {}) => {
+    const calls = mockApi({ '/me': me('AGENT'), '/agent/runs': [], '/agent/suggestions': list, 'POST /agent/runs': run('RUNNING'), ...extra })
+    renderAt('/agent', '/agent', <Agent />)
+    return calls
+  }
+  const sent = (calls: ReturnType<typeof mockApi>) => calls.find((c) => c.method === 'POST')!.body
+
+  it('silik öneriyi Tab yazıya çevirir; görev o talebe bağlanır', async () => {
+    const calls = open()
+    const box = await screen.findByPlaceholderText(ghost)
+    expect(box).toHaveValue('')
+    await userEvent.click(box)
+    await userEvent.tab()
+    expect(box).toHaveValue(ghost)
+    expect(box).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Görevi başlat' }))
+    await waitFor(() => expect(sent(calls)).toEqual({ question: ghost, ticket_id: 5 }))
+  })
+
+  it('kendi görevini yazan öneriden etkilenmez, Tab odağı taşır', async () => {
+    const calls = open()
+    const box = await screen.findByPlaceholderText(ghost)
+    await userEvent.type(box, 'Açık talepleri listele')
+    expect(screen.queryByRole('button', { name: /Öneriyi kullan/ })).toBeNull()
+    await userEvent.tab()
+    expect(box).toHaveValue('Açık talepleri listele')
+    expect(box).not.toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Görevi başlat' }))
+    await waitFor(() => expect(sent(calls)).toEqual({ question: 'Açık talepleri listele' }))
+  })
+
+  it('başka öneri sıradakini gösterir; boş kutu görev başlatmaz', async () => {
+    const calls = open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Başka öneri' }))
+    expect(screen.getByPlaceholderText(/Talep #8 hangi kategoride/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Görevi başlat' }))
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  it('açık iş yoksa eski örnek metin kalır', async () => {
+    open({ '/agent/suggestions': [] })
+    expect(await screen.findByPlaceholderText(/^Örn\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Öneriyi kullan/ })).toBeNull()
   })
 })
 

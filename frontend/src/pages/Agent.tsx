@@ -1,12 +1,58 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { GitCompare } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { Run, RunSummary } from '../types'
+import type { Run, RunSummary, Suggestion } from '../types'
 import { Badge, Button, Card, Empty, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
+
+/** Görev kutusu: boşken placeholder şirketin açık işinden bir öneri gösterir; Tab ya da düğme yazıya çevirir. */
+function Composer() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const [at, setAt] = useState(0)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const list = useQuery({ queryKey: ['suggestions'], queryFn: () => api.get<Suggestion[]>('/agent/suggestions') }).data ?? []
+  const hint = list[at % list.length]  // liste boşsa undefined
+  const ghost = hint && t(`agent.suggest.${hint.kind}`, { id: hint.ticket_id })
+  const start = useMutation({
+    // Öneri değiştirilmeden gönderildiyse görev o talebe bağlanır: yazma araçları başka talebe öneri açamaz.
+    mutationFn: (question: string) => api.post<Run>('/agent/runs', { question, ...(question === ghost && { ticket_id: hint!.ticket_id }) }),
+    onSuccess: (run) => navigate(`/agent/runs/${run.id}`),
+  })
+  const accept = () => { setText(ghost!); box.current?.focus() }
+  const offering = !!ghost && text === ''
+  return (
+    <Card className="mb-6">
+      <form className="flex flex-col gap-3 p-4" onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim()) start.mutate(text.trim())
+      }}>
+        <textarea ref={box} name="question" rows={2} maxLength={2000} aria-label={t('agent.new')} className="control"
+          placeholder={ghost ?? t('agent.placeholder')} value={text} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Tab' && !e.shiftKey && offering) { e.preventDefault(); accept() }
+          }} />
+        {offering && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+            <Badge value={hint.priority} />
+            <span className="mr-auto">{t(`agent.suggest.why.${hint.kind}`)}</span>
+            {list.length > 1 && <Button size="sm" onClick={() => setAt(at + 1)}>{t('agent.suggest.next')}</Button>}
+            <Button size="sm" onClick={accept}>{t('agent.suggest.use')} <kbd className="font-mono">Tab</kbd></Button>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-ink-3">{t('agent.composerHint')}</p>
+          <Button type="submit" variant="primary" disabled={start.isPending}>{t('agent.ask')}</Button>
+        </div>
+        <ErrorText error={start.error} />
+      </form>
+    </Card>
+  )
+}
 
 export default function Agent() {
   const { t } = useTranslation()
@@ -21,31 +67,12 @@ export default function Agent() {
     // Listede çalışan görev varsa birkaç saniyede bir yenilenir (canlı durum).
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'RUNNING') ? 3000 : false),
   })
-  const start = useMutation({
-    mutationFn: (question: string) => api.post<Run>('/agent/runs', { question }),
-    onSuccess: (run) => navigate(`/agent/runs/${run.id}`),
-  })
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)))
   const seg = (on: boolean) => cn('h-8 rounded-md px-3 text-[13px] transition-colors duration-150', on ? 'bg-card text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-line' : 'text-ink-3 hover:text-ink')
   return (
     <>
       <PageHeader title={t('agent.title')} />
-      {can(me, 'AGENT') && (
-        <Card className="mb-6">
-          <form className="flex flex-col gap-3 p-4" onSubmit={(e) => {
-            e.preventDefault()
-            const q = (new FormData(e.currentTarget).get('question') as string).trim()
-            if (q) start.mutate(q)
-          }}>
-            <textarea name="question" rows={2} maxLength={2000} aria-label={t('agent.new')} placeholder={t('agent.placeholder')} className="control" />
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-ink-3">{t('agent.composerHint')}</p>
-              <Button type="submit" variant="primary" disabled={start.isPending}>{t('agent.ask')}</Button>
-            </div>
-            <ErrorText error={start.error} />
-          </form>
-        </Card>
-      )}
+      {can(me, 'AGENT') && <Composer />}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3">
           <div role="group" aria-label={t('agent.filter')} className="inline-flex gap-0.5 rounded-lg bg-raised p-0.5">

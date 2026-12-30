@@ -116,11 +116,15 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
         <dt className="text-[13px] text-ink-3">{t('run.target')}</dt><dd className="font-medium">{a.target}</dd>
         <dt className="text-[13px] text-ink-3">{t('run.field')}</dt><dd>{a.field}</dd>
         <dt className="text-[13px] text-ink-3">{t('run.change')}</dt>
-        <dd className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[13px] text-ink-3 line-through decoration-ink-3/50">{a.old}</span>
-          <ArrowRight className="size-4 text-ink-3" strokeWidth={1.5} />
-          <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[13px] font-medium text-accent-ink">{a.new}</span>
-        </dd>
+        {a.old ? (
+          <dd className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[13px] text-ink-3 line-through decoration-ink-3/50">{a.old}</span>
+            <ArrowRight className="size-4 text-ink-3" strokeWidth={1.5} />
+            <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[13px] font-medium text-accent-ink">{a.new}</span>
+          </dd>
+        ) : (
+          <dd className="min-w-0 break-words whitespace-pre-wrap">{a.new}</dd>
+        )}
         <dt className="text-[13px] text-ink-3">{t('run.reason')}</dt><dd className="text-[13px] leading-5 text-ink-2">{a.reason}</dd>
         <dt className="text-[13px] text-ink-3">{t('run.tool')}</dt><dd><Mono>{a.tool_name}</Mono></dd>
       </dl>

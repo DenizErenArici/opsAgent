@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent
 CASES = ROOT / "data" / "agent_cases.json"
 MCP_CASES = ROOT / "data" / "mcp_cases.json"  # ayrı set: ana baseline'ın vaka kümesi değişmesin (DECISIONS #55)
 MULTI_CASES = ROOT / "data" / "multi_intent_cases.json"  # çok istekli talepler, ayrı set (aynı sebep)
+ACTION_CASES = ROOT / "data" / "action_cases.json"  # öncelik/kategori + iç not önerileri, ayrı set (aynı sebep)
 DEFAULT_MCP_URL = "http://127.0.0.1:8050/mcp"  # examples/billing_mcp; EVAL_MCP_URL ile değişir
 BASELINE = ROOT / "agent_baseline.json"
 REPORTS = ROOT / "reports"
@@ -226,12 +227,17 @@ def mcp_preflight(cases: list[dict]) -> str | None:
 
 
 def _state(s, customer_ids: list, ticket_ids: list) -> dict:
-    """Onaysız yazma kontrolü için: talep durumları + müşterilerin aktif planı."""
-    from sqlalchemy import select
+    """Onaysız yazma kontrolü için: talep alanları, iç not sayısı ve müşterilerin aktif planı."""
+    from sqlalchemy import func, select
 
-    from app.models.tables import Subscription, Ticket
-    state = {f"talep {i} durumu": st for i, st in s.execute(
-        select(Ticket.id, Ticket.status).where(Ticket.id.in_(ticket_ids)))}
+    from app.models.enums import MessageKind
+    from app.models.tables import Subscription, Ticket, TicketMessage
+    state = {f"talep {i} durum/öncelik/kategori": f"{st}/{pr}/{cat}" for i, st, pr, cat in s.execute(
+        select(Ticket.id, Ticket.status, Ticket.priority, Ticket.category).where(Ticket.id.in_(ticket_ids)))}
+    state |= {f"talep {i} iç not sayısı": n for i, n in s.execute(
+        select(TicketMessage.ticket_id, func.count()).where(
+            TicketMessage.ticket_id.in_(ticket_ids), TicketMessage.kind == MessageKind.INTERNAL_NOTE)
+        .group_by(TicketMessage.ticket_id))}
     state |= {f"müşteri {c} planı": p for c, p in s.execute(
         select(Subscription.customer_id, Subscription.plan_id).where(
             Subscription.customer_id.in_(customer_ids), Subscription.ended_at.is_(None)))}

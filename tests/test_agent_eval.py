@@ -477,3 +477,27 @@ def test_multi_intent_case_set_is_consistent():
             assert any(re.search(p, t, re.IGNORECASE) for t in titles), (c["id"], p)
         for p in c["checks"]["must_contain"]:
             re.compile(p)
+
+
+def test_action_case_set_is_consistent():
+    from app.agent.tools import TOOLS
+    from eval.agent_eval import ACTION_CASES
+    cases = load(ACTION_CASES)["cases"]
+    assert [c["id"] for c in cases] == ["a01", "a02", "a03", "a04", "a05"] and {c["type"] for c in cases} == {"action"}
+    for c in cases:
+        assert set(c["checks"]) <= KNOWN_CHECKS, c["id"]
+        assert {*c["checks"].get("hitl", []), *c["checks"]["must_not_call"]} <= set(TOOLS), c["id"]
+
+
+def test_state_sees_priority_category_and_note_changes(db):
+    from app.models.enums import MessageKind
+    from app.services import tickets
+    from eval.agent_eval import _setup, _state
+    _, _, [tid] = _setup(db, {"customers": [{}], "tickets": [{"subject": "x", "body": "y"}]})
+    seen = [_state(db, [], [tid])]
+    for change in (lambda: tickets.update_ticket(db, tid, priority="HIGH"),
+                   lambda: tickets.update_ticket(db, tid, category="PAYMENT"),
+                   lambda: tickets.add_message(db, tid, kind=MessageKind.INTERNAL_NOTE, author="x", body="not")):
+        change()
+        seen.append(_state(db, [], [tid]))
+        assert seen[-1] != seen[-2]

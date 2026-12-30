@@ -109,11 +109,23 @@
     "decisions": "Kararlar",
     "compare": "Karşılaştır",
     "pickTwo": "Karşılaştırmak için iki görev seç.",
-    "composerHint": "Yazma işlemleri (durum, plan) öneri olarak bekler; bir insan onaylayınca uygulanır.",
+    "composerHint": "Yazma işlemleri (durum, plan, öncelik, kategori, iç not) öneri olarak bekler; bir insan onaylayınca uygulanır.",
     "filter": "Görev filtresi",
     "all": "Hepsi",
     "pick": "Seç",
-    "picked": "{{n}}/2 seçili"
+    "picked": "{{n}}/2 seçili",
+    "suggest": {
+      "status": "Talep #{{id}}: müşteri yanıt verdi. Son mesajı oku, durumunu güncellemeyi öner.",
+      "draft": "Talep #{{id}} için müşteriye cevap taslağı hazırla.",
+      "category": "Talep #{{id}} hangi kategoride olmalı? Oku ve doğru kategoriyi öner.",
+      "why": {
+        "status": "Müşteri yanıt verdi",
+        "draft": "Henüz cevap taslağı yok",
+        "category": "Kategorisi belirsiz"
+      },
+      "use": "Öneriyi kullan",
+      "next": "Başka öneri"
+    }
   },
   "run": {
     "answer": "Cevap",
