@@ -56,3 +56,17 @@ def test_more_inline_hiding_tricks():
             '<p style="opacity:0.9">yarı saydam görünür</p></main>')
     _, text = extract(html)
     assert text == "görünür\n\naçık diyalog\n\nyarı saydam görünür"
+
+
+def test_aria_roles_count_like_tags():
+    # Sphinx gibi siteler <main>/<nav> yerine role kullanır (docs.python.org, 30 Aralık denemesi).
+    html = ('<body><div role="navigation">menü</div><div role="search">ara</div><div>kenar</div>'
+            '<div role="main"><h1>Başlık<a class="headerlink">¶</a></h1><div>gövde</div>'
+            '<div role="navigation">içindekiler</div></div><div role="contentinfo">alt bilgi</div></body>')
+    assert extract(html) == ("Başlık", "Başlık\n\ngövde")
+
+
+def test_table_row_stays_together():
+    html = ("<main><table><tr><th>Plan</th><th>Fiyat</th></tr><tr><td>Pro</td><td>449 TL</td></tr></table>"
+            "<p>Not</p></main>")
+    assert extract(html)[1] == "Plan | Fiyat\n\nPro | 449 TL\n\nNot"

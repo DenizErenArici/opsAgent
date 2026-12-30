@@ -373,3 +373,16 @@ def test_same_source_not_crawled_twice_at_once(db):
         finally:
             other.execute(text("SELECT pg_advisory_unlock(:k, :i)"), {"k": crawler.CRAWL_LOCK, "i": src.id})
     assert site.calls == [] and src.last_status is None
+
+
+def test_redirect_that_drops_the_trailing_slash_stays_in_scope(db):
+    # docs.github.com: /en/billing/ → /en/billing; kapsam dışı sayılıp bütün site atılıyordu (30 Aralık).
+    src = CrawlSource(start_url=f"{BASE}/help/", max_depth=1)
+    db.add(src)
+    db.flush()
+    run(db, src, Site({
+        f"{BASE}/help/": (200, HTML, page("Yardım", "giriş", ["/help/a", "/helpdesk"]), f"{BASE}/help"),
+        f"{BASE}/help/a": (200, HTML, page("A", "metin")),
+        f"{BASE}/helpdesk": (200, HTML, page("Başka", "kapsam dışı")),
+    }))
+    assert set(crawled(db)) == {f"{BASE}/help", f"{BASE}/help/a"}

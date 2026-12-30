@@ -141,7 +141,8 @@ def crawl(s: Session, payload: dict, *, fetch=None, sleep=time.sleep, now: datet
 
     def ours(url: str) -> bool:
         p = urlsplit(url)
-        return (p.scheme in ("http", "https") and p.netloc == start.netloc and p.path.startswith(prefix)
+        return (p.scheme in ("http", "https") and p.netloc == start.netloc
+                and f"{p.path}/".startswith(prefix)  # /help/ → /help yönlendirmesi kapsam içi, /helpdesk değil
                 and len(url) <= MAX_URL)
 
     robots = RobotFileParser()
