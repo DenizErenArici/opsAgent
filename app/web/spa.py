@@ -24,9 +24,10 @@ def landing():
 @router.get("/app/{path:path}")
 def spa(path: str = ""):
     index = DIST / "index.html"
-    # Kök dosyalar (favicon.svg): sadece DIST'in içindeyse; '..' ile dışarı çıkan yol index'e düşer.
-    file = (DIST / path).resolve()
-    if path and file.is_file() and file.is_relative_to(DIST.resolve()):
+    # Kök dosyalar (favicon.svg): istek yolu diske sorulmaz, klasördeki adlarla karşılaştırılır. Windows'ta
+    # "\\sunucu\paylasim" yolunu sormak bile o sunucuya bağlanırdı (DECISIONS #71).
+    file = next((f for f in DIST.iterdir() if f.name == path and f.is_file()), None) if DIST.is_dir() else None
+    if file:
         return FileResponse(file)
     if not index.exists():
         return PlainTextResponse("React panel derlenmemiş: frontend klasöründe 'npm run build'.", status_code=404)
