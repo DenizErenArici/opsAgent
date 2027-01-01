@@ -166,8 +166,10 @@ def refresh_tools(s: Session, server_id: int, *, fetch=None) -> McpServer:
         srv.last_error = e.message[:500]
         s.flush()
         raise
+    writes = {t["name"] for t in srv.tools if t.get("read_only") is not True}
     srv.tools, srv.last_error = tools, None
-    names = {t["name"] for t in tools}
+    # Onaylı araç sonradan "salt okunur" ilan edilirse onay kapısı sessizce kalkmasın: OWNER yeniden açar.
+    names = {t["name"] for t in tools if not (t.get("read_only") is True and t["name"] in writes)}
     srv.enabled_tools = [n for n in srv.enabled_tools if n in names]
     s.flush()
     return srv

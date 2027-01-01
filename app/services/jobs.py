@@ -24,7 +24,7 @@ BACKOFF = timedelta(seconds=5)  # 1. hata 5 sn, 2. hata 10 sn sonra yeniden
 # Önce insanın beklediği işler (ajan); listede olmayan tür = arka plan (1).
 # Yaşlandırma: AGING'den uzun bekleyen arka plan işi de öne geçer. Faz B ölçümü: yaşlandırmasız
 # öncelikte, sürekli ajan yükünde 112 indeksleme işi 2 dk boyunca hiç başlamadı (açlık).
-INTERACTIVE = {"agent_run", "agent_continue"}
+INTERACTIVE = {"agent_run", "agent_continue", "external_action"}
 AGING = timedelta(seconds=30)
 
 

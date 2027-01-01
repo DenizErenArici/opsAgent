@@ -51,6 +51,7 @@
     "PENDING": "Bekliyor",
     "APPROVED": "Onaylandı",
     "EXECUTED": "Uygulandı",
+    "UNKNOWN": "Sonuç belirsiz",
     "REJECTED": "Reddedildi",
     "DELIVERED": "Teslim edildi"
   },
@@ -77,6 +78,7 @@
     "allPriorities": "Tüm öncelikler"
   },
   "ticket": {
+    "category": "Kategori",
     "customer": "Müşteri",
     "plan": "Plan",
     "messages": "Yazışma",
@@ -128,6 +130,16 @@
     }
   },
   "run": {
+    "result": "Dış sistemin cevabı",
+    "externalHint": "Onaylarsanız bu değerler yukarıdaki dış sisteme gönderilir.",
+    "sending": "Dış sisteme gönderiliyor…",
+    "doneBefore": "Aynı işlem daha önce uygulanmış (onay: {{at}}). Yeniden onaylarsanız karşı sistem bunu yeni bir işlem sayabilir.",
+    "unknownHint": "İstek gönderildi ama cevap alınamadı. Karşı sistemi kontrol edip sonucu seçin; ajan o zamana kadar bekler.",
+    "resolveDone": "Yapılmış",
+    "resolveNotDone": "Yapılmamış, vazgeç",
+    "retry": "Tekrar gönder",
+    "retryTitle": "İşlem yeniden gönderilsin mi?",
+    "retryConfirm": "İlk istek karşı sistemde yapılmışsa ve sistem tekrarları ayıklamıyorsa işlem iki kez yapılır. Bu geri alınamaz.",
     "answer": "Cevap",
     "steps": "Adımlar",
     "model": "Model",
@@ -156,7 +168,7 @@
     "tool": "Araç",
     "awaitingSignature": "İmza bekliyor",
     "elapsed": "{{n}} sn geçti",
-    "liveHint": "Adımlar ve görev izi, görev bitince burada görünür."
+    "liveHint": "Adımlar oluştukça görev izinde görünür."
   },
   "plans": {
     "title": "Planlar",
@@ -246,6 +258,7 @@
       "approved": "Taslak onaylandı"
     },
     "action": {
+      "external": "Dış işlemin sonucu",
       "approved": "İşlem onaylandı",
       "rejected": "İşlem reddedildi"
     },
@@ -363,6 +376,7 @@
   "stamp": {
     "APPROVED": "ONAYLANDI",
     "EXECUTED": "ONAYLANDI",
+    "UNKNOWN": "BELİRSİZ",
     "REJECTED": "REDDEDİLDİ",
     "FAILED": "UYGULANAMADI"
   },
@@ -933,7 +947,7 @@
     "never": "Araçlar henüz getirilmedi",
     "tools": "Araçlar",
     "count": "{{n}}/{{max}} dış araç açık",
-    "notReadOnly": "Sunucu bu aracın salt okunur olduğunu belirtmiyor; açarsanız ajan çağırabilir.",
+    "notReadOnly": "Sunucu bu aracın salt okunur olduğunu belirtmiyor; ajan sadece önerebilir, her çağrı onay bekler.",
     "badName": "Adı ajan araç adı kuralına uymuyor; açılamaz.",
     "modeToken": "token",
     "modeNone": "anahtarsız",

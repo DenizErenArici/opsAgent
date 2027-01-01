@@ -17,6 +17,7 @@ DRAFT_EDITED = "draft.edited"
 DRAFT_APPROVED = "draft.approved"
 ACTION_APPROVED = "action.approved"
 ACTION_REJECTED = "action.rejected"
+ACTION_EXTERNAL = "action.external"  # dış işlemin sonucu (Aşama 11)
 ARTICLE_CREATED = "article.created"
 ARTICLE_UPDATED = "article.updated"
 MEMBER_ADDED = "member.added"

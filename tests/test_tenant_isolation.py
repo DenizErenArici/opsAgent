@@ -86,6 +86,7 @@ API_BY_UUID = [
     ("GET", "/api/v1/agent/runs/{id}", None, "run"),
     ("POST", "/api/v1/agent/pending-actions/{id}/approve", {}, "action"),
     ("POST", "/api/v1/agent/pending-actions/{id}/reject", {"note": "gerek yok"}, "action"),
+    ("POST", "/api/v1/agent/pending-actions/{id}/resolve", {"outcome": "done"}, "action"),
 ]
 API_LISTS = {("GET", "/api/v1/tickets"), ("GET", "/api/v1/plans"), ("GET", "/api/v1/articles"),
              ("GET", "/api/v1/agent/pending-actions"), ("GET", "/api/v1/agent/runs"),

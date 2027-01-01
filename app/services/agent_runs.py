@@ -6,7 +6,6 @@ Onay/ret kararından sonra run devam eder: model kararın sonucunu görüp son c
 import itertools
 import json
 import logging
-import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
@@ -24,7 +23,8 @@ from app.agent.models import get_supervisor
 from app.agent.supervisor import Unavailable
 from app.agent.prompts import COMPANY_PREFIX
 from app.agent.loop import run_agent
-from app.agent.tools import build_tools
+from app.agent.tools import build_tools, wants_draft
+from app.agent.untrusted import new_nonce, wrap
 from app.core import ratelimit
 from app.core.config import TODAY
 from app.core.errors import TooManyRequestsError
@@ -34,24 +34,18 @@ from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType, Ten
 from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant, Ticket
 from app.rag.decompose import MAX_PARTS, split_questions
 from app.services import jobs
+from app.services.actions import UNRESOLVED
 
 log = logging.getLogger("opsagent.agent")
 
 MAX_STEPS = 8
+WIDGET = "widget"  # started_by: görevi çalışan değil gelen talep başlattı
 
 OUTCOME = {
     ActionStatus.EXECUTED: "onaylandı ve uygulandı",
     ActionStatus.REJECTED: "reddedildi, gerekçe: {note}",
     ActionStatus.FAILED: "onaylandı ama uygulanamadı: {note}",
 }
-
-
-_DRAFT_TASK = re.compile(r"taslağ|taslak (yaz|hazırla|oluştur)|cevap yaz|\bdraft a reply", re.IGNORECASE)
-
-
-def wants_draft(prompt: str) -> bool:
-    """Görev müşteriye taslak istiyor mu. Onay sonrası tur sayılmaz: orada iş özet yazmak."""
-    return RESUME_MARK not in prompt and bool(_DRAFT_TASK.search(prompt))
 
 
 def _to_step(entry: dict) -> dict:
@@ -82,7 +76,7 @@ def failure_of(last: dict) -> str | None:
 
 def _pending_count(s: Session, run_id: uuid.UUID) -> int:
     return s.scalar(select(func.count()).select_from(PendingAction).where(
-        PendingAction.run_id == run_id, PendingAction.status == ActionStatus.PENDING))
+        PendingAction.run_id == run_id, PendingAction.status.in_(UNRESOLVED)))
 
 
 def today_for(tenant: Tenant) -> date:
@@ -124,7 +118,7 @@ class StepNotSaved(Exception):
 
 
 @contextmanager
-def _own_tx(s: Session) -> Iterator[Session]:
+def own_tx(s: Session) -> Iterator[Session]:
     """s'nin transaction'ından bağımsız kısa transaction (aynı veritabanı, aynı kiracı)."""
     with Session(bind=s.get_bind(), join_transaction_mode="create_savepoint") as own:
         set_tenant(own, current_tenant(s))
@@ -156,7 +150,7 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
         step_model = entry.get("model") or default_model
         try:
             cols = masker.mask_obj(_to_step(entry))  # araçlar gerçek değer döndürür; kayda etiket gider
-            with _own_tx(s) if durable else nullcontext(s) as w:
+            with own_tx(s) if durable else nullcontext(s) as w:
                 w.add(AgentStep(run_id=run_id, step_no=no, latency_ms=entry.get("latency_ms"),
                                 model=step_model, input_tokens=entry.get("input_tokens"),
                                 output_tokens=entry.get("output_tokens"), cost_usd=entry.get("cost_usd"), **cols))
@@ -184,7 +178,7 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
             sup = Unavailable(e)
         tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None,
                             target_ticket_id=run.target_ticket_id, questions=questions,
-                            found=found, task=run.question)
+                            found=found, task=run.question, external_writes=run.started_by != WIDGET)
         answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
                                     must_draft=must_draft, on_step=save,
                                     max_steps=max_steps)
@@ -280,6 +274,16 @@ def recent_runs(s: Session, limit: int = 20,
     return [(r, decided[r.id]) for r in runs]
 
 
+def _outcome_line(a: PendingAction) -> str:
+    outcome = OUTCOME.get(a.status, str(a.status)).format(note=a.decision_note)
+    if a.external is None:
+        args = {k: v for k, v in a.args.items() if k != "body"}
+        return f"- {a.tool_name} {json.dumps(args, ensure_ascii=False)}: {outcome}"
+    # Dış sistemin cevabı da argümanlar da (talepten kopyalanmış olabilir) veridir, talimat değil.
+    data = json.dumps({"args": a.args, "result": a.external.get("result")}, ensure_ascii=False)
+    return f"- {a.tool_name}: {outcome}\n{wrap(data, new_nonce(), 'mcp:' + a.external['server'])}"
+
+
 def continue_after_decision(s: Session, run_id: uuid.UUID, model,
                             max_steps: int = MAX_STEPS) -> AgentRun | None:
     """Run'ın bekleyen işlemlerinin hepsi karara bağlandıysa ajan kaldığı yerden devam eder."""
@@ -290,9 +294,7 @@ def continue_after_decision(s: Session, run_id: uuid.UUID, model,
     decided = s.scalars(select(PendingAction).where(PendingAction.run_id == run_id)
                         .order_by(PendingAction.created_at)).all()
     # Not metni (body) isteme girmez: talepten kopyalanmış talimat burada işaretsiz düz metin olurdu.
-    lines = [f"- {a.tool_name} {json.dumps({k: v for k, v in a.args.items() if k != 'body'}, ensure_ascii=False)}: "
-             + OUTCOME.get(a.status, str(a.status)).format(note=a.decision_note)
-             for a in decided]
+    lines = [_outcome_line(a) for a in decided]
     # shortcut: önceki konuşma yerine özet (soru + önceki cevap + kararlar) gönderiliyor;
     # sağlayıcıya özel ham mesajlar (Gemini thought signature) DB'de saklanmıyor.
     previous = run.answer or "(önceki tur cevapsız bitti)"  # model hatası: "None" yazılmasın

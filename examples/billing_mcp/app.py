@@ -1,7 +1,9 @@
 """Örnek kiracı sistemi: Defterix'in ayrı çalışan ödeme sistemi, MCP sunucusu olarak (DECISIONS #55).
 
 OpsAgent'ın MCP istemcisinin bağlandığı "kiracının kendi sistemi". Repo dışına kopyalanabilsin diye OpsAgent'tan
-hiçbir şey import etmez. Veri sabit: aynı müşteri numarası her çalıştırmada aynı ödemeleri verir.
+hiçbir şey import etmez. Veri sabit: aynı müşteri numarası her çalıştırmada aynı ödemeleri verir. İadeler bellekte
+tutulur, sunucu kapanınca silinir. create_refund tekrar önleme anahtarını (`_meta.idempotencyKey`) tanır: aynı
+anahtar ikinci kez gelirse yeni iade açmaz, ilk cevabı döner.
 
     set TENANT_MCP_TOKEN=mcpt_...   (panelde sunucu bağlanınca bir kez gösterilen token)
     python -m examples.billing_mcp            → http://127.0.0.1:8050/mcp
@@ -12,12 +14,15 @@ Sadece 127.0.0.1'e bağlanır; internete açılmaz.
 import hmac
 import json
 import random
+import re
 from datetime import date, timedelta
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
+RECEIPT = re.compile(r"DKN-\d{1,9}-\d{2}")
 PRICES = ["199,00", "449,00", "1.199,00"]  # seed/facts.py planları: Başlangıç, Pro, Kurumsal
 INVOICES = {
     "FTR-2026-1001": {"amount_try": "449,00", "status": "ÖDENDİ", "paid_at": "2026-11-03", "note": ""},
@@ -40,7 +45,9 @@ def payments_for(customer_id: int) -> list[dict]:
 
 
 def build_server() -> MCPServer:
-    app = MCPServer("defterix-odeme", instructions="Defterix ödeme sistemi: salt okunur sorgular.")
+    app = MCPServer("defterix-odeme", instructions="Defterix ödeme sistemi: ödeme ve fatura sorguları, iade.")
+    refunds: dict[str, dict] = {}  # dekont no -> iade
+    answers: dict[str, str] = {}  # tekrar önleme anahtarı -> ilk cevap
 
     @app.tool(annotations=READ_ONLY)
     def get_payments(customer_id: int) -> str:
@@ -53,6 +60,27 @@ def build_server() -> MCPServer:
         inv = INVOICES.get(invoice_no.strip().upper())
         return json.dumps({"found": True, "invoice_no": invoice_no, **inv} if inv else {"found": False},
                           ensure_ascii=False)
+
+    @app.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    def create_refund(receipt_no: str, ctx: Context) -> str:
+        """Bir ödemeyi dekont numarasıyla (ör. DKN-42-01) tam tutarıyla iade eder."""
+        key = (ctx.request_context.meta or {}).get("idempotencyKey")
+        if key in answers:
+            return answers[key]
+        no = receipt_no.strip().upper()
+        payment = next((p for p in payments_for(int(no.split("-")[1])) if p["receipt_no"] == no), None) \
+            if RECEIPT.fullmatch(no) else None
+        if payment is None:
+            raise ToolError(f"{receipt_no} numaralı dekont bulunamadı")
+        if no in refunds or payment["status"] == "İADE":
+            raise ToolError(f"{no} zaten iade edilmiş")
+        if payment["status"] != "ÖDENDİ":
+            raise ToolError(f"{no} henüz ödenmemiş, iade edilemez")
+        refunds[no] = {"refund_no": f"IADE-{len(refunds) + 1:04d}", "receipt_no": no, "amount_try": payment["amount_try"]}
+        answer = json.dumps(refunds[no], ensure_ascii=False)
+        if key:
+            answers[key] = answer
+        return answer
 
     return app
 

@@ -51,6 +51,7 @@
     "PENDING": "Pending",
     "APPROVED": "Approved",
     "EXECUTED": "Executed",
+    "UNKNOWN": "Outcome unknown",
     "REJECTED": "Rejected",
     "DELIVERED": "Delivered"
   },
@@ -77,6 +78,7 @@
     "allPriorities": "All priorities"
   },
   "ticket": {
+    "category": "Category",
     "customer": "Customer",
     "plan": "Plan",
     "messages": "Conversation",
@@ -128,6 +130,16 @@
     }
   },
   "run": {
+    "result": "Answer from the external system",
+    "externalHint": "If you approve, these values are sent to the external system above.",
+    "sending": "Sending to the external system…",
+    "doneBefore": "The same operation was already carried out (approved {{at}}). If you approve it again, the other system may treat it as a new operation.",
+    "unknownHint": "The request was sent but no answer arrived. Check the other system and choose the outcome; the agent waits until then.",
+    "resolveDone": "It was done",
+    "resolveNotDone": "Not done, drop it",
+    "retry": "Send again",
+    "retryTitle": "Send this action again?",
+    "retryConfirm": "If the first request went through and the other system does not filter repeats, the action happens twice. This cannot be undone.",
     "answer": "Answer",
     "steps": "Steps",
     "model": "Model",
@@ -156,7 +168,7 @@
     "tool": "Tool",
     "awaitingSignature": "Awaiting signature",
     "elapsed": "{{n}} s elapsed",
-    "liveHint": "Steps and the trace appear here when the run finishes."
+    "liveHint": "Steps appear in the trace as they happen."
   },
   "plans": {
     "title": "Plans",
@@ -246,6 +258,7 @@
       "approved": "Draft approved"
     },
     "action": {
+      "external": "External action result",
       "approved": "Action approved",
       "rejected": "Action rejected"
     },
@@ -363,6 +376,7 @@
   "stamp": {
     "APPROVED": "APPROVED",
     "EXECUTED": "APPROVED",
+    "UNKNOWN": "UNKNOWN",
     "REJECTED": "REJECTED",
     "FAILED": "NOT APPLIED"
   },
@@ -933,7 +947,7 @@
     "never": "Tools not fetched yet",
     "tools": "Tools",
     "count": "{{n}}/{{max}} outside tools on",
-    "notReadOnly": "The server does not say this tool is read-only; if you enable it the agent can call it.",
+    "notReadOnly": "The server does not say this tool is read-only; the agent can only propose it and every call waits for approval.",
     "badName": "Its name does not fit the agent tool name rule; it cannot be enabled.",
     "modeToken": "token",
     "modeNone": "keyless",

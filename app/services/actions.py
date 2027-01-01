@@ -4,18 +4,24 @@ Kural kodda, prompt'ta değil: yazma araçları sadece propose() çağırır; ka
 tek yol approve() ve onu model değil, insan (panel / API) çağırır. Model ne yazarsa
 yazsın, bu dosyadaki EXECUTORS'a onaysız ulaşamaz.
 """
+import json
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import Text, and_, cast, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
-from app.core.errors import InvalidTransitionError, NotFoundError
+from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, MessageKind, can_transition
 from app.models.tables import PendingAction, Plan
-from app.services import audit, webhooks
+from app.services import audit, jobs, webhooks
 from app.services import customers as customers_service
 from app.services import tickets as tickets_service
+
+if TYPE_CHECKING:  # döngüsel import: araç kayıt defteri bu modülü kullanır
+    from app.agent.tools.external import ExternalTool
 
 
 def _check_ticket_status(s: Session, args: dict) -> None:
@@ -74,6 +80,26 @@ def propose(s: Session, run_id: uuid.UUID, tool_name: str, args: dict,
     return action
 
 
+UNRESOLVED = (ActionStatus.PENDING, ActionStatus.APPROVED, ActionStatus.UNKNOWN)  # run bunların sonucunu bekler
+NEEDS_HUMAN = (ActionStatus.PENDING, ActionStatus.UNKNOWN)  # onay kuyruğunda görünür
+
+
+def propose_external(s: Session, run_id: uuid.UUID, tool_name: str, ext: "ExternalTool", args: dict,
+                     reason: str) -> PendingAction:
+    """Kiracının sistemindeki işlem (Aşama 11). Aynı işlem sonuçlanmadan ikinci kez önerilemez: ikinci öneri
+    ayrı bir tekrar önleme anahtarı taşırdı ve karşı sistem onu yeni işlem sayardı."""
+    if s.scalar(select(PendingAction.id).where(
+            PendingAction.tool_name == tool_name, PendingAction.args == args,
+            or_(PendingAction.status.in_(UNRESOLVED),
+                and_(PendingAction.run_id == run_id, PendingAction.status == ActionStatus.EXECUTED))).limit(1)):
+        raise ConflictError("Aynı işlem zaten önerilmiş ya da uygulanmış; yeniden önerme.")
+    action = PendingAction(run_id=run_id, tool_name=tool_name, args=args, reason=reason, external={
+        "server_id": ext.server_id, "server": ext.server, "url": ext.endpoint.url, "tool": ext.tool})
+    s.add(action)
+    s.flush()
+    return action
+
+
 def get(s: Session, action_id: uuid.UUID) -> PendingAction:
     action = s.get(PendingAction, action_id)
     if action is None:
@@ -82,8 +108,19 @@ def get(s: Session, action_id: uuid.UUID) -> PendingAction:
 
 
 def list_pending(s: Session) -> list[PendingAction]:
-    return list(s.scalars(select(PendingAction).where(PendingAction.status == ActionStatus.PENDING)
+    return list(s.scalars(select(PendingAction).where(PendingAction.status.in_(NEEDS_HUMAN))
                           .order_by(PendingAction.created_at)))
+
+
+def done_before(s: Session, action: PendingAction) -> datetime | None:
+    """Karar bekleyen dış işlemin aynısı (harf farkı sayılmaz) daha önce uygulandıysa onay zamanı.
+    Engellemez: ikinci iade gerçekten istenmiş olabilir, kararı insan verir."""
+    if action.external is None or action.status not in NEEDS_HUMAN:
+        return None
+    this = aliased(PendingAction)
+    return s.scalar(select(func.max(PendingAction.decided_at)).join(this, this.id == action.id).where(
+        PendingAction.status == ActionStatus.EXECUTED, PendingAction.tool_name == this.tool_name,
+        func.lower(cast(PendingAction.args, Text)) == func.lower(cast(this.args, Text))))
 
 
 def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) -> PendingAction:
@@ -101,6 +138,12 @@ def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) ->
 
 def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
     action = _decide(s, action_id, ActionStatus.APPROVED, decided_by)
+    action.receipt = _receipt(s, action)
+    if action.external is not None:  # ağ çağrısı istek içinde yapılmaz; worker gönderir
+        s.flush()
+        jobs.enqueue(s, "external_action", {"action_id": str(action.id)})
+        audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"}, {"status": "APPROVED"})
+        return action
     try:
         # Savepoint: uygulama yarıda hata verirse sadece o değişiklik geri alınır,
         # "onaylandı ama başarısız" kaydı yine yazılır.
@@ -112,19 +155,24 @@ def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
         action.decision_note = getattr(e, "message", str(e))
     s.flush()
     if action.status == ActionStatus.EXECUTED:  # FAILED işlem dışarıya "oldu" diye gitmez
-        a = action.args
-        webhooks.emit(s, "action.executed", {
-            "action_id": str(action.id), "tool_name": action.tool_name, "args": a, "decided_by": decided_by,
-            **{k: a[k] for k in ("ticket_id", "customer_id") if k in a}})
+        announce(s, action)
     audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"},
                  {"status": str(action.status), "note": action.decision_note})
     return action
+
+
+def announce(s: Session, action: PendingAction) -> None:
+    a = action.args
+    webhooks.emit(s, "action.executed", {
+        "action_id": str(action.id), "tool_name": action.tool_name, "args": a, "decided_by": action.decided_by,
+        **{k: a[k] for k in ("ticket_id", "customer_id") if k in a}})
 
 
 def reject(s: Session, action_id: uuid.UUID, decided_by: str, note: str) -> PendingAction:
     if not note.strip():
         raise ValueError("Ret gerekçesi boş olamaz")  # ajan neden reddedildiğini bilmeli
     action = _decide(s, action_id, ActionStatus.REJECTED, decided_by)
+    action.receipt = _receipt(s, action)
     action.decision_note = note.strip()
     s.flush()
     audit.record(s, audit.ACTION_REJECTED, "action", action.id, {"status": "PENDING"},
@@ -132,9 +180,22 @@ def reject(s: Session, action_id: uuid.UUID, decided_by: str, note: str) -> Pend
     return action
 
 
+def _receipt(s: Session, action: PendingAction) -> dict | None:
+    try:
+        return describe(s, action)
+    except NotFoundError:  # hedef bu arada silinmiş: karar yine kaydedilir
+        return None
+
+
 def describe(s: Session, action: PendingAction) -> dict:
-    """Onay kutusu için: neyi, hangi alanda, eski -> yeni değer."""
+    """Onay kutusu için: neyi, hangi alanda, eski -> yeni değer. Karardan sonra o anki fiş gösterilir."""
+    if action.receipt is not None:
+        return action.receipt
     a = action.args
+    if (ext := action.external) is not None:
+        return {"target": f"{ext['server']} ({urlsplit(ext['url']).hostname})", "field": ext["tool"], "old": "",
+                "new": "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+                                 for k, v in a.items())}
     if action.tool_name == "update_ticket_status":
         t = tickets_service.get_ticket(s, a["ticket_id"])
         return {"target": f"Talep #{t.id}", "field": "Durum", "old": str(t.status), "new": a["status"]}

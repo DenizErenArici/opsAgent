@@ -7,7 +7,7 @@ model hatayı görüp yeniden yazar. Modelden bağımsız (Gemini/Claude'a geçi
 
 Kalıplar sadece geçmiş zamanlı, olumlu iddiaları yakalar: "yükseltilemez", "yükseltildiği iddia",
 "onaya sunuldu", "gönderilmedi" serbest. Bir iddiayı ancak aynı türde UYGULANMIŞ (EXECUTED) işlem
-doğrular; aracı olmayan türler (iade, kredi, gönderim) hiçbir zaman doğrulanamaz.
+doğrular; iade, kredi ve gönderimi ancak kiracının onaylanıp uygulanmış dış aracı (EXTERNAL).
 
 Bilinen sınırlar: listede olmayan ifade kaçar ("artık Kurumsal'dasınız"); İngilizce kalıp az;
 "talebiniz ilgili ekibe iletildi" (devretme iddiası) kapsam dışı (meşru kullanımı çok, ölçülmedi).
@@ -41,12 +41,22 @@ CLAIMS: list[tuple[str, str | None, re.Pattern]] = [
 ]
 
 
+# Aracı olmayan türler: bu run'da uygulanmış, adı türü söyleyen dış araç (<sunucu>__<araç>) doğrular.
+# Sınır: ad kiracının sunucusundan gelir; aracı OWNER açtı, çağrıyı insan onayladı.
+EXTERNAL = {"refund": re.compile("refund|iade", FLAGS), "credit": re.compile("credit|kredi|indirim|discount", FLAGS),
+            "send": re.compile("send|gonder", FLAGS)}
+
+
+def _done_outside(kind: str, executed: set[str]) -> bool:
+    return kind in EXTERNAL and any(EXTERNAL[kind].search(n.split("__", 1)[1]) for n in executed if "__" in n)
+
+
 def unbacked(text: str, executed: set[str]) -> list[tuple[str, str]]:
     """Taslaktaki doğrulanmamış iddialar: [(tür, eşleşen ifade)]. executed: bu run'da uygulanmış
     işlemlerin araç adları. Boş liste = taslak kaydedilebilir."""
     found = []
     for kind, tool, pattern in CLAIMS:
-        if tool is not None and tool in executed:
+        if tool in executed or _done_outside(kind, executed):
             continue
         # "iade edildi mi" soru, iddia değil: ardından soru eki gelen eşleşme atlanır.
         hay = _PRIORITY.sub(" ", text) if kind == "plan" else text

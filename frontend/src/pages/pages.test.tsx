@@ -58,6 +58,39 @@ describe('RunDetail', () => {
     expect(calls.find((c) => c.method === 'POST')!.headers.get('X-CSRF-Token')).toBe('csrf-x')
   })
 
+  it('dış işlem gönderilirken sayfa yenilenir, sonuç fişte görünür', async () => {
+    const ext = { ...action, tool_name: 'odeme__create_refund', target: 'odeme (odeme.example.com)', field: 'create_refund', old: '', external: true,
+      new: 'receipt_no: DKN-42-01', decided_by: 'onay@example.com', decided_at: '2026-12-23T10:01:00Z' }
+    mockApi({ '/me': me('APPROVER'), '/agent/runs/r1': (n: number) => run('WAITING_APPROVAL', {
+      pending_actions: [n === 1 ? { ...ext, status: 'APPROVED' } : { ...ext, status: 'EXECUTED', result: 'IADE-0001' }] }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByText('Dış sisteme gönderiliyor…')).toBeInTheDocument()
+    expect(await screen.findByText('IADE-0001', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('aynı dış işlem daha önce uygulanmışsa onaylayan uyarılır', async () => {
+    mockApi({ '/me': me('APPROVER'), '/agent/runs/r1': run('WAITING_APPROVAL', { pending_actions: [{ ...action, external: true, done_before: '2026-12-23T10:01:00Z' }] }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('daha önce uygulanmış')
+    expect(await screen.findByRole('button', { name: 'Onayla' })).toBeEnabled()
+  })
+
+  it('belirsiz sonuç: tekrar göndermek onay ister, izleyici karar veremez', async () => {
+    const unknown = { ...action, status: 'UNKNOWN', external: true, old: '', decided_by: 'onay@example.com', decided_at: '2026-12-23T10:01:00Z' }
+    const calls = mockApi({ '/me': me('APPROVER'), '/agent/runs/r1': run('WAITING_APPROVAL', { pending_actions: [unknown] }),
+      'POST /agent/pending-actions/a1/resolve': unknown })
+    const { unmount } = renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Tekrar gönder' }))
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Tekrar gönder' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+    unmount()
+    mockApi({ '/me': me('VIEWER'), '/agent/runs/r1': run('WAITING_APPROVAL', { pending_actions: [unknown] }) })
+    renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('cevap alınamadı')
+    expect(screen.queryByRole('button', { name: 'Yapılmış' })).toBeNull()
+  })
+
   it('iz şelale gibi çizilir: her adım kendinden öncekilerin bittiği yerden başlar', async () => {
     const step = (no: number, ms: number) => ({ step_no: no, type: 'TOOL_CALL', tool_name: `arac${no}`, input: {}, output: {},
       latency_ms: ms, model: 'qwen3:8b', input_tokens: 100, output_tokens: 10, cost_usd: null })
@@ -137,6 +170,16 @@ describe('TicketDetail', () => {
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
     await userEvent.click(await screen.findByRole('button', { name: 'Onayla (gönderime hazır)' }))
     await waitFor(() => expect(calls.find((c) => c.url === '/tickets/5/drafts/9/approve')?.body).toEqual({ shown_sha: 'abc123' }))
+  })
+
+  it('kategori elle değiştirilir', async () => {
+    const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'OTHER', priority: 'HIGH',
+      status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'x', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' }, messages: [] }
+    const calls = mockApi({ '/me': me('AGENT'), '/tickets/5': ticket, 'PATCH /tickets/5': ticket })
+    renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
+    await userEvent.selectOptions(await screen.findByLabelText('Kategori'), 'PAYMENT')
+    await userEvent.click(screen.getByRole('button', { name: 'Güncelle' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'OPEN', priority: 'HIGH', category: 'PAYMENT' }))
   })
 
   it('sürümlerde bir öncekine göre eklenen ve silinen kelimeleri işaretler', async () => {

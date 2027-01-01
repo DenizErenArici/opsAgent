@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
 import type { Action, Run } from '../types'
-import { Badge, Button, Card, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
+import { Badge, Button, Card, ConfirmButton, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText } from '../text'
 import { RequestsCard, SignalsCard, SourcesCard } from '../components/Signals'
 import { TraceView } from '../components/TraceView'
@@ -14,6 +14,8 @@ import { PrintButton } from '../components/PrintButton'
 import { Signature } from './TicketDetail'
 
 const LIVE = new Set(['RUNNING'])
+// Onaylanan dış işlem worker'da gönderilirken de sayfa yenilenir.
+const sending = (run: Run) => run.pending_actions.some((a) => a.status === 'APPROVED')
 
 export function runTotals(run: Run) {
   const ms = run.steps.reduce((a, s) => a + (s.latency_ms ?? 0), 0)
@@ -29,7 +31,7 @@ export default function RunDetail() {
     queryKey: ['run', id],
     queryFn: () => api.get<Run>(`/agent/runs/${id}`),
     // Canlı ilerleme: çalışırken 1,5 sn'de bir sorulur, bitince durur (worker kuyruktan işler).
-    refetchInterval: (query) => (query.state.data && LIVE.has(query.state.data.status) ? 1500 : false),
+    refetchInterval: (query) => (query.state.data && (LIVE.has(query.state.data.status) || sending(query.state.data)) ? 1500 : false),
   })
   return (
     <Loader q={q}>
@@ -94,7 +96,7 @@ export default function RunDetail() {
 // İşlem fişi: çalışacak işlemin kendisi (hedef, alan, önce → sonra) ve ajanın gerekçesi.
 // Gerekçe görünür olmalı: insan sorgulamadan onaylamaya başlarsa kapı anlamını yitirir.
 // Karar verilince fişe mühür basılır; altında imza satırı (kim, ne zaman; denetim kaydıyla aynı).
-const STAMP: Record<string, string> = { APPROVED: 'text-ok', EXECUTED: 'text-ok', REJECTED: 'text-bad', FAILED: 'text-bad' }
+const STAMP: Record<string, string> = { APPROVED: 'text-ok', UNKNOWN: 'text-wait', EXECUTED: 'text-ok', REJECTED: 'text-bad', FAILED: 'text-bad' }
 
 function ActionCard({ a, runId }: { a: Action; runId: string }) {
   const { t } = useTranslation()
@@ -103,6 +105,7 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
   const done = () => qc.invalidateQueries({ queryKey: ['run', runId] })
   const approve = useMutation({ mutationFn: () => api.post(`/agent/pending-actions/${a.id}/approve`, {}), onSuccess: done })
   const reject = useMutation({ mutationFn: (note: string) => api.post(`/agent/pending-actions/${a.id}/reject`, { note }), onSuccess: done })
+  const resolve = useMutation({ mutationFn: (outcome: 'done' | 'not_done' | 'retry') => api.post(`/agent/pending-actions/${a.id}/resolve`, { outcome }), onSuccess: done })
   const pending = a.status === 'PENDING'
   return (
     <div className="receipt-wrap mx-auto w-full max-w-2xl">
@@ -127,6 +130,7 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
         )}
         <dt className="text-[13px] text-ink-3">{t('run.reason')}</dt><dd className="text-[13px] leading-5 text-ink-2">{a.reason}</dd>
         <dt className="text-[13px] text-ink-3">{t('run.tool')}</dt><dd><Mono>{a.tool_name}</Mono></dd>
+        {a.result && <><dt className="text-[13px] text-ink-3">{t('run.result')}</dt><dd className="min-w-0 text-[13px] leading-5 break-words whitespace-pre-wrap">{a.result}</dd></>}
       </dl>
       <div className="receipt-rule mx-6" />
       <div className="relative flex min-h-24 items-end justify-between gap-4 px-6 pt-4 pb-4">
@@ -144,6 +148,23 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
           </span>
         )}
       </div>
+      {a.done_before && <p role="alert" className="px-6 pb-4 text-[13px] text-wait">{t('run.doneBefore', { at: when(a.done_before) })}</p>}
+      {a.external && (pending || a.status === 'APPROVED') && (
+        <p className="px-6 pb-4 text-[13px] text-ink-2">{t(pending ? 'run.externalHint' : 'run.sending')}</p>
+      )}
+      {a.status === 'UNKNOWN' && (
+        <div className="flex flex-col gap-3 px-6 pb-6">
+          <p role="alert" className="text-[13px] text-wait">{t('run.unknownHint')}</p>
+          {can(me, 'APPROVER') && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" disabled={resolve.isPending} onClick={() => resolve.mutate('done')}>{t('run.resolveDone')}</Button>
+              <Button variant="secondary" disabled={resolve.isPending} onClick={() => resolve.mutate('not_done')}>{t('run.resolveNotDone')}</Button>
+              <ConfirmButton variant="danger" tone="danger" title={t('run.retryTitle')} description={t('run.retryConfirm')}
+                confirmLabel={t('run.retry')} onConfirm={() => resolve.mutate('retry')}>{t('run.retry')}</ConfirmButton>
+            </div>
+          )}
+        </div>
+      )}
       {pending && can(me, 'APPROVER') && (
         <form className="flex flex-wrap items-center gap-2 px-6 pb-6" onSubmit={(e) => {
           e.preventDefault()
@@ -155,13 +176,13 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
           <Button type="submit" variant="danger" disabled={reject.isPending}>{t('run.reject')}</Button>
         </form>
       )}
-      <div className="px-6 empty:hidden"><ErrorText error={approve.error ?? reject.error} /></div>
+      <div className="px-6 empty:hidden"><ErrorText error={approve.error ?? reject.error ?? resolve.error} /></div>
     </section>
     </div>
   )
 }
 
-// Adımlar worker'ın tek transaction'ında yazılır, görev bitmeden görünmez: dürüst gösterge = belirsiz çubuk + geçen süre.
+// Adımlar oluştukça izde görünür (DECISIONS #69), ama kaç adım kaldığı bilinmez: belirsiz çubuk + geçen süre.
 function LiveProgress({ since }: { since: string }) {
   const { t } = useTranslation()
   const [now, setNow] = useState(() => Date.now())

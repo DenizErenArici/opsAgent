@@ -56,6 +56,9 @@ class ActionOut(BaseModel):
     decided_by: str | None
     decided_at: datetime | None
     decision_note: str | None
+    external: bool  # kiracının sisteminde (Aşama 11)
+    result: str | None  # dış sistemin cevabı
+    done_before: datetime | None  # aynı dış işlem daha önce uygulandıysa: fişte uyarı
     created_at: datetime
     # Onay kutusu için: neyi, hangi alanda, eski -> yeni
     target: str
@@ -134,6 +137,11 @@ class RunSummary(BaseModel):
     output_tokens: int | None = None
     cost_usd: Usd | None = None
     signals: list[Signal] = []
+
+
+class ResolveIn(BaseModel):
+    """Sonucu belirsiz dış işlem: insan karşı sisteme baktı."""
+    outcome: Literal["done", "not_done", "retry"]
 
 
 class RejectIn(BaseModel):

@@ -25,6 +25,7 @@ class ExternalTool:
     endpoint: Endpoint
     description: str
     schema: dict
+    read_only: bool  # False: onay gerekir (services/external_actions.py)
 
 
 def _usable(schema) -> bool:
@@ -52,5 +53,6 @@ def external_tools(s: Session) -> dict[str, ExternalTool]:
             if t is None or full is None or not _usable(t.get("input_schema")):
                 continue
             desc = f"[Dış sistem: {srv.name}] {(t.get('description') or '')[:MAX_DESC]}"
-            out[full] = ExternalTool(srv.id, srv.name, name, srv.auth, endpoint(srv), desc, t["input_schema"])
+            out[full] = ExternalTool(srv.id, srv.name, name, srv.auth, endpoint(srv), desc, t["input_schema"],
+                                     t.get("read_only") is True)
     return out

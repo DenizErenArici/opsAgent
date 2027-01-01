@@ -42,7 +42,7 @@ def _runs_by_day(s: Session, today) -> list[dict]:
 def _queue(s: Session) -> list[dict]:
     """Onay bekleyen her şey, en eski önce (bekleme uzadıkça yukarı çıkar)."""
     items = []
-    pending = s.scalars(select(PendingAction).where(PendingAction.status == ActionStatus.PENDING)
+    pending = s.scalars(select(PendingAction).where(PendingAction.status.in_(actions.NEEDS_HUMAN))
                         .order_by(PendingAction.created_at).limit(QUEUE_LIMIT)).all()
     # Talebin kanalı (panelde ikon): öneriler talebe args üzerinden bağlı, tek sorguda toplanır.
     ids = {a.args.get("ticket_id") for a in pending} - {None}
@@ -86,7 +86,7 @@ def _funnel(s: Session, since) -> dict:
                             .group_by(PendingAction.status)).all())
     n = lambda *st: sum(counts.get(x, 0) for x in st)  # noqa: E731
     return {"runs": _count(s, AgentRun, *_after(AgentRun, since)), "proposed": sum(counts.values()),
-            "approved": n(ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED),
+            "approved": n(ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN),
             "executed": n(ActionStatus.EXECUTED), "failed": n(ActionStatus.FAILED),
             "rejected": n(ActionStatus.REJECTED), "pending": n(ActionStatus.PENDING)}
 
@@ -150,7 +150,7 @@ def overview(s: Session, days: int | None = 30) -> dict:
         "range_days": days,
         # Yeni şirket (talep ve makale yok): panel "İlk adımlar" kutusunu gösterir.
         "getting_started": not s.scalar(select(select(Ticket.id).exists() | select(Article.id).exists())),
-        "pending_approvals": _count(s, PendingAction, PendingAction.status == ActionStatus.PENDING)
+        "pending_approvals": _count(s, PendingAction, PendingAction.status.in_(actions.NEEDS_HUMAN))
                              + _count(s, TicketMessage, TicketMessage.kind == MessageKind.DRAFT),
         "open_tickets": _count(s, Ticket, Ticket.status != TicketStatus.RESOLVED),
         "runs": _count(s, AgentRun, *_after(AgentRun, since)),

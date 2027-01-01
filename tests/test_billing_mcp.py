@@ -7,12 +7,12 @@ from mcp.client._memory import InMemoryTransport
 from mcp.client.session import ClientSession
 from starlette.testclient import TestClient
 
-from examples.billing_mcp.app import build_server, http_app
+from examples.billing_mcp.app import build_server, http_app, payments_for
 
 
-def _call(fn):
+def _call(fn, server=None):
     async def go():
-        async with InMemoryTransport(build_server()) as (read, write), ClientSession(read, write) as s:
+        async with InMemoryTransport(server or build_server()) as (read, write), ClientSession(read, write) as s:
             await s.initialize()
             return await fn(s)
     return anyio.run(go)
@@ -22,10 +22,23 @@ def _text(result) -> dict:
     return json.loads(result.content[0].text)
 
 
-def test_two_read_only_tools():
-    tools = _call(lambda s: s.list_tools()).tools
-    assert {t.name for t in tools} == {"get_payments", "get_invoice"}
-    assert all(t.annotations and t.annotations.read_only_hint for t in tools)
+def test_only_refund_is_not_read_only():
+    tools = {t.name: t.annotations.read_only_hint for t in _call(lambda s: s.list_tools()).tools}
+    assert tools == {"get_payments": True, "get_invoice": True, "create_refund": False}
+
+
+def test_refund_is_done_once_and_same_key_returns_first_answer():
+    app = build_server()
+
+    def refund(no, key):
+        return _call(lambda s: s.call_tool("create_refund", {"receipt_no": no}, meta={"idempotencyKey": key}), app)
+    paid = next(p for p in payments_for(42) if p["status"] == "ÖDENDİ")
+    first = _text(refund(paid["receipt_no"], "k1"))
+    assert first["amount_try"] == paid["amount_try"]
+    assert _text(refund(paid["receipt_no"], "k1")) == first  # aynı işlem yeniden gönderildi
+    again = refund(paid["receipt_no"], "k2")  # yeni işlem
+    assert again.is_error and "zaten iade" in again.content[0].text
+    assert refund("DKN-42-99", "k3").is_error and refund("abc", "k4").is_error
 
 
 def test_payments_are_stable_per_customer():

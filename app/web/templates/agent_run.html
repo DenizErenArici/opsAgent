@@ -32,13 +32,14 @@
 
   {% for a in run.pending_actions %}
     <section class="panel approval mt-16" id="action-{{ a.id }}">
-      <h2>{{ "Onay bekliyor" if a.status == "PENDING" else "İşlem: " ~ a.status }}</h2>
+      <h2>{{ "Onay bekliyor" if a.status == "PENDING" else "İşlem: " ~ (a.status | label) }}</h2>
       <dl>
         <dt>Hedef</dt><dd>{{ a.target }}</dd>
         <dt>Değişiklik</dt><dd>{{ a.field }}: {% if a.old %}{{ a.old | label }} → {% endif %}<strong>{{ a.new | label }}</strong></dd>
         <dt>Ajanın gerekçesi</dt><dd>{{ a.reason }}</dd>
         {% if a.decided_by %}<dt>Karar</dt><dd>{{ a.decided_by }} · {{ a.decided_at | dt }}</dd>{% endif %}
         {% if a.decision_note %}<dt>Not</dt><dd>{{ a.decision_note }}</dd>{% endif %}
+        {% if a.done_before %}<dt>Dikkat</dt><dd>Aynı işlem daha önce uygulanmış (onay: {{ a.done_before | dt }}).</dd>{% endif %}
       </dl>
       {% if a.status == "PENDING" %}
         <div class="row mt-12 items-start">

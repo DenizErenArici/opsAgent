@@ -65,7 +65,7 @@ export function ConfirmButton({ title, description, confirmLabel, onConfirm, ton
 // Durum: renkli hap değil, nokta + metin. Nokta rengi sonucu söyler.
 const TONE: Record<string, string> = {
   OPEN: 'bg-accent', IN_PROGRESS: 'bg-accent', RUNNING: 'bg-accent',
-  WAITING: 'bg-ink-3', WAITING_APPROVAL: 'bg-wait', PENDING: 'bg-wait', DRAFT: 'bg-wait',
+  WAITING: 'bg-ink-3', WAITING_APPROVAL: 'bg-wait', PENDING: 'bg-wait', UNKNOWN: 'bg-wait', DRAFT: 'bg-wait',
   RESOLVED: 'bg-ok', DONE: 'bg-ok', DELIVERED: 'bg-ok', APPROVED: 'bg-ok', EXECUTED: 'bg-ok', PUBLISHED: 'bg-ok', REPLY: 'bg-ok',
   FAILED: 'bg-bad', REJECTED: 'bg-bad', HIGH: 'bg-bad', MEDIUM: 'bg-wait', LOW: 'bg-ink-3',
 }

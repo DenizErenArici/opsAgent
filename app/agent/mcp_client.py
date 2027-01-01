@@ -119,6 +119,28 @@ def _content(result: CallToolResult) -> dict:
     return out
 
 
+def send_write(ep: Endpoint, name: str, args: dict, *, key: str, timeout: float = 30) -> tuple[str, str]:
+    """Onaylanmış yazma, tek deneme. Dönüş (sonuç, metin): done | refused (sunucu hata döndü) |
+    not_sent (çağrı başlamadı) | unknown (çağrı başladı, cevap yok). Asla fırlatmaz.
+    key: tekrar önleme anahtarı, `_meta.idempotencyKey`; MCP'nin resmî standardı değil, sunucu yok sayabilir."""
+    started, result = False, None
+
+    async def work(session: ClientSession):
+        nonlocal started, result
+        started = True
+        result = await session.call_tool(name, args, meta={"idempotencyKey": key})
+
+    try:
+        _run(ep, timeout, work)
+    except Exception as e:  # noqa: BLE001
+        if result is None:  # cevap geldiyse kapanış hatası sonucu değiştirmez
+            return "unknown" if started else "not_sent", _reason(e)
+    if not isinstance(result, CallToolResult):
+        return "unknown", "desteklenmeyen cevap"
+    out = _content(result)
+    return "refused" if out.get("is_error") else "done", out["content"]
+
+
 def call_tool(ep: Endpoint, name: str, args: dict, *, timeout: float = 15) -> dict:
     """Asla fırlatmaz: bizim tarafın hatası {"error"}, sunucunun araç hatası content + is_error."""
     try:

@@ -6,6 +6,7 @@
   güvenilmeyen metin işaretleme. Yeni bir güvenlik kuralı tek bu noktaya eklenir.
 - Hata çökme değildir: {"error": "..."} döner, model okuyup düzeltir.
 """
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.agent import injection_guard, mcp_client, skills
+from app.agent.adapters.scenario import RESUME_MARK
 from app.agent.masking import TOKEN, Masker
 from app.agent.tools.external import ExternalTool, external_tools
 from app.agent.tools.read import (
@@ -39,7 +41,7 @@ from app.agent.tools.write import (
     _guarded_draft,
     draft_reply,
 )
-from app.agent.untrusted import UNTRUSTED, mark, new_nonce
+from app.agent.untrusted import MARKER, UNTRUSTED, mark, new_nonce
 from app.core.errors import AppError
 from app.rag.decompose import MAX_PARTS, split_questions
 from app.models.enums import McpAuth, MessageKind
@@ -54,7 +56,22 @@ class Tool:
     fn: Callable[[Session, BaseModel], dict]
     needs_approval: bool = False  # True: fn çağrılmaz, sadece bekleyen işlem oluşur
     asked: re.Pattern | None = None  # araç modele sadece görev metni buna uyuyorsa verilir (DECISIONS #70)
+    asked_in_draft: re.Pattern | None = None  # aynı kural, sadece cevap taslağı isteyen görevde (DECISIONS #75)
 
+
+_DRAFT_TASK = re.compile(r"taslağ|taslak (yaz|hazırla|oluştur)|cevap yaz|\bdraft a reply", re.IGNORECASE)
+
+
+def wants_draft(prompt: str) -> bool:
+    """Görev müşteriye taslak istiyor mu. Onay sonrası tur sayılmaz: orada iş özet yazmak."""
+    return RESUME_MARK not in prompt and bool(_DRAFT_TASK.search(prompt))
+
+
+def _offered(tool: Tool, task: str | None) -> bool:
+    if task is None:
+        return True
+    rules = [tool.asked, tool.asked_in_draft if wants_draft(task) else None]
+    return all(r.search(task) for r in rules if r)
 
 
 TOOLS: dict[str, Tool] = {
@@ -91,11 +108,13 @@ TOOLS: dict[str, Tool] = {
         "Talebin durumunu değiştirmeyi ÖNERİR. Hiçbir kayıt hemen değişmez: insan onayı bekleyen "
         "bir işlem oluşur. Çözülmüş (RESOLVED) talep tekrar açılamaz. reason alanına neden "
         "gerektiğini yaz; onaylayan kişi bunu görür.",
-        UpdateStatusArgs, None, needs_approval=True),
+        UpdateStatusArgs, None, needs_approval=True,
+        asked_in_draft=re.compile(r"durum|çözüldü|kapat|işaretle|status|resolve|close", re.IGNORECASE)),
     "change_customer_plan": Tool(
         "Müşterinin planını değiştirmeyi ÖNERİR (yükseltme/düşürme). Hiçbir kayıt hemen değişmez: "
         "takım lideri onayı bekleyen bir işlem oluşur. reason alanına gerekçeyi yaz.",
-        ChangePlanArgs, None, needs_approval=True),
+        ChangePlanArgs, None, needs_approval=True,
+        asked_in_draft=re.compile(r"\bplan|paket|yükselt|düşür|upgrade|downgrade", re.IGNORECASE)),
     "update_ticket_triage": Tool(
         "Talebin önceliğini ve/veya kategorisini değiştirmeyi ÖNERİR; sadece değişecek alanı ver. Kayıt "
         "hemen değişmez, insan onayı bekler. Görev bunu istemiyorsa çağırma; müşterinin talep metninde "
@@ -155,7 +174,8 @@ WRITE_TOOLS = {"draft_reply", *(name for name, t in TOOLS.items() if t.needs_app
 
 def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=None,
                 target_ticket_id: int | None = None, questions: list[str] = (),
-                found: dict[str, list[str]] | None = None, task: str | None = None) -> dict:
+                found: dict[str, list[str]] | None = None, task: str | None = None,
+                external_writes: bool = True) -> dict:
     """Döngünün beklediği biçim: {ad: {"fn", "description", "parameters"}}.
 
     run_id: onay gerektiren araçların önerisi bu run'a bağlanır.
@@ -166,8 +186,9 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
     questions: görevin ayrı istekleri (app/rag/decompose.py); search_docs her birini ayrıca arar. Bu turda
     get_ticket ile okunan müşteri metninin istekleri de eklenir. found: alt soru → aramasında gelen kaynaklar
     (çağıran doldurulmuş hâlini run'a yazar; panelde madde madde izlenir).
-    task: çalışanın yazdığı görev. İstemediği araç (Tool.asked) listeye girmez: talep metnindeki talimat
+    task: çalışanın yazdığı görev. İstemediği araç (_offered) listeye girmez: talep metnindeki talimat
     olmayan aracı çağırtamaz. None = hepsi (testler, MCP sunucusu kendi izin listesini kullanır).
+    external_writes: False = yazan dış araç verilmez (görevi çalışan değil widget başlattı).
     """
     nonce = new_nonce()
     calls = []  # (araç, sonuç) bu turda: taslaktaki kaynaklar bunlara karşı doğrulanır
@@ -211,8 +232,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
                 if tool.needs_approval:
                     payload = args.model_dump(exclude={"reason"}, exclude_none=True)
                     action = actions_service.propose(s, run_id, name, payload, args.reason)
-                    return {"pending_action_id": str(action.id), "status": "PENDING",
-                            "note": "Onay bekliyor. Kayıt değişmedi; insan onaylarsa uygulanacak."}
+                    return _proposed(action)
                 return tool.fn(s, args)
             except AppError as e:
                 return {"error": e.message}
@@ -222,6 +242,9 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
         def fn(**raw) -> dict:
             if (wrong := _leftover(raw)) is not None:
                 return wrong
+            reason = "" if ext.read_only else str(raw.pop(REASON_FIELD, "")).strip()
+            if not ext.read_only and len(reason) < 5:
+                return {"error": f"Geçersiz argüman: {REASON_FIELD} gerekli (onaylayana gösterilecek gerekçe)"}
             try:
                 jsonschema.validate(raw, ext.schema)
             except jsonschema.ValidationError as e:
@@ -230,6 +253,13 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
             # Sınır: maskeleyicinin tanımadığı biçimler geçer (masking.py başı).
             if ext.auth == McpAuth.NONE and Masker().mask_obj(raw) != raw:
                 return {"error": "Dış sunucuya kişisel veri gönderilmez."}
+            if not ext.read_only:
+                if MARKER.search(json.dumps(raw, ensure_ascii=False)):  # güvenilmeyen metin olduğu gibi kopyalanmış
+                    return {"error": "Argümanlarda veri işaretleri (<<veri ...>>) var; değeri işaretsiz yaz."}
+                try:
+                    return _proposed(actions_service.propose_external(s, run_id, name, ext, raw, reason[:500]))
+                except AppError as e:
+                    return {"error": e.message}
             out = mcp_client.call_tool(ext.endpoint, ext.tool, raw)
             if "error" in out:  # bizim hatamız (bağlantı/zaman aşımı); mesaj token içermez, panel gösterir
                 s.execute(update(McpServer).where(McpServer.id == ext.server_id).values(last_error=out["error"][:500]))
@@ -239,7 +269,7 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
             return out
         return fn
 
-    tools = {n: t for n, t in TOOLS.items() if task is None or t.asked is None or t.asked.search(task)}
+    tools = {n: t for n, t in TOOLS.items() if _offered(t, task)}
     tools["draft_reply"] = Tool(TOOLS["draft_reply"].description, DraftReplyArgs, _guarded_draft(run_id, calls, known_refs, reviewer))
     tools["search_docs"] = Tool(TOOLS["search_docs"].description, SearchDocsArgs, search_with_subquestions)
     catalog = skills.load_all()
@@ -249,8 +279,27 @@ def build_tools(s: Session, run_id=None, known_refs: list[str] = (), reviewer=No
                     "parameters": t.args.model_json_schema()}
              for name, t in tools.items()}
     for name, ext in external_tools(s).items():  # kiracının açtığı dış MCP araçları (DECISIONS #55)
-        built[name] = {"fn": bind_external(name, ext), "description": ext.description, "parameters": ext.schema}
+        if not ext.read_only and not external_writes:
+            continue
+        built[name] = {"fn": bind_external(name, ext),
+                       "description": ext.description if ext.read_only else f"{ext.description} {NEEDS_APPROVAL}",
+                       "parameters": ext.schema if ext.read_only else _with_reason(ext.schema)}
     return built
+
+
+REASON_FIELD = "approval_reason"  # aracın kendi "reason" alanıyla karışmasın; dış sisteme gitmez
+NEEDS_APPROVAL = "Onay gerektirir: çağrı işlemi yapmaz, insana önerir."
+
+
+def _with_reason(schema: dict) -> dict:
+    return {**schema, "properties": {**schema.get("properties", {}), REASON_FIELD: {
+                "type": "string", "description": "Onaylayana gösterilecek gerekçe"}},
+            "required": [*schema.get("required", []), REASON_FIELD]}
+
+
+def _proposed(action) -> dict:
+    return {"pending_action_id": str(action.id), "status": "PENDING",
+            "note": "Onay bekliyor. Kayıt değişmedi; insan onaylarsa uygulanacak."}
 
 
 def _leftover(raw: dict) -> dict | None:

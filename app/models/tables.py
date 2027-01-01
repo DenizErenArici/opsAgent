@@ -303,6 +303,10 @@ class PendingAction(TenantScoped, Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Ret gerekçesi (insan yazar) ya da uygulama hatası (FAILED). Ajan bunu okuyup devam eder.
     decision_note: Mapped[str | None] = mapped_column(Text)
+    # Dış işlem (Aşama 11): {server_id, server, url, tool} + dış cevap "result"; iç işlemde NULL.
+    external: Mapped[dict | None] = mapped_column(JSONB)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # göndermeden önce yazılır
+    receipt: Mapped[dict | None] = mapped_column(JSONB)  # karar anındaki fiş (describe)
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (Index("ix_pending_actions_run_id", "tenant_id", "run_id"),

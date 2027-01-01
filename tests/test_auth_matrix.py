@@ -45,6 +45,7 @@ MIN_ROLE = {
     ("GET", "/api/v1/agent/pending-actions"): V,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/approve"): AP,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
+    ("POST", "/api/v1/agent/pending-actions/{action_id}/resolve"): AP,
     ("GET", "/api/v1/agent/runs"): V, ("GET", "/api/v1/me"): V, ("GET", "/api/v1/overview"): V, ("GET", "/api/v1/quality"): V,
     ("GET", "/api/v1/evals/{kind}"): V, ("GET", "/api/v1/evals/reports/{name}"): V,
     ("GET", "/api/v1/evals/reports/{name}/cases/{case_id}/{repeat}"): V, ("GET", "/api/v1/evals/compare"): V, ("GET", "/api/v1/audit"): Role.OWNER, ("GET", "/api/v1/outbox"): Role.OWNER,

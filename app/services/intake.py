@@ -32,7 +32,7 @@ MIN_FILL_SECONDS = 3
 TOKEN_TTL = timedelta(hours=24)
 BODY_MAX = 5000
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-ACTOR = "widget"
+ACTOR = agent_runs.WIDGET
 
 
 @dataclass

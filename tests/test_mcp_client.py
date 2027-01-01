@@ -167,3 +167,49 @@ def test_server_rejection_has_readable_reason(monkeypatch):
     monkeypatch.setattr(mcp_client, "_open", _rejected)
     with pytest.raises(McpUnavailable, match="token ya da adres"):
         list_tools(EP)
+
+
+# ---------- Onaylı yazma (Aşama 11) ----------
+
+def test_write_reports_done_and_passes_key_outside_arguments(server):
+    from mcp.server.mcpserver import Context
+    seen = {}
+
+    @server.tool()
+    def pay(amount: str, ctx: Context) -> str:
+        seen.update(ctx.request_context.meta or {})
+        return f"ok {amount}"
+
+    assert mcp_client.send_write(EP, "pay", {"amount": "5"}, key="k-1") == ("done", "ok 5")
+    assert seen["idempotencyKey"] == "k-1"
+
+
+def test_write_explicit_error_is_refused(server):
+    outcome, text = mcp_client.send_write(EP, "boom", {}, key="k")
+    assert outcome == "refused" and "fatura sistemi kapalı" in text
+
+
+def test_write_timeout_after_start_is_unknown(server):
+    assert mcp_client.send_write(EP, "slow", {}, key="k", timeout=0.3)[0] == "unknown"
+
+
+def test_write_connection_error_is_not_sent(monkeypatch):
+    @asynccontextmanager
+    async def _broken(ep):
+        raise httpx2.ConnectError("yok")
+        yield  # pragma: no cover
+    monkeypatch.setattr(mcp_client, "_open", _broken)
+    assert mcp_client.send_write(EP, "pay", {}, key="k")[0] == "not_sent"
+
+
+def test_write_answer_survives_a_failing_disconnect(server, monkeypatch):
+    # Cevap geldiyse kapanıştaki hata sonucu "belirsiz" yapmaz.
+    opened = mcp_client._open
+
+    @asynccontextmanager
+    async def _bad_close(ep):
+        async with opened(ep) as s:
+            yield s
+        raise httpx2.ReadError("kapanış")
+    monkeypatch.setattr(mcp_client, "_open", _bad_close)
+    assert mcp_client.send_write(EP, "get_payments", {"customer_id": 5}, key="k") == ("done", "ödemeler 5")

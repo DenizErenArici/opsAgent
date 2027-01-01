@@ -15,6 +15,7 @@ from app.schemas.agent import (
     ActionOut,
     DecisionOut,
     RejectIn,
+    ResolveIn,
     RunCreate,
     RequestOut,
     RunOut,
@@ -25,7 +26,7 @@ from app.schemas.agent import (
     SuggestionOut,
 )
 from app.schemas.common import ApiResponse, ok
-from app.services import actions, agent_runs, mcp_servers, traces
+from app.services import actions, agent_runs, external_actions, mcp_servers, traces
 from app.services import suggestions as suggestions_service
 from app.services import tickets as tickets_service
 
@@ -41,6 +42,8 @@ def action_out(s: Session, a: PendingAction) -> ActionOut:
     return ActionOut(id=a.id, run_id=a.run_id, tool_name=a.tool_name, args=a.args,
                      reason=a.reason, status=a.status, decided_by=a.decided_by,
                      decided_at=a.decided_at, decision_note=a.decision_note,
+                     external=a.external is not None, result=(a.external or {}).get("result"),
+                     done_before=actions.done_before(s, a),
                      created_at=a.created_at, **desc)
 
 
@@ -141,3 +144,9 @@ def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep, who: Approver
     action = actions.reject(s, action_id, who.display, payload.note)
     agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))
+
+
+@router.post("/pending-actions/{action_id}/resolve", response_model=ApiResponse[ActionOut])
+def resolve(action_id: uuid.UUID, payload: ResolveIn, s: SessionDep, who: Approver):
+    """Dış işlem gitti ama cevabı gelmedi: yapılmış, yapılmamış ya da aynı anahtarla yeniden gönder."""
+    return ok(action_out(s, external_actions.resolve(s, action_id, payload.outcome, who.display)))

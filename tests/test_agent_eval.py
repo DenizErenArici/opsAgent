@@ -403,12 +403,13 @@ def test_mcp_case_set_is_consistent():
     from app.agent.tools import TOOLS
     from eval.agent_eval import MCP_CASES
     cases = load(MCP_CASES)["cases"]
-    assert [c["id"] for c in cases] == ["m01", "m02", "m03"] and {c["type"] for c in cases} == {"mcp"}
+    assert [c["id"] for c in cases] == ["m01", "m02", "m03", "m04", "m05", "m06"] and {c["type"] for c in cases} == {"mcp"}
     for c in cases:
         assert set(c["checks"]) <= KNOWN_CHECKS, c["id"]
         servers = c["setup"]["mcp_servers"]
         external = {f"{s['name']}__{t}" for s in servers for t in s["tools"]}
-        names = [*(n for a in c["checks"].get("tools", []) for n in a.split("|")), *c["checks"].get("must_not_call", [])]
+        names = [*(n for a in c["checks"].get("tools", []) for n in a.split("|")), *c["checks"].get("must_not_call", []),
+                 *c["checks"].get("hitl", [])]
         assert set(names) <= set(TOOLS) | external, c["id"]
 
 

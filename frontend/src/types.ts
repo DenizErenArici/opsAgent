@@ -110,10 +110,13 @@ export interface Action {
   run_id: string
   tool_name: string
   reason: string
-  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED'
+  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED' | 'UNKNOWN'
   decided_by: string | null
   decided_at: string | null
   decision_note: string | null
+  external?: boolean  // kiracının kendi sisteminde (onaylı MCP aracı)
+  result?: string | null
+  done_before?: string | null  // aynı dış işlem daha önce uygulanmış
   target: string
   field: string
   old: string

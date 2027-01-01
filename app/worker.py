@@ -21,7 +21,7 @@ from app.core.db import SessionLocal
 from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import AgentRun, Article, Job
-from app.services import agent_runs, audit, crawler, docs, jobs, tenant_fns, webhooks
+from app.services import agent_runs, audit, crawler, docs, external_actions, jobs, tenant_fns, webhooks
 
 logger = logging.getLogger("opsagent.worker")
 
@@ -45,6 +45,7 @@ HANDLERS: dict[str, Callable[[Session, dict], None]] = {
     "agent_continue": _agent_continue,
     "reindex_article": _reindex_article,
     "webhook": webhooks.deliver,  # hata fırlatmaz, kendi takvimiyle yeniden kuyruğa koyar
+    "external_action": external_actions.execute,  # ağ hatası fırlatmaz; en çok bir kez gönderir (Aşama 11)
     "crawl": crawler.crawl,  # sayfa hatalarını kendisi yazar; bitince sonraki taramayı kuyruğa koyar
 }
 
@@ -53,6 +54,8 @@ POLL_SECONDS = 1.0
 
 def _fail_run(s: Session, payload: dict, error: str | None) -> None:
     """Ajan işi denemelerini bitirdiyse run "çalışıyor"da takılı kalmasın."""
+    if "action_id" in payload:
+        external_actions.give_up(s, payload, error)
     if "run_id" not in payload:
         return
     run = s.get(AgentRun, uuid.UUID(payload["run_id"]))

@@ -77,7 +77,8 @@ LABELS = {
     "INTERNAL_NOTE": "İç not",
     "HELP": "Yardım", "POLICY": "İç politika", "PUBLISHED": "Yayında",
     "WAITING_APPROVAL": "Onay bekliyor", "DONE": "Tamamlandı", "FAILED": "Başarısız",
-    "RUNNING": "Çalışıyor",
+    "RUNNING": "Çalışıyor", "APPROVED": "Onaylandı", "EXECUTED": "Uygulandı", "REJECTED": "Reddedildi",
+    "UNKNOWN": "Sonuç belirsiz (yeni panelden sonuçlandırın)",
 }
 templates.env.filters["label"] = lambda v: LABELS.get(str(v), str(v))
 templates.env.filters["sha256"] = lambda v: hashlib.sha256(str(v).encode()).hexdigest()  # taslak sürüm parmak izi

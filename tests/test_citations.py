@@ -82,7 +82,7 @@ def test_loop_accepts_second_time_without_draft():
 
 
 def test_wants_draft_only_for_draft_requests():
-    from app.services.agent_runs import wants_draft
+    from app.agent.tools import wants_draft
     assert wants_draft("Talep #5 için müşteriye cevap taslağı hazırla.")
     assert wants_draft("Talep 7'ye bir taslak yaz")
     assert not wants_draft("Talep #5'i özetle")

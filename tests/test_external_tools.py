@@ -29,7 +29,7 @@ def build_server() -> MCPServer:
         CALLS.append(customer_id)
         return f"Müşteri {customer_id}: 2026-11-03 449,00 TL ÖDENDİ"
 
-    @app.tool()
+    @app.tool(annotations=ToolAnnotations(read_only_hint=True))
     def lookup(phone: str) -> str:
         """Telefonla kayıt bul."""
         CALLS.append(phone)

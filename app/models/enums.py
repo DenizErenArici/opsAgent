@@ -78,6 +78,7 @@ class ActionStatus(StrEnum):
     REJECTED = "REJECTED"
     EXECUTED = "EXECUTED"
     FAILED = "FAILED"
+    UNKNOWN = "UNKNOWN"  # dış sisteme gitti, cevap gelmedi: insan sonuçlandırır
 
 
 class JobStatus(StrEnum):
@@ -113,7 +114,8 @@ TICKET_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
 
 ACTION_TRANSITIONS: dict[ActionStatus, set[ActionStatus]] = {
     ActionStatus.PENDING: {ActionStatus.APPROVED, ActionStatus.REJECTED},
-    ActionStatus.APPROVED: {ActionStatus.EXECUTED, ActionStatus.FAILED},
+    ActionStatus.APPROVED: {ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN},
+    ActionStatus.UNKNOWN: {ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED},
     ActionStatus.REJECTED: set(),
     ActionStatus.EXECUTED: set(),
     ActionStatus.FAILED: set(),
