@@ -29,12 +29,7 @@ export default function MailRules() {
   return (
     <DemoNote kind="mail">
       <PageHeader title={t('mail.title')} meta={t('mail.hint')} actions={<>{add}<Tour name="mail" ready={list.isSuccess} /></>} />
-      <Flow steps={[
-        { title: t('mail.flow.in'), text: t('mail.flow.inText') },
-        { title: t('mail.flow.pick'), text: t('mail.flow.pickText'), tone: 'accent' },
-        { title: t('mail.flow.approve'), text: t('mail.flow.approveText'), tone: 'wait' },
-        { title: t('mail.flow.out'), text: t('mail.flow.outText') },
-      ]} />
+      <Flow steps={(['in', 'pick', 'approve', 'out'] as const).map((k) => ({ title: t(`mail.flow.${k}`), text: t(`mail.flow.${k}Text`) }))} />
       {saved && <NextStep to="/mail" label={t('nav.mailInbox')} className="mb-6">{t('mail.savedNext')}</NextStep>}
       <Card tour="list">
         <div className="px-5 empty:hidden"><ErrorText error={toggle.error ?? remove.error} /></div>

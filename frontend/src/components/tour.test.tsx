@@ -9,7 +9,7 @@ import { me, mockApi, renderAt } from '../test/render'
 import type { Overview } from '../types'
 
 const overview: Overview = { pending_approvals: 0, open_tickets: 0, range_days: 30, getting_started: false, runs: 0, runs_prev: null, approval_wait_minutes: null,
-  runs_by_day: [], queue: [], heat: Array.from({ length: 7 }, () => Array(24).fill(0)), tools: [], waits: [], articles: [],
+  runs_by_day: [], queue: [], heat: Array.from({ length: 7 }, () => Array(24).fill(0)), topics: [], tools: [], waits: [], articles: [],
   funnel: { runs: 0, proposed: 0, approved: 0, executed: 0, failed: 0, undone: 0, rejected: 0, pending: 0 } }
 beforeEach(() => localStorage.removeItem('tour:main:1'))
 afterEach(() => vi.restoreAllMocks())

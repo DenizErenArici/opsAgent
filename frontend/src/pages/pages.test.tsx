@@ -227,12 +227,28 @@ const overview = {
     { kind: 'draft', id: '9', ticket_id: 5, run_id: null, title: 'Kısıtlama', detail: '', created_at: '2026-12-23T08:00:00Z', channel: 'WIDGET' },
     { kind: 'action', id: 'a1', ticket_id: 5, run_id: 'r1', title: 'Talep #5', detail: 'Durum: OPEN → RESOLVED', created_at: '2026-12-23T09:00:00Z', channel: 'SEED' },
   ],
+  topics: [{ category: 'PAYMENT', count: 120, open: 30, prev: 90 }, { category: 'ACCOUNT', count: 40, open: 5, prev: 55 }],
   heat, funnel: { runs: 10, proposed: 4, approved: 3, executed: 2, failed: 1, rejected: 1, pending: 0 },
   tools: [{ name: 'search_docs', calls: 7, median_ms: 1200, errors: 2 }], waits: [5, 30, 90, 600],
   articles: [{ id: 18, title: 'Otomatik ödeme', retrieved: 5, cited: 0 }, { id: 1, title: 'İade politikası', retrieved: 2, cited: 2 }],
 }
 
 describe('Overview', () => {
+  it('kanal ve kategori filtresi adrese ve isteğe girer, aralık korunur', async () => {
+    mockApi({ '/me': me('VIEWER'), '/overview': overview })
+    renderAt('/overview?range=90', '/overview', <Overview />)
+    await userEvent.selectOptions(await screen.findByLabelText('Kanal'), 'MAIL')
+    await userEvent.selectOptions(screen.getByLabelText('Kategori'), 'PAYMENT')
+    expect(await screen.findByRole('note')).toHaveTextContent('talebe bağlı')
+    expect(String(vi.mocked(fetch).mock.calls.at(-1)?.[0])).toContain('/overview?range=90&channel=MAIL&category=PAYMENT')
+  })
+  it('en çok gelen talepler: sayı, önceki döneme göre değişim, hâlâ açık', async () => {
+    mockApi({ '/me': me('VIEWER'), '/overview': overview })
+    renderAt('/overview', '/overview', <Overview />)
+    const row = async (name: string) => (await screen.findByText(name, { selector: 'li span' })).closest('li')!
+    expect(await row('Ödeme')).toHaveTextContent('120↑ +3030')
+    expect(await row('Hesap')).toHaveTextContent('40↓ −155')
+  })
   it('kuyruk bağlantıları, huni kayıpları, araç hataları ve ısı haritasının zirvesi', async () => {
     mockApi({ '/me': me('APPROVER'), '/overview': overview })
     renderAt('/overview', '/overview', <Overview />)
@@ -321,9 +337,10 @@ describe('Quality', () => {
       cost_by_day: [] } })
     renderAt('/quality', '/quality', <Quality />)
     expect(await screen.findByText('+0,19')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Görev başarısı 0,79, önceki 0,60' })).toBeInTheDocument()  // çubuk
     expect(screen.getByText('kararsız')).toBeInTheDocument()
     expect(screen.getByText('must_refuse')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /^plan/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Plan sorusu/ }))
     expect(screen.queryByText('Mars?')).toBeNull()
     expect(screen.getAllByText('Son 30 günde model çağrısı yok').length).toBeGreaterThan(0)
   })

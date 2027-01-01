@@ -229,6 +229,7 @@ export interface Overview {
   runs_by_day: DayRuns[]
   queue: QueueItem[]
   heat: number[][] // 7 gün (Pzt=0) × 24 saat
+  topics: { category: string; count: number; open: number; prev: number | null }[]
   funnel: Funnel
   tools: ToolUse[]
   waits: number[]
@@ -298,6 +299,7 @@ export interface CaseTrace {
 }
 export interface EvalCompare {
   a: ReportMeta; b: ReportMeta; metrics: Record<string, (number | null)[]>
+  by_type: Record<string, ([number, number] | null)[]>  // tür -> [A, B]; her biri [geçen, toplam] koşu
   cases: { id: string; task: string; a: boolean | null; b: boolean | null }[]
 }
 

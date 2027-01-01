@@ -128,7 +128,7 @@ describe('Karşılaştırma', () => {
   it('bozulan ve düzelen vakaları ayırır, vaka izine bağlar', async () => {
     mockApi({ '/me': me('VIEWER'), '/evals/compare': {
       a: meta('agent-1.json', 'aaa', 0.6), b: meta('agent-2.json', 'bbb', 0.7),
-      metrics: { task_success: [0.6, 0.7] },
+      metrics: { task_success: [0.6, 0.7] }, by_type: {},
       cases: [{ id: 'x', task: 'X görevi', a: true, b: false }, { id: 'y', task: 'Y görevi', a: false, b: true },
         { id: 'z', task: 'Z görevi', a: true, b: true }, { id: 'n', task: 'Yeni', a: null, b: true }] } })
     renderAt('/quality/compare?a=agent-1.json&b=agent-2.json', '/quality/compare', <EvalCompare />)
@@ -138,7 +138,22 @@ describe('Karşılaştırma', () => {
     expect(screen.getByRole('region', { name: 'Düzelenler' })).toHaveTextContent('Y görevi')
     expect(screen.getByText('x').closest('a')).toHaveAttribute('href', '/quality/traces/agent-2.json/x/0')
     expect(screen.queryByText('Z görevi')).toBeNull()
-    expect(screen.getByText('+10 puan')).toBeInTheDocument()
+  })
+
+  it('farkın yönünü ve iyi mi kötü mü olduğunu gösterir, iki sayı da görünür', async () => {
+    mockApi({ '/me': me('VIEWER'), '/evals/compare': {
+      a: meta('agent-1.json', 'a', 0.6), b: meta('agent-2.json', 'a', 0.7), cases: [],
+      metrics: { task_success: [0.6, 0.7], tool_accuracy: [0.9333, 0.8978], source_accuracy: [1, 0.9999], p95_ms: [30000, 23600] },
+      by_type: { rag: [[9, 9], [9, 9]], plan: [[3, 3], [2, 3]], mcp: [null, [1, 1]] } } })
+    renderAt('/quality/compare?a=agent-1.json&b=agent-2.json', '/quality/compare', <EvalCompare />)
+    const card = async (name: string) => (await screen.findByText(name, { selector: 'dt' })).parentElement!
+    expect(await card('Görev başarısı')).toHaveTextContent(/60,0% →70,0%\+10,0 puaniyileşme/)
+    expect(await card('Araç doğruluğu')).toHaveTextContent(/93,3% →89,8%−3,5 puangerileme/)
+    expect(await card('Kaynak doğruluğu')).toHaveTextContent(/Değişmedi/)
+    expect(await card('Görevlerin %95’inin bittiği süre (p95)')).toHaveTextContent(/30,0 sn →23,6 sn−6,4 sniyileşme/)  // sürede düşüş iyi
+    const types = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(types[0]).toMatch(/Plan sorusu.*3\/3 → 2\/3.*−33,3 puan/)  // en çok gerileyen üstte
+    expect(types[2]).toMatch(/Dış araç.*— → 1\/1$/)
   })
 })
 
@@ -165,7 +180,7 @@ describe('Eval izi', () => {
 describe('Yazdır', () => {
   it('düğme tarayıcının yazdırmasını açar', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})
-    mockApi({ '/me': me('VIEWER'), '/evals/compare': { a: meta('agent-1.json', 'a', 0.6), b: meta('agent-2.json', 'a', 0.7), metrics: {}, cases: [] } })
+    mockApi({ '/me': me('VIEWER'), '/evals/compare': { a: meta('agent-1.json', 'a', 0.6), b: meta('agent-2.json', 'a', 0.7), metrics: {}, by_type: {}, cases: [] } })
     renderAt('/quality/compare?a=agent-1.json&b=agent-2.json', '/quality/compare', <EvalCompare />)
     const { default: userEvent } = await import('@testing-library/user-event')
     await userEvent.click(await screen.findByRole('button', { name: 'Yazdır / PDF' }))
@@ -187,7 +202,7 @@ describe('Kıyaslanabilirlik', () => {
 
   it('vaka setleri farklıysa karşılaştırma uyarır', async () => {
     mockApi({ '/me': me('VIEWER'), '/evals/compare': { a: meta('agent-1.json', 'a', 0.6), b: meta('agent-2.json', 'a', 1, { case_set: 'small' }),
-      metrics: { task_success: [0.6, 1] }, cases: [] } })
+      metrics: { task_success: [0.6, 1] }, by_type: {}, cases: [] } })
     renderAt('/quality/compare?a=agent-1.json&b=agent-2.json', '/quality/compare', <EvalCompare />)
     expect(await screen.findByText(/Vaka setleri farklı/)).toBeInTheDocument()
   })

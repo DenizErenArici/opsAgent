@@ -120,7 +120,7 @@ function LineChart({ reports, metrics, baseline, max = 1, format, models, focus 
       <TipBox title={when(sel.created_at)}>
         {metrics.map((m) => {
           const v = sel.metrics[m]
-          return <TipRow key={m} swatch={colorOf(m).fill} label={t(`quality.metric.${m}`, m)} value={v == null ? '—' : format(v)} />
+          return <TipRow key={m} swatch={colorOf(m).fill} label={t(`quality.metric.${m}`, t(`evals.short.${m}`, m))} value={v == null ? '—' : format(v)} />
         })}
         {showBase && <TipRow label={t('evals.tipBaseline')} value={format(baseline!)} />}
         <TipRow swatch={models?.get(sel.model)?.cap} label={t('evals.tipModel')} value={sel.model} strong />
@@ -134,7 +134,7 @@ function LineChart({ reports, metrics, baseline, max = 1, format, models, focus 
   return (
     <div ref={box} className={SURFACE}>
       <ComposedChart width={measured || 640} height={200 + strip} data={rows} accessibilityLayer role="img"
-        aria-label={metrics.map((m) => t(`quality.metric.${m}`, m)).join(', ')}
+        aria-label={metrics.map((m) => t(`quality.metric.${m}`, t(`evals.m.${m}`, m))).join(', ')}
         margin={{ top: 10, right: multi ? 60 : 12, bottom: 0, left: 0 }}>
         <CartesianGrid {...GRID} />
         <XAxis {...AXIS} dataKey="i" type="number" domain={[-0.5, n - 0.5]} ticks={n > 1 ? [0, n - 1] : [0]}
@@ -232,6 +232,7 @@ export function EvalHistory() {
             <Card title={t('evals.p95')}>
               <figure className="px-5 pt-4 pb-3">
                 <LineChart key={cur[0]} reports={reports} metrics={['p95_ms']} max={p95} format={(v) => `${Math.round(v / 1000)} sn`} />
+                <figcaption className="mt-1 text-xs text-ink-3">{t('evals.p95Hint')}</figcaption>
               </figure>
             </Card>
           </div>

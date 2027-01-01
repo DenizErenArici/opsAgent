@@ -85,6 +85,14 @@ def test_compare_majority_and_missing_cases(reports):
     assert c["metrics"]["task_success"] == [0.5, 0.6]
 
 
+def test_compare_counts_runs_by_type(reports):
+    other = {**_row("r", 0), "type": "rag"}
+    crashed = {**_row("x", 2), "error": True}
+    _agent(reports, "agent-1a.json", [_row("x", 0), _row("x", 1, ["text"]), crashed])
+    _agent(reports, "agent-1b.json", [_row("x", 0), other])
+    assert er.compare("agent-1a.json", "agent-1b.json")["by_type"] == {"plan": [[1, 3], [1, 1]], "rag": [None, [1, 1]]}
+
+
 def test_tie_counts_as_fail(reports):
     _agent(reports, "agent-1a.json", [_row("x", 0), _row("x", 1, ["text"])], repeats=2)
     _agent(reports, "agent-1b.json", [_row("x", 0)])
@@ -118,7 +126,8 @@ def test_api_routes(client, reports):
     r = client.get("/api/v1/evals/reports/agent-1.json/cases/a/0").json()["data"]
     assert r["trace"][0]["tool_name"] == "search_docs"
     assert client.get("/api/v1/evals/reports/..%2Fagent-1.json").status_code == 404
-    assert client.get("/api/v1/evals/compare", params={"a": "agent-1.json", "b": "agent-1.json"}).status_code == 200
+    c = client.get("/api/v1/evals/compare", params={"a": "agent-1.json", "b": "agent-1.json"}).json()["data"]
+    assert c["by_type"] == {"plan": [[1, 1], [1, 1]]}
 
 
 def test_case_set_same_ids_any_order_differs_for_other_ids(reports):

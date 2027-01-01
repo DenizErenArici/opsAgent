@@ -138,12 +138,26 @@ def trace(name: str, case_id: str, repeat: int) -> dict:
             "trace": r.get("trace")}
 
 
+def _ok(r: dict) -> bool:
+    return not r.get("failed") and not r.get("error")
+
+
+def _by_type(d: dict) -> dict[str, list[int]]:
+    """Görev türü -> [geçen koşu, toplam koşu]. Oran değil sayı: 3 koşuluk türde 1 koşu 33 puan oynatır."""
+    out: dict[str, list[int]] = {}
+    for r in d.get("rows", []):
+        c = out.setdefault(r.get("type") or "?", [0, 0])
+        c[0] += _ok(r)
+        c[1] += 1
+    return out
+
+
 def _passes(d: dict) -> dict[str, tuple[str, bool]]:
     """Vaka -> (görev, çoğunlukta geçti mi). Eşitlik kaldı sayılır (ihtiyatlı)."""
     runs: dict[str, list[bool]] = {}
     tasks: dict[str, str] = {}
     for r in d.get("rows", []):
-        runs.setdefault(r["id"], []).append(not r.get("failed") and not r.get("error"))
+        runs.setdefault(r["id"], []).append(_ok(r))
         tasks.setdefault(r["id"], r.get("task", ""))
     return {k: (tasks[k], sum(v) * 2 > len(v)) for k, v in runs.items()}
 
@@ -155,5 +169,7 @@ def compare(a: str, b: str) -> dict:
     cases = [{"id": k, "task": (pa.get(k) or pb.get(k))[0],
               "a": pa[k][1] if k in pa else None, "b": pb[k][1] if k in pb else None}
              for k in sorted(pa.keys() | pb.keys())]
+    ta, tb = _by_type(da), _by_type(db)
     return {"a": ma, "b": mb, "cases": cases,
+            "by_type": {k: [ta.get(k), tb.get(k)] for k in sorted(ta.keys() | tb.keys())},
             "metrics": {k: [ma["metrics"].get(k), mb["metrics"].get(k)] for k in ma["metrics"]}}

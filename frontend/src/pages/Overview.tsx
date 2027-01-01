@@ -12,6 +12,11 @@ import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth } from '../ui'
 
 const LONG = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
 const RANGES = ['7', '30', '90', 'all'] as const
+// Talebin alanları; değerler adres çubuğunda, sayfa yenilense de aynı görünüm.
+const FILTERS = [
+  { key: 'channel', values: ['WIDGET', 'MAIL', 'PANEL', 'SEED'] },
+  { key: 'category', values: ['PAYMENT', 'BILLING', 'INTEGRATION', 'ACCOUNT', 'OTHER'] },
+] as const
 type Range = (typeof RANGES)[number]
 
 export default function Overview() {
@@ -19,21 +24,36 @@ export default function Overview() {
   const [params, setParams] = useSearchParams()
   const asked = params.get('range')
   const range: Range = RANGES.find((r) => r === asked) ?? '30'
+  const filters = new URLSearchParams(FILTERS.flatMap((f) => { const v = params.get(f.key); return v ? [[f.key, v]] : [] }))
+  const set = (k: string, v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(k, v)
+    else next.delete(k)
+    setParams(next, { replace: true })
+  }
   // Ana ekran yarım dakikada bir tazelenir: kuyruk başkalarının onayıyla da değişir.
   // Aralık değişirken eski veri yerinde kalır (sayfa boşalıp dolmaz).
   const q = useQuery({
-    queryKey: ['overview', range], queryFn: () => api.get<Data>(`/overview?range=${range}`),
+    queryKey: ['overview', range, filters.toString()], queryFn: () => api.get<Data>(`/overview?${new URLSearchParams([['range', range], ...filters])}`),
     refetchInterval: 30_000, placeholderData: keepPreviousData,
   })
   const span = t(`overview.span.${range}`)
   return (
     <>
       <PageHeader title={t('overview.title')} meta={LONG.format(new Date())}
-        actions={<><RangePicker value={range} onChange={(r) => setParams(r === '30' ? {} : { range: r }, { replace: true })} /><Tour name="main" ready={q.isSuccess} /></>} />
+        actions={<>
+          {FILTERS.map((f) => (
+            <select key={f.key} className="control" aria-label={t(`overview.filter.${f.key}`)} value={params.get(f.key) ?? ''} onChange={(e) => set(f.key, e.target.value)}>
+              <option value="">{t(`overview.filter.${f.key}All`)}</option>
+              {f.values.map((v) => <option key={v} value={v}>{t(`${f.key}.${v}`)}</option>)}
+            </select>
+          ))}
+          <RangePicker value={range} onChange={(r) => set('range', r === '30' ? '' : r)} /><Tour name="main" ready={q.isSuccess} /></>} />
       <Loader q={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
             {d.getting_started && <GettingStarted />}
+            {filters.size > 0 && <p role="note" className="text-[13px] text-ink-3">{t('overview.filter.note')}</p>}
             <Stats d={d} span={span} />
             {/* Isı haritası satırın yüksekliğini belirler; kuyruk aynı yükseklikte kalır, uzarsa içinde kayar. */}
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -47,10 +67,11 @@ export default function Overview() {
               </div>
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
+              <Topics topics={d.topics} span={span} />
               <FunnelCard f={d.funnel} span={span} />
               <Tools tools={d.tools} span={span} />
-              <Waits waits={d.waits} pending={d.queue.map((i) => i.created_at)} span={span} />
               <Articles articles={d.articles} span={span} />
+              <Waits waits={d.waits} pending={d.queue.map((i) => i.created_at)} span={span} className="lg:col-span-2" />
             </div>
           </div>
         )}
@@ -185,6 +206,44 @@ function Heat({ grid, span }: { grid: number[][]; span: string }) {
   )
 }
 
+// Müşteriler en çok ne için yazıyor. Artış iyi ya da kötü sayılmaz, bu yüzden değişim renksiz.
+function Topics({ topics, span }: { topics: Data['topics']; span: string }) {
+  const { t } = useTranslation()
+  const top = Math.max(1, ...topics.map((x) => x.count))
+  const cols = 'grid grid-cols-[minmax(0,1fr)_56px_88px_72px] gap-3'
+  const diff = (x: Data['topics'][number]) => {
+    if (x.prev === null) return '—'
+    const n = x.count - x.prev
+    return n === 0 ? '0' : `${n > 0 ? '↑ +' : '↓ −'}${Math.abs(n).toLocaleString('tr-TR')}`
+  }
+  return (
+    <Card title={t('overview.topicsTitle')} actions={<Mono>{span}</Mono>}>
+      {topics.length === 0 ? <Empty>{t('overview.heatEmpty')}</Empty> : (
+        <ul className="px-5 pb-3">
+          <li className={cn(cols, 'py-2 text-xs text-ink-3')}>
+            <span>{t('overview.topicCol')}</span><span className="text-right">{t('overview.topicCount')}</span>
+            <span className="text-right">{t('overview.topicPrev')}</span><span className="text-right">{t('overview.topicOpen')}</span>
+          </li>
+          {topics.map((x) => (
+            <li key={x.category} className={cn(cols, 'items-baseline border-t border-line py-2.5')}>
+              <span className="min-w-0">
+                <span className="text-[13px]">{t(`category.${x.category}`)}</span>
+                <svg aria-hidden viewBox="0 0 100 3" preserveAspectRatio="none" className="mt-2 block h-[3px] w-full">
+                  <rect width={100} height={3} className="fill-raised" />
+                  <rect width={(x.count / top) * 100} height={3} className="fill-ink-2" />
+                </svg>
+              </span>
+              <Mono className="text-right text-ink">{x.count.toLocaleString('tr-TR')}</Mono>
+              <Mono className="text-right">{diff(x)}</Mono>
+              <Mono className="text-right">{x.open.toLocaleString('tr-TR')}</Mono>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
 const FUNNEL = ['runs', 'proposed', 'approved', 'executed'] as const
 
 // Huni: sayıların yanında kaybın sebebi (reddedildi, bekliyor, uygulanamadı) yazar; çıplak çubuk değil.
@@ -197,7 +256,7 @@ function FunnelCard({ f, span }: { f: Funnel; span: string }) {
       <span>{t('overview.rejected', { n: f.rejected })}</span>
       {f.pending > 0 && <Dot tone="wait">{t('overview.waitingN', { n: f.pending })}</Dot>}
     </>,
-    f.failed + f.undone === 0 ? <span>{t('overview.allExecuted')}</span> : (
+    f.failed + f.undone === 0 ? f.approved > 0 && <span>{t('overview.allExecuted')}</span> : (
       <>
         {f.failed > 0 && <Dot tone="bad">{t('overview.failedN', { n: f.failed })}</Dot>}
         {f.undone > 0 && <span>{t('overview.undoneN', { n: f.undone })}</span>}
@@ -368,13 +427,17 @@ function Waits({ waits, pending, span, className }: { waits: number[]; pending: 
               ))}
             </g>
           )}
-          {sorted.length > 0 && ([[q(0.5), `${t('overview.median')} ${fmtMin(q(0.5))}`, 'end', -5], [q(0.9), `p90 ${fmtMin(q(0.9))}`, 'start', 5]] as const)
-            .map(([v, label, anchor, dx]) => (
-              <g key={label}>
+          {sorted.length > 0 && ([[q(0.5), `${t('overview.median')} ${fmtMin(q(0.5))}`, 'end', -5], [q(0.9), t('overview.p90', { v: fmtMin(q(0.9)) }), 'start', 5]] as const)
+            .map(([v, label, side, gap]) => {
+              // Sağda yer yoksa yazı çizginin soluna ve bir satır yukarı geçer (ortanca yazısıyla çakışmaz).
+              const flip = side === 'start' && X(v) + 170 > W
+              return (
+              <g key={side}>
                 <line x1={X(v)} x2={X(v)} y1={TOP - 12} y2={TOP + BAND} className="stroke-ink" />
-                <text x={X(v) + dx} y={TOP - 4} textAnchor={anchor} className="fill-ink text-[11px] font-medium">{label}</text>
+                <text x={X(v) + (flip ? -gap : gap)} y={flip ? TOP - 18 : TOP - 4} textAnchor={flip ? 'end' : side} className="fill-ink text-[11px] font-medium">{label}</text>
               </g>
-            ))}
+              )
+            })}
           {sel !== null && (
             <line x1={X(sel)} x2={X(sel)} y1={TOP - 12} y2={AX} className="stroke-accent" strokeWidth={1} strokeDasharray="3 3" />
           )}

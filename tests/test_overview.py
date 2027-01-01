@@ -87,6 +87,67 @@ def test_heat_is_weekday_by_hour_within_range(as_role, db):
     assert sum(map(sum, after["all"])) - sum(map(sum, before["all"])) == 2
 
 
+def test_topics_count_range_previous_period_and_open(as_role, db):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.models.tables import Customer, Ticket
+    c = as_role(Role.VIEWER)
+    find = lambda r: next((t for t in _overview(c, r)["topics"] if t["category"] == "OTHER"),  # noqa: E731
+                          {"count": 0, "open": 0, "prev": 0})
+    before, before_all = find("7"), find("all")
+    cust = db.scalar(select(Customer.id).limit(1))
+    now = datetime.now(timezone.utc)
+    for age, status in ((1, "OPEN"), (2, "RESOLVED"), (10, "OPEN")):  # ikisi bu hafta, biri önceki hafta
+        db.add(Ticket(customer_id=cust, subject="s", body="b", category="OTHER", priority="LOW", status=status,
+                      created_at=now - timedelta(days=age)))
+    db.flush()
+    after = find("7")
+    assert (after["count"] - before["count"], after["open"] - before["open"], after["prev"] - before["prev"]) == (2, 1, 1)
+    assert find("all")["count"] == before_all["count"] + 3 and find("all")["prev"] is None
+    counts = [t["count"] for t in _overview(c, "all")["topics"]]
+    assert counts == sorted(counts, reverse=True)
+
+
+def test_channel_and_category_filter_every_card(as_role, db):
+    from app.models.tables import AgentStep, PendingAction, Ticket
+    c = as_role(Role.VIEWER)
+
+    def get(**params):
+        r = c.get("/api/v1/overview", params={"range": "7", **params})
+        assert r.status_code == 200
+        return r.json()["data"]
+    mail, other = {"channel": "MAIL", "category": "ACCOUNT"}, {"channel": "MAIL", "category": "BILLING"}
+    before, before_other = get(**mail), get(**other)
+    cust = tickets_service.search_tickets(db, limit=1)[0].customer_id
+    t = Ticket(customer_id=cust, subject="s", body="b", category="ACCOUNT", priority="LOW", channel="MAIL")
+    db.add(t)
+    db.flush()
+    tickets_service.add_message(db, t.id, kind=MessageKind.DRAFT, author="OpsAgent", body="x")
+    linked = AgentRun(question="bağlı", model="test", target_ticket_id=t.id)
+    free = AgentRun(question="bağsız", model="test")
+    db.add_all([linked, free])
+    db.flush()
+    db.add(AgentStep(run_id=linked.id, step_no=1, type="TOOL_CALL", tool_name="get_ticket", input={}, output={}))
+    db.add(AgentStep(run_id=free.id, step_no=1, type="TOOL_CALL", tool_name="get_ticket", input={}, output={}))
+    args = {"ticket_id": t.id, "status": "RESOLVED"}
+    db.add(PendingAction(run_id=free.id, tool_name="update_ticket_status", args=args, reason="r"))
+    db.add(PendingAction(run_id=free.id, tool_name="dis__arac", args={"ticket_id": "abc"}, reason="r"))  # sayı değil
+    db.flush()
+    after = get(**mail)
+    grew = lambda f: f(after) - f(before)  # noqa: E731
+    calls = lambda d: sum(x["calls"] for x in d["tools"])  # noqa: E731
+    assert grew(lambda d: d["open_tickets"]) == grew(lambda d: sum(map(sum, d["heat"]))) == 1
+    assert [x["category"] for x in after["topics"]] == ["ACCOUNT"]
+    assert grew(lambda d: d["runs"]) == grew(lambda d: d["funnel"]["runs"]) == grew(calls) == 1  # bağsız görev sayılmaz
+    assert grew(lambda d: d["pending_approvals"]) == grew(lambda d: len(d["queue"])) == 2  # taslak + talebe öneri
+    keep = ("open_tickets", "runs", "pending_approvals", "topics", "heat", "tools", "funnel", "waits", "articles")
+    after_other = get(**other)
+    assert {k: after_other[k] for k in keep} == {k: before_other[k] for k in keep}  # başka kategori etkilenmez
+    assert c.get("/api/v1/overview", params={"channel": "FAX"}).status_code == 422
+
+
 def test_range_counts_runs_and_previous_period(as_role, db):
     """Görev sayısı aralığa göre; 'önceki' aynı uzunluktaki bir önceki dönem; 'all'da önceki yok."""
     from datetime import datetime, timedelta, timezone

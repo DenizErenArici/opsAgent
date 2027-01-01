@@ -41,6 +41,13 @@ class ToolUse(BaseModel):
     errors: int
 
 
+class TopicCount(BaseModel):
+    category: str
+    count: int  # aralıkta gelen talep
+    open: int  # bunlardan hâlâ açık olan
+    prev: int | None  # aynı uzunluktaki önceki dönemde gelen; tümünde yok
+
+
 class ArticleUse(BaseModel):
     id: int
     title: str
@@ -59,6 +66,7 @@ class OverviewOut(BaseModel):
     runs_by_day: list[DayRuns]
     queue: list[QueueItem]
     heat: list[list[int]]  # 7 gün (Pzt=0) × 24 saat, yerel saat (Europe/Istanbul)
+    topics: list[TopicCount]  # en çok talep gelen kategoriler
     funnel: Funnel
     tools: list[ToolUse]
     waits: list[float]  # aralıkta karar verilen işlemlerin bekleme süreleri (dk)

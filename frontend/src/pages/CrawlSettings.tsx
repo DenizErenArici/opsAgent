@@ -6,7 +6,7 @@ import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
 import { Tour } from '../components/Tour'
 import type { CrawlSource } from '../types'
-import { Badge, Button, Card, ErrorText, Field, Loader, Mono, NextStep, PageHeader, Spinner, Switch, when } from '../ui'
+import { Badge, Button, Card, ErrorText, Field, Flow, Loader, Mono, NextStep, PageHeader, Spinner, Switch, when } from '../ui'
 
 // Sadece sahip. Adres sunucuda SSRF kontrolünden geçer (app/core/egress.py); tarama worker'da (app/services/crawler.py).
 export default function CrawlSettings() {
@@ -22,7 +22,9 @@ export default function CrawlSettings() {
   return (
     <DemoNote kind="egress">
       <PageHeader title={t('crawl.title')} meta={t('crawl.hint')} actions={<Tour name="crawl" ready={q.isSuccess} />} />
-      <div className="flex max-w-3xl flex-col gap-4">
+      <Flow steps={(['save', 'scan', 'cite'] as const).map((k) => ({ title: t(`crawl.flow.${k}`), text: t(`crawl.flow.${k}Text`) }))} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="flex flex-col gap-4">
         {scan === 'done' && <NextStep to="/articles" label={t('crawl.openArticles')}>{t('crawl.done')}</NextStep>}
         <Loader q={q}>{(src) => (
           <>
@@ -31,7 +33,26 @@ export default function CrawlSettings() {
           </>
         )}</Loader>
       </div>
+      <Rules />
+      </div>
     </DemoNote>
+  )
+}
+
+/** Yeniden taramada makalelere ne olur (kurallar app/services/crawler.py'de). */
+function Rules() {
+  const { t } = useTranslation()
+  return (
+    <Card title={t('crawl.rules.title')}>
+      <dl className="divide-y divide-line px-5">
+        {(['changed', 'gone', 'down', 'hidden', 'edit'] as const).map((k) => (
+          <div key={k} className="py-3.5">
+            <dt className="text-[13px] font-medium text-ink">{t(`crawl.rules.${k}`)}</dt>
+            <dd className="mt-0.5 text-[13px] leading-5 text-ink-3">{t(`crawl.rules.${k}Text`)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   )
 }
 

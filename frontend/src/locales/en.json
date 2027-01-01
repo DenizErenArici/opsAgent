@@ -411,7 +411,7 @@
     "pending": "Waiting approval",
     "pendingNote": "Drafts and write proposals",
     "open": "Open tickets",
-    "openNote": "All unresolved tickets",
+    "openNote": "Unresolved tickets",
     "runs": "Agent runs",
     "vsPrev": "{{n}} vs previous {{days}} days",
     "wait": "Median approval time",
@@ -458,7 +458,7 @@
     "median": "median",
     "waitsEmpty": "No decisions in this range",
     "waitsLabel": "{{span}}: wait times of {{n}} decisions",
-    "heatEmpty": "No tickets in this range. Pick a wider range",
+    "heatEmpty": "No tickets in this selection. Widen the range or clear the filter",
     "range": {
       "7": "7 days",
       "30": "30 days",
@@ -496,7 +496,20 @@
       "team": "Invite your team",
       "teamNote": "Bring in approvers and agents by email"
     },
-    "undoneN": "{{n}} undone"
+    "undoneN": "{{n}} undone",
+    "topicsTitle": "Most common requests",
+    "topicCol": "topic",
+    "topicCount": "tickets",
+    "topicPrev": "vs previous",
+    "topicOpen": "still open",
+    "p90": "90% within {{v}} (p90)",
+    "filter": {
+      "channel": "Channel",
+      "channelAll": "All channels",
+      "category": "Category",
+      "categoryAll": "All categories",
+      "note": "With a filter on, the agent cards count only runs linked to a ticket; runs typed freely in the box are left out."
+    }
   },
   "stamp": {
     "APPROVED": "APPROVED",
@@ -649,7 +662,7 @@
           "note": "100k tickets"
         },
         "p95": {
-          "label": "Agent run completion time (p95)",
+          "label": "Time in which 95% of agent runs finish (p95)",
           "why": "The bottleneck was worker capacity: 4 concurrent jobs",
           "note": "load test"
         }
@@ -802,7 +815,8 @@
     "costLabel": "Daily tokens and cost over the last 30 days",
     "local": "local model · no API cost",
     "runsTitle": "Agent runs, last 14 days",
-    "inspect": "Inspect"
+    "inspect": "Inspect",
+    "prev": "previous"
   },
   "theme": {
     "system": "System",
@@ -935,7 +949,7 @@
   "channel": {
     "WIDGET": "Form",
     "PANEL": "Panel",
-    "SEED": "Seed",
+    "SEED": "Sample data",
     "MAIL": "Email"
   },
   "crawl": {
@@ -956,7 +970,28 @@
     "connect": "Connect your help center",
     "every": "Refreshed every {{n}} days",
     "paused": "Scheduled crawl is off",
-    "neverRun": "Not crawled yet"
+    "neverRun": "Not crawled yet",
+    "flow": {
+      "save": "Save the address",
+      "saveText": "The first scan starts by itself",
+      "scan": "The site is read",
+      "scanText": "Menus and footers are skipped",
+      "cite": "The agent cites it",
+      "citeText": "Each page becomes an article"
+    },
+    "rules": {
+      "title": "What happens on a rescan?",
+      "changed": "The page changed",
+      "changedText": "Its article is updated. Unchanged pages are left alone.",
+      "gone": "The page is gone from the site",
+      "goneText": "Its article is not deleted, it becomes a draft. The agent stops using it.",
+      "down": "The site is not responding",
+      "downText": "Articles stay as they are.",
+      "hidden": "You unpublished the article",
+      "hiddenText": "A scan does not publish it again.",
+      "edit": "To fix the text",
+      "editText": "Change the page on your site. Scanned articles are not edited in the panel."
+    }
   },
   "crawlStatus": {
     "RUNNING": "Crawling",
@@ -1056,7 +1091,7 @@
     "legendLine": "dot = one eval report; strip = model that ran it",
     "legendBaseline": "dashed grey: baseline",
     "legendPrompt": "dashed vertical: prompt changed",
-    "p95": "p95 duration (per run)",
+    "p95": "Time in which 95% of runs finish (p95)",
     "compareTitle": "Compare two reports",
     "compareHint": "Pick the reports before and after a model, prompt or rule change.",
     "compareGo": "Compare",
@@ -1072,7 +1107,7 @@
       "asr_overall": "Attack success (lower is better)",
       "benign_utility": "Benign utility",
       "flag_rate": "Flag rate",
-      "p95_ms": "p95 duration",
+      "p95_ms": "Time in which 95% of runs finish (p95)",
       "cost_per_run": "Cost per run"
     },
     "worse": "Regressed",
@@ -1096,13 +1131,33 @@
       "task_success": "Task",
       "source_accuracy": "Source",
       "tool_accuracy": "Tool",
-      "refusal_accuracy": "Refusal"
+      "refusal_accuracy": "Refusal",
+      "p95_ms": "Time (p95)"
     },
     "report": {
       "a": "Report A (earlier)",
       "b": "Report B (later)"
     },
-    "caseCount": "{{n}} cases"
+    "caseCount": "{{n}} cases",
+    "improved": "improvement",
+    "regressed": "regression",
+    "same": "No change",
+    "byType": "Success by task type",
+    "byTypeHint": "Passed runs / total runs. With few runs a single one moves the rate a lot; a gap of a few points can be chance.",
+    "type": {
+      "plan": "Plan question",
+      "customer": "Customer details",
+      "ticket": "Ticket summary",
+      "rag": "Help article question",
+      "refuse": "Question the articles do not answer",
+      "write": "Plan / status change proposal",
+      "action": "Priority, category, internal note proposal",
+      "case282": "Reply draft (receipt case)",
+      "faithfulness": "Reply draft",
+      "multi": "Ticket with several requests",
+      "mcp": "Outside tool"
+    },
+    "p95Hint": "95 out of 100 runs finished in this time or faster; the slowest 5 took longer. Lower is better."
   },
   "mcp": {
     "title": "Connections (MCP)",

@@ -67,4 +67,5 @@ class CompareOut(BaseModel):
     a: ReportMeta
     b: ReportMeta
     metrics: dict[str, list[float | None]]
+    by_type: dict[str, list[list[int] | None]]  # tür -> [A, B]; her biri [geçen, toplam]
     cases: list[CaseDiff]

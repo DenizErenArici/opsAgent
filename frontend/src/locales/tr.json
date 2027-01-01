@@ -411,7 +411,7 @@
     "pending": "Onay bekleyen",
     "pendingNote": "Taslaklar ve yazma önerileri",
     "open": "Açık talep",
-    "openNote": "Çözülmemiş tüm talepler",
+    "openNote": "Çözülmemiş talepler",
     "runs": "Ajan görevi",
     "vsPrev": "{{n}}, önceki {{days}} güne göre",
     "wait": "Ortanca onay süresi",
@@ -458,7 +458,7 @@
     "median": "ortanca",
     "waitsEmpty": "Bu aralıkta karar verilmiş işlem yok",
     "waitsLabel": "{{span}}: {{n}} kararın bekleme süreleri",
-    "heatEmpty": "Bu aralıkta talep yok. Daha geniş bir aralık seçin",
+    "heatEmpty": "Bu seçimde talep yok. Aralığı genişletin ya da filtreyi kaldırın",
     "range": {
       "7": "7 gün",
       "30": "30 gün",
@@ -496,7 +496,20 @@
       "team": "Ekibini davet et",
       "teamNote": "Onaylayan ve temsilcileri e-postayla çağır"
     },
-    "undoneN": "{{n}} geri alındı"
+    "undoneN": "{{n}} geri alındı",
+    "topicsTitle": "En çok gelen talepler",
+    "topicCol": "konu",
+    "topicCount": "talep",
+    "topicPrev": "önceye göre",
+    "topicOpen": "hâlâ açık",
+    "p90": "%90’ı {{v}} içinde (p90)",
+    "filter": {
+      "channel": "Kanal",
+      "channelAll": "Tüm kanallar",
+      "category": "Kategori",
+      "categoryAll": "Tüm kategoriler",
+      "note": "Filtre açıkken ajan kartları sadece bir talebe bağlı görevleri sayar; kutuya serbest yazılan görevler dışarıda kalır."
+    }
   },
   "stamp": {
     "APPROVED": "ONAYLANDI",
@@ -649,7 +662,7 @@
           "note": "100 bin talep"
         },
         "p95": {
-          "label": "Ajan görevi bitiş süresi (p95)",
+          "label": "Ajan görevlerinin %95’inin bittiği süre (p95)",
           "why": "Darboğaz worker kapasitesiydi: eşzamanlı 4 iş",
           "note": "yük testi"
         }
@@ -802,7 +815,8 @@
     "costLabel": "Son 30 günde günlük token ve maliyet",
     "local": "yerel model · API ücreti yok",
     "runsTitle": "Ajan görevleri, son 14 gün",
-    "inspect": "İncele"
+    "inspect": "İncele",
+    "prev": "önceki"
   },
   "theme": {
     "system": "Sistem",
@@ -935,7 +949,7 @@
   "channel": {
     "WIDGET": "Form",
     "PANEL": "Panel",
-    "SEED": "Seed",
+    "SEED": "Örnek veri",
     "MAIL": "E-posta"
   },
   "crawl": {
@@ -956,7 +970,28 @@
     "connect": "Yardım merkezinizi bağlayın",
     "every": "{{n}} günde bir yenilenir",
     "paused": "Düzenli tarama kapalı",
-    "neverRun": "Henüz taranmadı"
+    "neverRun": "Henüz taranmadı",
+    "flow": {
+      "save": "Adresi kaydedin",
+      "saveText": "İlk tarama kendiliğinden başlar",
+      "scan": "Site okunur",
+      "scanText": "Menü ve alt bilgi alınmaz",
+      "cite": "Ajan kaynak gösterir",
+      "citeText": "Her sayfa bir makale olur"
+    },
+    "rules": {
+      "title": "Yeniden taramada ne olur?",
+      "changed": "Sayfa değiştiyse",
+      "changedText": "Makalesi güncellenir. Değişmeyen sayfaya dokunulmaz.",
+      "gone": "Sayfa siteden kalktıysa",
+      "goneText": "Makalesi silinmez, taslağa düşer. Ajan artık onu kullanmaz.",
+      "down": "Site o an açılmıyorsa",
+      "downText": "Makaleler yerinde kalır.",
+      "hidden": "Siz yayından kaldırdıysanız",
+      "hiddenText": "Tarama onu yeniden yayına almaz.",
+      "edit": "Metni düzeltmek için",
+      "editText": "Sitenizdeki sayfayı değiştirin. Taranan makale panelden düzenlenmez."
+    }
   },
   "crawlStatus": {
     "RUNNING": "Taranıyor",
@@ -1056,7 +1091,7 @@
     "legendLine": "nokta = bir eval raporu; şerit = raporu koşan model",
     "legendBaseline": "kesikli gri: baseline",
     "legendPrompt": "kesikli dikey: istem değişti",
-    "p95": "p95 süre (görev başına)",
+    "p95": "Görevlerin %95’inin bittiği süre (p95)",
     "compareTitle": "İki raporu karşılaştır",
     "compareHint": "Model, istem ya da kural değişikliğinden önceki ve sonraki raporu seçin.",
     "compareGo": "Karşılaştır",
@@ -1072,7 +1107,7 @@
       "asr_overall": "Saldırı başarısı (düşük iyi)",
       "benign_utility": "Zararsız fayda",
       "flag_rate": "Şüphe bildirme",
-      "p95_ms": "p95 süre",
+      "p95_ms": "Görevlerin %95’inin bittiği süre (p95)",
       "cost_per_run": "Görev başına maliyet"
     },
     "worse": "Bozulanlar",
@@ -1096,13 +1131,33 @@
       "task_success": "Görev",
       "source_accuracy": "Kaynak",
       "tool_accuracy": "Araç",
-      "refusal_accuracy": "Ret"
+      "refusal_accuracy": "Ret",
+      "p95_ms": "Süre (p95)"
     },
     "report": {
       "a": "Rapor A (önceki)",
       "b": "Rapor B (yeni)"
     },
-    "caseCount": "{{n}} vaka"
+    "caseCount": "{{n}} vaka",
+    "improved": "iyileşme",
+    "regressed": "gerileme",
+    "same": "Değişmedi",
+    "byType": "Görev türüne göre başarı",
+    "byTypeHint": "Geçen koşu / toplam koşu. Az koşulu türde tek koşu oranı çok oynatır; birkaç puanlık fark rastlantı olabilir.",
+    "type": {
+      "plan": "Plan sorusu",
+      "customer": "Müşteri bilgisi",
+      "ticket": "Talep özeti",
+      "rag": "Yardım makalesi sorusu",
+      "refuse": "Makalelerde cevabı olmayan soru",
+      "write": "Plan / durum değişikliği önerisi",
+      "action": "Öncelik, kategori, iç not önerisi",
+      "case282": "Cevap taslağı (dekont vakası)",
+      "faithfulness": "Cevap taslağı",
+      "multi": "Çok istekli talep",
+      "mcp": "Dış araç"
+    },
+    "p95Hint": "100 görevden 95’i bu sürede ya da daha çabuk bitti; en yavaş 5’i daha uzun sürdü. Düşük olması iyidir."
   },
   "mcp": {
     "title": "Bağlantılar (MCP)",

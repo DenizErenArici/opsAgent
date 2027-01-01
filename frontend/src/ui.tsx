@@ -197,14 +197,13 @@ export function Switch({ label, hideLabel, className, ...props }: { label: strin
   )
 }
 
-/** Sayfanın işleyişi tek bakışta: numaralı adımlar. tone: insanın karar verdiği adım amber. */
-export function Flow({ steps }: { steps: { title: string; text?: string; tone?: 'accent' | 'wait' }[] }) {
+/** Sayfanın işleyişi tek bakışta: numaralı adımlar. */
+export function Flow({ steps }: { steps: { title: string; text?: string }[] }) {
   return (
     <ol className="mb-6 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-flow-col sm:auto-cols-fr">
       {steps.map((s, i) => (
-        <li key={s.title} className={cn('flex gap-3 bg-card px-4 py-3.5', s.tone === 'accent' && 'shadow-[inset_0_2px_0_var(--color-accent)]', s.tone === 'wait' && 'shadow-[inset_0_2px_0_var(--color-wait)]')}>
-          <span aria-hidden className={cn('mt-px grid size-5 shrink-0 place-items-center rounded-full bg-raised font-mono text-[11px] text-ink-2',
-            s.tone === 'accent' && 'bg-accent-soft text-accent-ink', s.tone === 'wait' && 'bg-wait-soft text-wait')}>{i + 1}</span>
+        <li key={s.title} className="flex gap-3 bg-card px-4 py-3.5">
+          <span aria-hidden className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-raised font-mono text-[11px] text-ink-2">{i + 1}</span>
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-ink">{s.title}</p>
             {s.text && <p className="mt-0.5 text-xs leading-4 text-ink-3">{s.text}</p>}
