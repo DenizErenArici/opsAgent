@@ -10,12 +10,13 @@ from app.models.tables import Ticket
 class TicketUpdate(BaseModel):
     status: TicketStatus | None = None
     priority: Priority | None = None
+    category: TicketCategory | None = None
 
     @model_validator(mode="after")
     def at_least_one(self):
         # Boş PATCH sessizce "başarılı" dönmesin; istemci büyük ihtimalle bir şey unuttu.
-        if self.status is None and self.priority is None:
-            raise ValueError("status veya priority alanlarından en az biri gerekli")
+        if self.status is None and self.priority is None and self.category is None:
+            raise ValueError("status, priority veya category alanlarından en az biri gerekli")
         return self
 
 

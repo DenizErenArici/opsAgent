@@ -72,7 +72,7 @@ export default function TicketDetail() {
                 <form className="flex flex-col gap-3 p-5" onSubmit={(e) => {
                   e.preventDefault()
                   const f = new FormData(e.currentTarget)
-                  update.mutate({ status: f.get('status'), priority: f.get('priority') })
+                  update.mutate({ status: f.get('status'), priority: f.get('priority'), category: f.get('category') })
                 }}>
                   <fieldset disabled={!can(me, 'AGENT')} className="flex flex-col gap-3">
                     <Field label={t('tickets.status')}>
@@ -83,6 +83,11 @@ export default function TicketDetail() {
                     <Field label={t('tickets.priority')}>
                       <select name="priority" defaultValue={tk.priority} className="control">
                         {['HIGH', 'MEDIUM', 'LOW'].map((s) => <option key={s} value={s}>{t(`priority.${s}`)}</option>)}
+                      </select>
+                    </Field>
+                    <Field label={t('ticket.category')}>
+                      <select name="category" defaultValue={tk.category} className="control">
+                        {['BILLING', 'PAYMENT', 'INTEGRATION', 'ACCOUNT', 'OTHER'].map((s) => <option key={s} value={s}>{t(`category.${s}`)}</option>)}
                       </select>
                     </Field>
                     {can(me, 'AGENT') && <div><Button type="submit" disabled={update.isPending}>{t('ticket.update')}</Button></div>}

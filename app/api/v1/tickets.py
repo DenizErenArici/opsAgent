@@ -55,7 +55,8 @@ def get_ticket(ticket_id: int, s: SessionDep):
 
 @router.patch("/{ticket_id}", response_model=ApiResponse[TicketDetail], dependencies=[Depends(require(Role.AGENT))])
 def update_ticket(ticket_id: int, payload: TicketUpdate, s: SessionDep):
-    service.update_ticket(s, ticket_id, status=payload.status, priority=payload.priority)
+    service.update_ticket(s, ticket_id, status=payload.status, priority=payload.priority,
+                          category=payload.category)
     return ok(_detail(s, ticket_id))
 
 
