@@ -8,6 +8,13 @@ import { EvalHistory, OtherEvals } from './EvalDashboard'
 
 afterEach(() => vi.restoreAllMocks())
 
+// Dört metrik açık başlar; baseline ve tek çizgi sadece bir metrik kalınca.
+const only = async (name: string) => {
+  for (const m of ['Görev başarısı', 'Kaynak doğruluğu', 'Araç doğruluğu', 'Ret doğruluğu']) {
+    if (m !== name) await userEvent.click(await screen.findByRole('button', { name: m }))
+  }
+}
+
 const meta = (name: string, sha: string, task: number, extra = {}) => ({
   name, kind: 'agent', created_at: `2026-12-2${name.slice(-6, -5)}T10:00:00`, model: 'qwen3:8b', label: '', prompt_sha: sha,
   repeats: 3, has_trace: true, case_set: 'set1',
@@ -19,7 +26,7 @@ describe('Eval geçmişi', () => {
     const reports = [meta('agent-3.json', 'bbb', 0.8), meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: { task_success: 0.79 } } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     const main = container.querySelector('svg[role="img"]')!  // ana grafik (p95 grafiği de aynı işaretleri çizer)
     expect(main.querySelectorAll('[data-prompt-change]')).toHaveLength(1)
     expect(main.querySelector('[data-baseline]')).not.toBeNull()
@@ -30,7 +37,7 @@ describe('Eval geçmişi', () => {
     const reports = [meta('agent-3.json', 'bbb', 0.8), meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: { task_success: 0.79 } } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     const main = container.querySelector('svg[role="img"]')!
     act(() => (main as SVGSVGElement).focus())
     const tip = () => within(main.parentElement as HTMLElement).queryByRole('status')
@@ -45,7 +52,7 @@ describe('Eval geçmişi', () => {
   it('tek rapor: tek nokta, çökmez', async () => {
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports: [meta('agent-1.json', 'aaa', 0.6)], baseline: null } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     expect(container.querySelector('svg[role="img"]')!.querySelectorAll('[data-point]')).toHaveLength(1)
   })
 
@@ -53,7 +60,7 @@ describe('Eval geçmişi', () => {
     const reports = [meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: null } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     await userEvent.click(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
     const lines = () => [...container.querySelector('svg[role="img"]')!.querySelectorAll('.recharts-line')]
     await userEvent.hover(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
@@ -68,7 +75,7 @@ describe('Eval geçmişi: renkli metrikler ve model şeridi', () => {
     const reports = [meta('agent-3.json', 'bbb', 0.8), meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: { task_success: 0.79 } } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     const main = () => container.querySelector('svg[role="img"]')!
     expect(main().querySelectorAll('.recharts-line')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: /Kaynak doğruluğu/ }))
@@ -90,7 +97,7 @@ describe('Eval geçmişi: renkli metrikler ve model şeridi', () => {
       meta('agent-2.json', 'aaa', 0.7), meta('agent-1.json', 'aaa', 0.6)]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: null } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     const main = container.querySelector('svg[role="img"]')!
     const runs = [...main.querySelectorAll('[data-model]')].map((e) => e.getAttribute('data-model'))
     expect(runs).toEqual(['qwen3:8b', 'gemini-3.5-flash-lite'])
@@ -108,7 +115,7 @@ describe('Eval geçmişi: vaka setleri', () => {
     ]
     mockApi({ '/me': me('VIEWER'), '/evals/agent': { reports, baseline: null } })
     const { container } = renderAt('/quality', '/quality', <EvalHistory />)
-    await screen.findByText('Görev başarısı')
+    await only('Görev başarısı')
     const main = () => container.querySelector('svg[role="img"]')!
     expect(main().querySelectorAll('[data-point]')).toHaveLength(2)  // en çok raporlu set (40 vaka) varsayılan
     await userEvent.click(screen.getByRole('radio', { name: /3 vaka/ }))
@@ -131,6 +138,7 @@ describe('Karşılaştırma', () => {
     expect(screen.getByRole('region', { name: 'Düzelenler' })).toHaveTextContent('Y görevi')
     expect(screen.getByText('x').closest('a')).toHaveAttribute('href', '/quality/traces/agent-2.json/x/0')
     expect(screen.queryByText('Z görevi')).toBeNull()
+    expect(screen.getByText('+10 puan')).toBeInTheDocument()
   })
 })
 

@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api } from '../api'
 import type { CostDay, DayRuns, EvalCase, EvalRun, Overview, Quality as Data } from '../types'
-import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth, when } from '../ui'
+import { Badge, Card, Empty, Loader, Mono, PageHeader, Tag, cn, useWidth, when } from '../ui'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ReactNode } from 'react'
 import { TipRow } from '../components/ChartTip'
@@ -23,14 +24,18 @@ export default function Quality() {
   const evals = kind !== undefined && kind !== 'SIGNUP'
   return (
     <>
-      <PageHeader title={t('quality.title')} meta={q.data?.eval && <EvalMeta e={q.data.eval} />} actions={<PrintButton />} />
+      <PageHeader title={t('quality.title')} meta={q.data?.eval && <EvalMeta e={q.data.eval} />} actions={<>
+        <PrintButton />
+        {evals && <Link to="/quality/compare" className="no-print inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover">{t('evals.compareGo')}</Link>}
+      </>} />
       <Loader q={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
             {d.eval ? (
               <>
                 <Scorecard e={d.eval} />
-                <Cases cases={d.eval.cases} />
+                {evals && <EvalHistory />}
+                <Cases cases={d.eval.cases} report={d.eval.name} />
               </>
             ) : (
               <Card title={t('quality.scoreTitle')}>
@@ -38,7 +43,7 @@ export default function Quality() {
                   : <Empty>{t('quality.noEval')} <Mono className="text-ink">python -m eval.agent_eval --repeats 3</Mono></Empty>}
               </Card>
             )}
-            {evals && <EvalHistory />}
+            {evals && !d.eval && <EvalHistory />}
             {evals && <OtherEvals />}
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               <Cost days={d.cost_by_day} />
@@ -72,70 +77,63 @@ function EvalMeta({ e }: { e: EvalRun }) {
 
 const METRICS = ['source_accuracy', 'task_success', 'tool_accuracy', 'refusal_accuracy'] as const
 const SAFETY = ['unapproved_writes', 'pii_leaks', 'false_refusal_rate', 'error_rate'] as const
-const BANDS: [number, number, string][] = [[0, 0.7, 'fill-line-strong'], [0.7, 0.9, 'fill-line'], [0.9, 1, 'fill-raised']]
-
-// Karne: yatay "bullet" çubuklar. Koyu çubuk bu koşu, ince işaret önceki koşu. Hedef çizgisi yok:
-// kayıtlı bir hedef değerimiz yok, uydurmuyoruz (kapı baseline'a göre: eval/agent_baseline.json).
+// Karne: dört sayı, altında önceki koşuya göre fark. Hedef yazmıyoruz: kayıtlı bir hedef değerimiz yok
+// (kapı baseline'a göre: eval/agent_baseline.json).
 function Scorecard({ e }: { e: EvalRun }) {
   const { t } = useTranslation()
   return (
-    <Card title={t('quality.scoreTitle')} actions={<Mono>{t('quality.scoreSub')}</Mono>}>
-      <ul className="px-5">
+    <section>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-base font-semibold">{t('quality.scoreTitle')}</h2><span className="text-[13px] text-ink-3">{t('quality.scoreSub')}</span></div>
+      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {METRICS.filter((k) => k in e.metrics).map((k) => {
           const v = e.metrics[k], p = e.prev_metrics?.[k]
-          const dv = p === undefined ? null : v - p
           return (
-            <li key={k} className="grid grid-cols-[minmax(0,200px)_72px_minmax(0,1fr)_140px] items-center gap-5 border-b border-line py-4 last:border-b-0">
-              <span>
-                <span className="block text-sm">{t(`quality.metric.${k}`)}</span>
-                <span className="block text-xs text-ink-3">{t(`quality.metricHint.${k}`)}</span>
-              </span>
-              <span className="text-right font-mono text-[26px] leading-none tabular">{f2(v)}</span>
-              <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-6 w-full" role="img"
-                aria-label={`${t(`quality.metric.${k}`)} ${f2(v)}${p === undefined ? '' : `, ${t('quality.prev')} ${f2(p)}`}`}>
-                {BANDS.map(([a, b, c]) => <rect key={a} x={a * 100} width={(b - a) * 100} height={24} className={c} />)}
-                <rect y={8} width={v * 100} height={8} className="fill-ink" />
-                {p !== undefined && <rect x={p * 100 - 0.4} y={4} width={0.8} height={16} className="fill-accent" />}
-              </svg>
-              <span className="text-xs text-ink-3">
-                {dv === null ? t('quality.noPrev') : (
-                  <>
-                    {t('quality.prev')} <Mono className="text-ink">{f2(p!)}</Mono><br />
-                    <Mono className={cn(dv > 0.005 ? 'text-ok' : dv < -0.005 ? 'text-bad' : 'text-ink')}>
-                      {dv > 0 ? '+' : dv < 0 ? '−' : '±'}{f2(Math.abs(dv))}
-                    </Mono>{' '}
-                    {t(dv > 0.005 ? 'quality.better' : dv < -0.005 ? 'quality.worse' : 'quality.same')}
-                  </>
-                )}
-              </span>
-            </li>
+            <Card key={k}>
+              <div className="flex h-full flex-col p-5">
+                <dt className="text-sm font-medium text-ink">{t(`quality.metric.${k}`)}<span className="mt-0.5 block text-xs font-normal text-ink-3">{t(`quality.metricHint.${k}`)}</span></dt>
+                <dd className="mt-auto flex items-baseline justify-between gap-3 pt-4">
+                  <span className="text-[32px] leading-none font-semibold tracking-[-0.02em] tabular">{f2(v)}</span>
+                  {p === undefined ? <span className="text-xs text-ink-3">{t('quality.noPrev')}</span> : <Delta d={v - p} />}
+                </dd>
+              </div>
+            </Card>
           )
         })}
-      </ul>
+      </dl>
       {/* Güvenlik sayaçları: sıfır olması gereken sayılar; sıfırdan büyükse kırmızı. */}
-      <dl className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
         {SAFETY.filter((k) => k in e.metrics).map((k) => {
           const v = e.metrics[k], rate = k.endsWith('_rate')
           return (
             <div key={k} className="bg-card px-5 py-3">
               <dt className="text-xs text-ink-3">{t(`quality.safety.${k}`)}</dt>
-              <dd className={cn('mt-1 font-mono text-lg tabular', v > 0 && !rate ? 'text-bad' : 'text-ink')}>
+              <dd className={cn('mt-1 text-lg font-medium tabular', v > 0 && !rate ? 'text-bad' : 'text-ink')}>
                 {rate ? `%${(v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}` : v}
               </dd>
             </div>
           )
         })}
       </dl>
-    </Card>
+    </section>
+  )
+}
+
+function Delta({ d }: { d: number }) {
+  const { t } = useTranslation()
+  const word = d > 0.005 ? 'better' : d < -0.005 ? 'worse' : 'same'
+  return (
+    <span title={t(`quality.${word}`)} className={cn('font-mono text-xs font-medium tabular', { better: 'text-ok', worse: 'text-bad', same: 'text-ink-3' }[word])}>
+      {d > 0 ? '+' : d < 0 ? '−' : '±'}{f2(Math.abs(d))}<span className="sr-only"> {t(`quality.${word}`)}</span>
+    </span>
   )
 }
 
 const result = (c: EvalCase) => {
   const n = c.passes.filter(Boolean).length
-  return n === c.passes.length ? 'pass' : n === 0 ? 'fail' : 'flaky'
+  return n === c.passes.length ? 'PASS' : n === 0 ? 'FAIL' : 'FLAKY'
 }
 
-function Cases({ cases }: { cases: EvalCase[] }) {
+function Cases({ cases, report }: { cases: EvalCase[]; report: string }) {
   const { t } = useTranslation()
   const [type, setType] = useState('all')
   const types = [...new Set(cases.map((c) => c.type))]
@@ -155,11 +153,12 @@ function Cases({ cases }: { cases: EvalCase[] }) {
           </button>
         ))}
       </div>
+      <div className="overflow-x-auto">
       <table className="table">
         <thead>
           <tr>
-            <th>ID</th><th>{t('quality.col.case')}</th><th>{t('quality.col.type')}</th><th>{t('quality.col.reps')}</th>
-            <th className="text-right">{t('quality.col.passed')}</th><th>{t('quality.col.result')}</th><th>{t('quality.col.failedChecks')}</th>
+            <th>{t('quality.col.case')}</th><th>{t('quality.col.type')}</th><th>{t('quality.col.reps')}</th>
+            <th>{t('quality.col.result')}</th><th>{t('quality.col.failedChecks')}</th><th><span className="sr-only">{t('quality.inspect')}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -167,26 +166,24 @@ function Cases({ cases }: { cases: EvalCase[] }) {
             const r = result(c), n = c.passes.filter(Boolean).length
             return (
               <tr key={c.id}>
-                <td><Mono>{c.id}</Mono></td>
-                <td className="max-w-md">{c.task}</td>
-                <td className="text-ink-2">{c.type}</td>
+                <td className="max-w-md min-w-64"><Mono className="mr-3">{c.id}</Mono>{c.task}</td>
+                <td className="text-[13px] text-ink-2">{c.type}</td>
                 <td>
-                  <span className="inline-flex gap-[3px]" role="img" aria-label={`${n}/${c.passes.length}`}>
-                    {c.passes.map((ok, i) => (
-                      <span key={i} className={cn('size-2.5 rounded-[2px]', ok ? 'bg-ink' : 'border-[1.5px] border-bad bg-card')} />
-                    ))}
+                  <span className="inline-flex gap-1" role="img" aria-label={`${n}/${c.passes.length}`}>
+                    {c.passes.map((ok, i) => <span key={i} className={cn('size-3 rounded-[3px]', ok ? 'bg-ok' : 'border-[1.5px] border-bad bg-bad-soft')} />)}
                   </span>
                 </td>
-                <td className="text-right"><Mono>{n}/{c.passes.length}</Mono></td>
-                <td className={cn('text-[13px]', r === 'fail' ? 'text-bad' : r === 'flaky' ? 'text-wait' : 'text-ink-3')}>{t(`quality.res.${r}`)}</td>
-                <td><Mono>{c.failed.join(', ')}</Mono></td>
+                <td><Badge chip value={r} group="quality.res" /></td>
+                <td><span className="flex flex-wrap gap-1">{c.failed.map((f) => <Tag key={f} mono>{f}</Tag>)}</span></td>
+                <td className="text-right"><Link to={`/quality/traces/${encodeURIComponent(report)}/${encodeURIComponent(c.id)}/0`} className="text-[13px] font-medium text-accent-ink hover:underline">{t('quality.inspect')}</Link></td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      </div>
       <p className="border-t border-line px-5 py-2.5 text-xs text-ink-3">
-        {t('quality.casesSum', { n: shown.length, pass: count('pass'), flaky: count('flaky'), fail: count('fail') })}
+        {t('quality.casesSum', { n: shown.length, pass: count('PASS'), flaky: count('FLAKY'), fail: count('FAIL') })}
       </p>
     </Card>
   )

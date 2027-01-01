@@ -17,8 +17,12 @@ from typing import Protocol
 from app.core import config
 
 
+Headers = dict[str, str]  # ek başlıklar: Cc, Reply-To ...
+
+
 class Mailer(Protocol):
-    def send(self, to: str, subject: str, body: str) -> None: ...
+    def send(self, to: str, subject: str, body: str, headers: Headers | None = None) -> list[str]:
+        """Dönen: sunucunun kabul etmediği alıcılar (hepsi reddedilirse hata fırlatır)."""
 
 
 def check_header(value: str) -> str:
@@ -28,35 +32,43 @@ def check_header(value: str) -> str:
 
 
 class ConsoleMailer:
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str, headers: Headers | None = None) -> list[str]:
+        extra = "".join(f"{k}: {check_header(v)}\n" for k, v in (headers or {}).items())
         check_header(to), check_header(subject)
-        print(f"\n--- e-posta (konsol) ---\nKime: {to}\nKonu: {subject}\n\n{body}\n------------------------\n",
+        print(f"\n--- e-posta (konsol) ---\nKime: {to}\nKonu: {subject}\n{extra}\n{body}\n------------------------\n",
               file=sys.stdout, flush=True)
+        return []
 
 
 class FakeMailer:
     def __init__(self):
         self.sent: list[tuple[str, str, str]] = []
+        self.headers: Headers = {}  # son mailin ek başlıkları
 
-    def send(self, to: str, subject: str, body: str) -> None:
-        check_header(to), check_header(subject)
+    def send(self, to: str, subject: str, body: str, headers: Headers | None = None) -> list[str]:
+        for value in (to, subject, *(headers or {}).values()):
+            check_header(value)
         self.sent.append((to, subject, body))
+        self.headers = headers or {}
+        return []
 
 
 class SmtpMailer:
     def __init__(self, host: str, port: int, user: str, password: str, sender: str):
         self.host, self.port, self.user, self.password, self.sender = host, port, user, password, sender
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str, headers: Headers | None = None) -> list[str]:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = self.sender, check_header(to), check_header(subject)
+        for name, value in (headers or {}).items():
+            msg[name] = check_header(value)
         msg.set_content(body)
         with smtplib.SMTP(self.host, self.port, timeout=15) as smtp:
             # Bağlamsız starttls() sertifikayı doğrulamaz: araya giren sahte sunucu kodu okuyabilirdi.
             smtp.starttls(context=ssl.create_default_context())
             if self.user:
                 smtp.login(self.user, self.password)
-            smtp.send_message(msg)
+            return sorted(smtp.send_message(msg) or {})  # alıcılar To + Cc başlıklarından
 
 
 _fake = FakeMailer()  # testler gönderilen kodu buradan okur

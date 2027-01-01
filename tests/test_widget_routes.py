@@ -36,17 +36,18 @@ def test_form_page_frame_ancestors_from_config(anon_client, cfg):
     r = anon_client.get(f"/w/{cfg.public_key}")
     assert r.status_code == 200
     csp = r.headers["content-security-policy"]
-    assert "frame-ancestors https://ornek.com;" in csp and "'none'" not in csp
+    assert "frame-ancestors 'self' https://ornek.com;" in csp and "'none'" not in csp
     assert "x-frame-options" not in r.headers
     assert 'name="website"' in r.text and 'name="stamp"' in r.text
     assert "<script>" not in r.text and " style=" not in r.text  # CSP: satır içi yok
 
 
-def test_form_page_without_origins_denies_framing(anon_client, db, cfg):
+def test_form_page_without_origins_only_self(anon_client, db, cfg):
     widget.update_config(db, allowed_origins=[])
     db.commit()
-    r = anon_client.get(f"/w/{cfg.public_key}")
-    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    r = anon_client.get(f"/w/{cfg.public_key}")  # dış site yok; paneldeki önizleme (aynı köken) çalışır
+    assert "frame-ancestors 'self';" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "SAMEORIGIN"
 
 
 def test_other_routes_keep_deny(anon_client, cfg):

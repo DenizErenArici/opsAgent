@@ -39,7 +39,7 @@ from app.services.actions import UNRESOLVED, audit_args, cancel_pending, lock_ru
 log = logging.getLogger("opsagent.agent")
 
 MAX_STEPS = 8
-WIDGET = "widget"  # started_by: görevi çalışan değil gelen talep başlattı
+WIDGET, MAIL = "widget", "mail"  # started_by: görevi çalışan değil gelen talep başlattı
 
 OUTCOME = {
     ActionStatus.EXECUTED: "onaylandı ve uygulandı",
@@ -188,7 +188,7 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
             sup = Unavailable(e)
         tools = build_tools(s, run.id, cited(prompt), reviewer=MaskedModel(sup, masker) if sup else None,
                             target_ticket_id=run.target_ticket_id, questions=questions,
-                            found=found, task=run.question, external_writes=run.started_by != WIDGET)
+                            found=found, task=run.question, external_writes=run.started_by not in (WIDGET, MAIL))
         answer, entries = run_agent(prompt, MaskedModel(model, masker), tools,
                                     must_draft=must_draft, on_step=save,
                                     max_steps=max_steps)

@@ -121,7 +121,7 @@ function StepItem({ s, last, start, total, ext }: { s: Step; last: boolean; star
             </span>
             {detail && <span className={cn('mt-0.5 block truncate text-[13px]', bad ? 'text-bad' : 'text-ink-3')}>{stripMarkers(detail)}</span>}
           </span>
-          {s.input_tokens !== null && <Mono className="hidden shrink-0 pt-0.5 sm:inline">{num(s.input_tokens)} → {num(s.output_tokens)} tok</Mono>}
+          {s.input_tokens !== null && <Mono className="hidden shrink-0 pt-0.5 @lg:inline">{num(s.input_tokens)} → {num(s.output_tokens)} tok</Mono>}
           <Mono className="w-14 shrink-0 pt-0.5 text-right">{s.latency_ms === null ? '—' : `${(s.latency_ms / 1000).toFixed(1).replace('.', ',')} sn`}</Mono>
         </Collapsible.Trigger>
         {total > 0 && s.latency_ms !== null && (
@@ -160,7 +160,7 @@ export function TraceView({ steps, live = false, liveLabel, externalTools }:
   const starts = steps.map((_, i) => steps.slice(0, i).reduce((a, s) => a + (s.latency_ms ?? 0), 0))
   const total = steps.reduce((a, s) => a + (s.latency_ms ?? 0), 0)
   return (
-    <ol className="px-5 py-4">
+    <ol className="@container px-5 py-4">
       {steps.map((s, i) => (
         <StepItem key={s.step_no} s={s} last={i === steps.length - 1 && !live} start={starts[i]} total={total}
           ext={s.tool_name ? externalTools?.[s.tool_name] : undefined} />

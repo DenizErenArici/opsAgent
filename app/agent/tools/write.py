@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.agent import citations
 from app.agent.claims import unbacked
-from app.agent.lures import credential_request, unknown_contacts
+from app.agent.lures import CONTACT, credential_request, unknown_contacts
 from app.agent.supervisor import review
 from app.agent.tools.read import Category, PriorityT, Status
 from app.agent.untrusted import MARKER
@@ -123,6 +123,22 @@ class InternalNoteArgs(BaseModel):
             raise ValueError("not boş olamaz")
         if MARKER.search(v):  # taslaktaki kuralın aynısı: işaretli metin olduğu gibi kopyalanmaz
             raise ValueError("metinde veri işaretleri (<<veri ...>>) var; notu kendi cümlenle yaz")
+        return v.strip()
+
+
+class ForwardMailArgs(BaseModel):
+    ticket_id: int
+    rule: str = Field(max_length=60, description="Kuralın adı, listedeki gibi aynen")
+    note: str = Field(min_length=10, max_length=1000, description="Maili alacak kişiye kısa not: konu ne, ne isteniyor, "
+                      "ne kadar acil. Özgün mail notun altına kendiliğinden eklenir; onu kopyalama.")
+    reason: str = REASON
+
+    @field_validator("note")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        # Alıcı notu bizden sanır: maildeki adres ya da bağlantı oraya taşınmaz, özgün metinde zaten duruyor.
+        if MARKER.search(v) or CONTACT.search(v):
+            raise ValueError("notta veri işareti, e-posta adresi ya da bağlantı olamaz; konuyu kendi cümlenle yaz")
         return v.strip()
 
 

@@ -3,11 +3,13 @@
 {% block body %}
 <main class="w-card">
   <header class="w-head">
-    <b>{{ tenant }}</b><span class="w-sub">{{ t.title }}</span>
+    <div><b>{{ tenant }}</b><span class="w-sub">{{ t.title }}</span></div>
     <button type="button" id="close" class="w-close" hidden aria-label="{{ t.close }}">&times;</button>
   </header>
   <section class="w-section">
-    <label>{{ t.search }}<input id="suggest-q" type="search" maxlength="200" autocomplete="off" data-url="/w/{{ key }}/suggest"></label>
+    <label class="w-search">{{ t.search }}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="suggest-q" type="search" maxlength="200" autocomplete="off" data-url="/w/{{ key }}/suggest"></label>
     <div id="suggest" hidden>
       <p class="w-muted">{{ t.found }}</p>
       <ul class="w-list" id="suggest-list"></ul>
@@ -17,8 +19,10 @@
     <h2>{{ t.notFound }}</h2>
     <form id="ticket-form" action="/w/{{ key }}/submit" method="post" data-error="{{ t.error }}">
       <label>{{ t.email }}<input name="email" type="email" required maxlength="200" autocomplete="email"></label>
-      <label>{{ t.name }}<input name="contact_name" required maxlength="100" autocomplete="name"></label>
-      <label>{{ t.company }}<input name="company_name" required maxlength="200" autocomplete="organization"></label>
+      <div class="w-two">
+        <label>{{ t.name }}<input name="contact_name" required maxlength="100" autocomplete="name"></label>
+        <label>{{ t.company }}<input name="company_name" required maxlength="200" autocomplete="organization"></label>
+      </div>
       <label>{{ t.category }}
         <select name="category">{% for c in categories %}<option value="{{ c }}"{% if c == 'OTHER' %} selected{% endif %}>{{ t.categories[c] }}</option>{% endfor %}</select>
       </label>
@@ -32,6 +36,7 @@
     </form>
     {# Metin kayıtlı ve kayıtsız e-postada aynı (bilinen müşteri sızmasın); adres formdan, sunucudan değil. #}
     <div id="done" class="w-done" hidden role="status">
+      <span class="w-tick" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
       <h2>{{ t.doneTitle }}</h2>
       <p>{{ t.doneSent }} <b id="done-email"></b></p>
       <p class="w-muted">{{ t.doneNext }}</p>

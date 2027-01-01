@@ -53,10 +53,10 @@ describe('İz ayrıntısı', () => {
     expect(item).toHaveTextContent('güncel metin')
   })
 
-  it('işaret yoksa "İşaret yok" yazar', async () => {
+  it('işaret yoksa bunun doğruluk olmadığını söyler', async () => {
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run() })
     renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
-    expect(await screen.findByText('İşaret yok')).toBeInTheDocument()
+    expect(await screen.findByText(/Dikkat isteyen bir durum görülmedi/)).toBeInTheDocument()
   })
 
   it('işaretler okunur adlarıyla listelenir', async () => {

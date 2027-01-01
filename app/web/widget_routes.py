@@ -156,9 +156,13 @@ def track(slug: str, token: str, request: Request, s: PublicSessionDep):
     # İlk metin de CUSTOMER mesajı (intake.accept; eski widget talepleri migration ile tamamlandı).
     messages = [{"us": m.kind == MessageKind.REPLY, "at": m.created_at, "body": m.body}
                 for m in ticket.messages if m.kind in (MessageKind.CUSTOMER, MessageKind.REPLY)]
+    closed = ticket.status in ("RESOLVED", "WITHDRAWN")
+    # İlerleme çizgisi: 1 Alındı, 2 İnceleniyor, 3 Cevaplandı. Cevaptan sonra müşteri yazdıysa yeniden 2.
+    answered = [m["us"] for m in messages]
+    step = 3 if answered[-1:] == [True] else 2 if any(answered) or ticket.status != "OPEN" else 1
     return _private(templates.TemplateResponse(request, "track.html", {
         "ticket": ticket, "status": STATUS_TEXT.get(ticket.status, ticket.status), "messages": messages,
-        "lang": "tr", "slug": slug, "token": token, "closed": ticket.status in ("RESOLVED", "WITHDRAWN")}))
+        "lang": "tr", "slug": slug, "token": token, "closed": closed, "step": step}))
 
 
 @router.post("/t/{slug}/{token}/reply")

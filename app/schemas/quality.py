@@ -13,6 +13,7 @@ class EvalCase(BaseModel):
 
 
 class EvalRun(BaseModel):
+    name: str  # rapor dosyası: vaka izinin bağlantısı
     model: str
     created_at: str
     repeats: int

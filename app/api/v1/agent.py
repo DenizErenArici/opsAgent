@@ -71,7 +71,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
     sources = traces.sources(run.steps, run.answer or "")
     return RunOut(id=run.id, question=run.question, model=run.model, status=run.status,
                   answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
-                  started_by=run.started_by,
+                  started_by=run.started_by, ticket_id=run.target_ticket_id,
                   failure_code=run.failure_code,
                   cancelled=audit.stamp(s, "run", run.id, audit.RUN_CANCELLED) if run.status == RunStatus.CANCELLED else None,
                   input_tokens=_total(st.input_tokens for st in run.steps),
@@ -100,14 +100,14 @@ def list_runs(request: Request, s: SessionDep, mine: bool = False,
               limit: Annotated[int, Query(ge=1, le=100)] = 20,
               status: RunStatus | None = None, model: Annotated[str | None, Query(max_length=200)] = None,
               failure_code: Annotated[str | None, Query(max_length=32)] = None, flagged: bool = False,
-              before: datetime | None = None):
+              before: datetime | None = None, ticket_id: int | None = None):
     """Son görevler (iz listesi): başlatan, kararlar, adım toplamları ve işaretler. before: imleç.
     mine: oturumdaki kullanıcının başlattıkları (API anahtarının kullanıcısı yok: mine boş liste döner)."""
     p = request.state.principal
     if mine and p.user_id is None:
         return ok([])
     rows = traces.list_runs(s, limit=limit, user_id=p.user_id if mine else None, status=status, model=model,
-                            failure_code=failure_code, flagged=flagged, before=before)
+                            failure_code=failure_code, flagged=flagged, before=before, ticket_id=ticket_id)
     return ok([RunSummary(id=r.id, question=r.question, model=r.model, status=r.status,
                           started_by=r.started_by, created_at=r.created_at, finished_at=r.finished_at,
                           failure_code=r.failure_code,

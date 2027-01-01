@@ -212,6 +212,9 @@ def test_template_has_keyless_mcp_and_clone_copies_it(db, as_owner):
     demo_tid, _ = _clone(db)
     with as_owner() as s:
         assert _mcp_rows(s, demo_tid) == _mcp_rows(s, tid)
+        rules = [s.execute(text("SELECT name, recipients, cc FROM mail_rules WHERE tenant_id = :t ORDER BY name"),
+                           {"t": t}).all() for t in (tid, demo_tid)]
+        assert len(rules[0]) == 3 and rules[0] == rules[1]
 
 
 def test_template_without_mcp_when_unreachable_or_not_asked(as_owner):

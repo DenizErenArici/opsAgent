@@ -34,6 +34,7 @@ RRF_K = 60  # RRF sabiti (literatürdeki varsayılan): üst sıralar arasındaki
 RERANK_POOL = 10  # reranker'a giden aday sayısı: her aday bir model çağrısı (~0.1 sn)
 
 
+# Aynı kuralı panel de çizer (makale düzenlemede §n): frontend/src/pages/ArticleEdit.tsx::sections.
 def split(body: str) -> list[str]:
     chunks: list[str] = []
     buffer = ""

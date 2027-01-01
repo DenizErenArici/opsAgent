@@ -18,7 +18,7 @@ from app.agent.masking import Masker
 from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, MessageKind, can_transition
 from app.models.tables import AgentRun, McpServer, PendingAction, Plan, Subscription
-from app.services import audit, jobs, webhooks
+from app.services import audit, jobs, mail_rules, webhooks
 from app.services import customers as customers_service
 from app.services import tickets as tickets_service
 
@@ -116,8 +116,12 @@ UNDOERS = {
 
 def propose(s: Session, run_id: uuid.UUID, tool_name: str, args: dict,
             reason: str) -> PendingAction:
-    CHECKS[tool_name](s, args)
-    action = PendingAction(run_id=run_id, tool_name=tool_name, args=args, reason=reason)
+    external = None
+    if tool_name == mail_rules.TOOL:  # dışarı gider: onaydan sonra worker gönderir (external_actions)
+        external = mail_rules.target(s, run_id, args)
+    else:
+        CHECKS[tool_name](s, args)
+    action = PendingAction(run_id=run_id, tool_name=tool_name, args=args, reason=reason, external=external)
     s.add(action)
     s.flush()
     return action
@@ -160,6 +164,8 @@ def done_before(s: Session, action: PendingAction) -> datetime | None:
     Engellemez: ikinci iade gerçekten istenmiş olabilir, kararı insan verir."""
     if action.external is None or action.status not in NEEDS_HUMAN:
         return None
+    if action.tool_name == mail_rules.TOOL:
+        return mail_rules.forwarded_at(s, action)
     this = aliased(PendingAction)
     return s.scalar(select(func.max(PendingAction.decided_at)).join(this, this.id == action.id).where(
         PendingAction.status == ActionStatus.EXECUTED, PendingAction.tool_name == this.tool_name,
@@ -244,7 +250,7 @@ def undo(s: Session, action_id: uuid.UUID, who: str, note: str = "") -> PendingA
 def audit_args(action: PendingAction) -> dict:
     """Denetim satırı hangi işlem olduğunu kendi söylesin: araç + değerler (kişisel veri maskeli, not metni yok)."""
     return {"tool": action.tool_name,
-            "args": Masker().mask_obj({k: v for k, v in action.args.items() if k != "body"})}
+            "args": Masker().mask_obj({k: v for k, v in action.args.items() if k not in ("body", "note")})}
 
 
 def announce(s: Session, action: PendingAction, event: str = "action.executed", who: str | None = None) -> None:
@@ -305,6 +311,8 @@ def describe(s: Session, action: PendingAction) -> dict:
     if action.receipt is not None:
         return action.receipt
     a = action.args
+    if action.tool_name == mail_rules.TOOL:
+        return mail_rules.describe(s, action)
     if (ext := action.external) is not None:
         labels = _field_labels(s, ext, a)
         return {"target": f"{ext['server']} ({urlsplit(ext['url']).hostname})", "field": ext["tool"], "old": "",

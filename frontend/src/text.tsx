@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 
 const MARKER = /<<\s*\/?\s*veri[^>]*>>/gi
-const INLINE = /(\*\*[^*]+\*\*|\[Kaynak:\s*[^\]]+\]|\[[A-ZÇĞİÖŞÜ]+_\d+\])/g
+const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[Kaynak:\s*[^\]]+\]|\[[A-ZÇĞİÖŞÜ]+_\d+\])/g
 
 export function stripMarkers(text: string): string {
   return text.replace(MARKER, '').replace(/^\s*\n|\n\s*$/g, '').trim()
@@ -12,6 +12,7 @@ export function stripMarkers(text: string): string {
 function inline(line: string): ReactNode[] {
   return line.split(INLINE).filter(Boolean).map((part, i) => {
     if (part.startsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>
+    if (/^`[^`]+`$/.test(part)) return <code key={i} className="font-mono text-[13px]">{part.slice(1, -1)}</code>
     if (/^\[Kaynak:/i.test(part)) return <span key={i} className="source">{part.slice(8, -1).trim()}</span>
     if (/^\[[A-ZÇĞİÖŞÜ]+_\d+\]$/.test(part)) return <span key={i} className="pii" title="maskelenmiş kişisel veri">{part.slice(1, -1)}</span>
     return part

@@ -23,7 +23,7 @@ def _reports() -> list[dict]:
         except (OSError, ValueError):
             continue
         if "metrics" in r:
-            out.append(r)
+            out.append(r | {"name": p.name})
     return sorted(out, key=lambda r: r.get("created_at", ""), reverse=True)
 
 
@@ -52,7 +52,7 @@ def latest_eval() -> dict | None:
     # Önceki = aynı vaka setiyle koşulmuş en yakın rapor (5 vakalık deneme 40 vakalıkla kıyaslanmaz).
     same = case_set(last.get("rows", []))
     prev = next((r for r in reports[1:] if case_set(r.get("rows", [])) == same), None)
-    return {"model": last.get("model", ""), "created_at": last.get("created_at", ""),
+    return {"name": last["name"], "model": last.get("model", ""), "created_at": last.get("created_at", ""),
             "repeats": last.get("repeats", 1), "metrics": _measured(last["metrics"]),
             "prev_metrics": _measured(prev["metrics"]) if prev else None,
             "cases": _cases(last.get("rows", []))}

@@ -10,5 +10,6 @@
     <h1>{{ article.title }}</h1>
     {% for p in paragraphs %}<p class="w-msg-body">{{ p }}</p>{% endfor %}
   </article>
+  <section class="w-section w-foot"><a class="w-back" href="/w/{{ key }}">{{ t.notFound }}</a></section>
 </main>
 {% endblock %}

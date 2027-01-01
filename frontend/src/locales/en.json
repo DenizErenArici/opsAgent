@@ -22,7 +22,14 @@
     "traces": "Traces",
     "mcp": "Connections (MCP)",
     "team": "Team",
-    "outbox": "Outbox"
+    "outbox": "Outbox",
+    "mail": "Mail",
+    "mailInbox": "Incoming mail",
+    "mailRules": "Rules",
+    "webhookEndpoints": "Addresses",
+    "webhookDeliveries": "Deliveries",
+    "widgetLook": "Appearance",
+    "widgetInstall": "Setup"
   },
   "common": {
     "loading": "Loading…",
@@ -36,9 +43,17 @@
     "none": "Nothing here",
     "back": "Back",
     "older": "Older",
+    "edit": "Edit",
     "delete": "Delete",
     "renew": "Renew",
-    "note": "Reason (optional)"
+    "note": "Reason (optional)",
+    "queue": "Waiting for approval",
+    "close": "Close",
+    "copy": "Copy",
+    "copied": "Copied",
+    "loadFailed": "Could not load",
+    "retry": "Try again",
+    "more": "More actions"
   },
   "status": {
     "OPEN": "Open",
@@ -79,7 +94,13 @@
     "created": "Opened",
     "q": "Search subject or text",
     "allStatuses": "All statuses",
-    "allPriorities": "All priorities"
+    "allPriorities": "All priorities",
+    "hint": "Customer messages from email, the form and the panel",
+    "noMatch": "No matching tickets",
+    "noMatchText": "Change the search or the filters.",
+    "clear": "Clear filters",
+    "empty": "No tickets yet",
+    "emptyText": "Tickets show up here once you add the form to your site or an email arrives."
   },
   "ticket": {
     "category": "Category",
@@ -105,7 +126,11 @@
     "awaitingApproval": "Waiting for an approver",
     "discard": "Discard draft",
     "discardTitle": "Discard this draft?",
-    "discardText": "The draft is removed from the ticket and cannot be restored. Its text stays in the audit log."
+    "discardText": "The draft is removed from the ticket and cannot be restored. Its text stays in the audit log.",
+    "runs": "Agent tasks",
+    "approvedNext": "The reply is approved and added to the ticket.",
+    "approvedReply": "Approved reply",
+    "askAgain": "Ask for a new draft"
   },
   "agent": {
     "title": "Agent runs",
@@ -135,7 +160,11 @@
       "use": "Use suggestion",
       "next": "Another suggestion"
     },
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "hint": "Give the agent work in plain words; follow what it did and proposed here",
+    "empty": "No tasks yet",
+    "emptyText": "Write the first task in the box above or ask for a draft on a ticket.",
+    "emptyFilter": "No tasks match this filter"
   },
   "run": {
     "result": "Answer from the external system",
@@ -156,27 +185,23 @@
     "cost": "Cost",
     "duration": "Duration",
     "running": "Agent is working…",
-    "pending": "Actions awaiting approval",
     "approve": "Approve",
     "reject": "Reject",
     "rejectNote": "Reason for rejection",
-    "details": "Details",
     "failure": "Failure code",
     "rejected": "Sent back",
     "compareTitle": "Compare runs",
     "trace": "Run trace",
     "traceHint": "step · time",
     "thinking": "Waiting for the next step",
-    "pendingOne": "Action waiting for your approval",
-    "decided": "Action decision",
     "reason": "Agent's reasoning",
     "receipt": "Action slip",
     "target": "Target",
-    "field": "Field",
     "change": "Change",
-    "tool": "Tool",
     "awaitingSignature": "Awaiting signature",
     "elapsed": "{{n}} s elapsed",
+    "draftSaved": "The reply draft was saved on ticket #{{id}}. The customer does not see it until it is approved there.",
+    "openDraft": "Open the draft",
     "liveHint": "Steps appear in the trace as they happen.",
     "cancel": "Cancel task",
     "cancelEdit": "Cancel and edit",
@@ -187,7 +212,26 @@
     "cancelledAction": "Task cancelled, no decision was made",
     "undo": "Undo",
     "undoTitle": "Undo this action?",
-    "undoText": "The record returns to its state before this action. If it has changed since then, nothing is undone. A connected webhook is notified too."
+    "undoText": "The record returns to its state before this action. If it has changed since then, nothing is undone. A connected webhook is notified too.",
+    "ticket": "Ticket #{{id}}",
+    "retryRun": "Edit and start again",
+    "failedNext": "The task did not finish. You can edit its text in the task box and start it again.",
+    "decisionSaved": "Your decision is saved.",
+    "mail": {
+      "externalHint": "If you approve, the email goes to the recipients above; a sent email cannot be taken back.",
+      "sending": "Sending the email…",
+      "doneBefore": "This email was already forwarded with the same rule (approved {{at}}). If you approve, the recipients get it again.",
+      "unknownHint": "The email was sent but the server gave no result. Ask the recipient and choose the outcome; the agent waits until then.",
+      "retryConfirm": "If the first email arrived, the recipients may get it twice. This cannot be undone."
+    },
+    "content": "Content",
+    "signature": "Signature",
+    "stepCount": "{{n}} steps",
+    "compareHint": "Shows the result, duration and steps of two tasks side by side",
+    "compareFields": "Comparison",
+    "diffs": "{{n}} differences",
+    "onlyDiffs": "Show differences only",
+    "runN": "Task {{n}}"
   },
   "plans": {
     "title": "Plans",
@@ -197,7 +241,9 @@
     "perks": "Perks",
     "unlimited": "Unlimited",
     "hint": "The agent answers price and limit questions from this table",
-    "month": "month"
+    "month": "month",
+    "empty": "No plans yet",
+    "emptyText": "Load your plans from a CSV file; the agent answers price questions from this table."
   },
   "articles": {
     "title": "Articles",
@@ -212,9 +258,11 @@
     "hint": "Help center texts the agent cites",
     "readOnly": "Read only: editing needs the agent role",
     "reindexHint": "Saving refreshes the search index in the background",
-    "bodyHint": "Separate paragraphs with a blank line; each becomes its own source (§n)",
+    "bodyHint": "Separate paragraphs with a blank line. §n: the source number the agent cites",
     "crawled": "Crawled",
-    "crawledHint": "Crawled from the help center ({{url}}); edit the text there, only the status here"
+    "crawledHint": "Crawled from the help center ({{url}}); edit the text there, only the status here",
+    "empty": "No articles yet",
+    "emptyText": "The agent cites these texts in its replies. Write the first article or connect your help site."
   },
   "audit": {
     "title": "Audit log",
@@ -227,7 +275,11 @@
     "hint": "Every change: who, when, before and after",
     "allTypes": "All record types",
     "before": "Before",
-    "after": "After"
+    "after": "After",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "empty": "No entries",
+    "emptyText": "When something changes, who did it and when shows up here."
   },
   "articleStatus": {
     "DRAFT": "Draft",
@@ -271,7 +323,8 @@
     "import": "Import",
     "invite": "Invite",
     "tenant": "Company",
-    "run": "Task"
+    "run": "Task",
+    "mail_rule": "Mail rule"
   },
   "auditAction": {
     "ticket": {
@@ -339,6 +392,14 @@
     },
     "run": {
       "cancelled": "Task cancelled"
+    },
+    "mail": {
+      "received": "Email arrived, ticket opened"
+    },
+    "mail_rule": {
+      "created": "Mail rule added",
+      "updated": "Mail rule changed",
+      "deleted": "Mail rule deleted"
     }
   },
   "overview": {
@@ -689,13 +750,11 @@
     "title": "Quality",
     "meta": "{{cases}} cases × {{repeats}} repeats = {{runs}} runs",
     "scoreTitle": "Scorecard",
-    "scoreSub": "0–1 scale · vs previous run",
-    "prev": "previous",
+    "scoreSub": "0–1 scale, change since the previous run",
     "noPrev": "no previous run",
     "better": "better",
     "worse": "worse",
     "same": "no change",
-    "thisRun": "this run",
     "metric": {
       "source_accuracy": "Source accuracy",
       "task_success": "Task success",
@@ -721,14 +780,13 @@
       "case": "Case",
       "type": "Type",
       "reps": "Repeats",
-      "passed": "Passed",
       "result": "Result",
       "failedChecks": "Failed checks"
     },
     "res": {
-      "pass": "passed",
-      "flaky": "flaky",
-      "fail": "failed"
+      "PASS": "passed",
+      "FLAKY": "flaky",
+      "FAIL": "failed"
     },
     "casesSum": "{{n}} cases · {{pass}} passed · {{flaky}} flaky · {{fail}} failed",
     "noEval": "No eval report yet. To run one:",
@@ -743,7 +801,8 @@
     "noCost": "No model calls in the last 30 days",
     "costLabel": "Daily tokens and cost over the last 30 days",
     "local": "local model · no API cost",
-    "runsTitle": "Agent runs, last 14 days"
+    "runsTitle": "Agent runs, last 14 days",
+    "inspect": "Inspect"
   },
   "theme": {
     "system": "System",
@@ -762,19 +821,16 @@
     }
   },
   "webhooks": {
-    "title": "Webhooks",
-    "hint": "Approved actions and replies are sent here, signed. Up to 5 addresses.",
-    "new": "New address",
+    "title": "Webhook addresses",
+    "hint": "Tells your own software about approved actions and replies. Up to 5 addresses.",
+    "new": "Add address",
     "url": "URL",
     "events": "Events",
     "add": "Add",
     "secretTitle": "Signing secret",
     "secretOnce": "This secret is shown only once; copy it into your system.",
-    "endpoints": "Addresses",
     "active": "Active",
     "inactive": "Inactive",
-    "enable": "Enable",
-    "disable": "Disable",
     "test": "Send test",
     "rotate": "Rotate secret",
     "delete": "Delete",
@@ -786,7 +842,27 @@
     "nextAttempt": "Next attempt {{at}}",
     "deleteTitle": "Delete this webhook?",
     "rotateTitle": "Renew the secret?",
-    "rotateConfirm": "The old secret is invalid right away. Requests cannot be verified until you update the secret in your system."
+    "rotateConfirm": "The old secret is invalid right away. Requests cannot be verified until you update the secret in your system.",
+    "newHint": "A signed POST request goes to this address.",
+    "flow": {
+      "event": "Something is approved",
+      "eventText": "An action runs or a reply is approved",
+      "sign": "The request is signed",
+      "signText": "With a secret only you know",
+      "receive": "Your software is told",
+      "receiveText": "Retried if it does not arrive"
+    },
+    "testSent": "Test request queued.",
+    "empty": "No addresses yet",
+    "emptyText": "Add the address your developers gave you. If you have no software to notify, this page can stay empty.",
+    "deliveriesHint": "The result of every send; you can resend the ones that failed",
+    "goEndpoints": "Add address",
+    "event": "Event",
+    "attempt": "Attempts",
+    "detail": "Response",
+    "time": "Time",
+    "noDeliveries": "No deliveries",
+    "noDeliveriesText": "This address has no delivery in this state."
   },
   "event": {
     "action.executed": "Action executed",
@@ -795,29 +871,39 @@
   },
   "dataio": {
     "title": "Data import/export",
-    "hint": "CSV (UTF-8, ',' or ';'). Preview first; if any row fails nothing is saved. Nothing is deleted.",
+    "hint": "Load or download your plan and customer lists as a CSV file",
     "plans": "Plans",
     "customers": "Customers",
-    "plansFile": "Plans file",
-    "customersFile": "Customers file",
+    "plansFile": "Choose a plans file",
+    "customersFile": "Choose a customers file",
     "plansExport": "Export plans",
     "customersExport": "Export customers",
     "plansSave": "Save plans",
     "customersSave": "Save customers",
-    "columns": "Columns: {{cols}}",
+    "columns": "Columns",
     "created": "New",
     "updated": "Changed",
     "unchanged": "Same",
     "row": "Row {{n}}",
-    "saved": "Saved"
+    "saved": "Saved",
+    "drop": "Click or drop the CSV file here",
+    "change": "Click to choose another file",
+    "fixFirst": "Some rows have errors, so nothing was saved. Fix the file and choose it again.",
+    "flow": {
+      "pick": "Choose a file",
+      "pickText": "CSV, UTF-8, ',' or ';'",
+      "preview": "Check the preview",
+      "previewText": "New, changed and faulty rows",
+      "save": "Save",
+      "saveText": "Records missing from the file are not deleted"
+    }
   },
   "widget": {
-    "title": "Widget",
-    "hint": "Customers open tickets from the form on your site; the agent drafts a reply automatically.",
-    "settings": "Settings",
+    "title": "Widget appearance",
+    "hint": "How should the ticket form on your site look?",
     "enabled": "Widget on",
     "origins": "Allowed sites",
-    "originsHint": "Sites that may show the form, one per line (https://example.com). Empty means nowhere.",
+    "originsHint": "The form opens only on these sites. If the list is empty it opens nowhere.",
     "placement": "Placement",
     "launcher": "Corner button",
     "inline": "Inline",
@@ -826,25 +912,36 @@
     "save": "Save",
     "snippet": "Line to add to your site",
     "snippetHint": "Add this line to your site's pages. The key is not secret.",
-    "copy": "Copy",
-    "copied": "Copied",
     "rotate": "Rotate key",
     "rotateConfirm": "The old key stops working right away; you need to update the line on your site.",
     "preview": "Preview",
     "rotateTitle": "Renew the key?",
     "demoSiteTitle": "Sample customer page",
     "demoSiteText": "A customer site served by OpsAgent for the demo, with the widget embedded.",
-    "demoSite": "Open the sample customer page"
+    "demoSite": "Open the sample customer page",
+    "customColor": "Custom color",
+    "addOrigin": "Add site",
+    "removeOrigin": "Remove {{origin}}",
+    "installTitle": "Widget setup",
+    "installHint": "Add the form to your site in three steps",
+    "turnOn": "Turn the form on",
+    "turnOnText": "While it is off, customers do not see the form.",
+    "rotateHint": "Renew the key if it is used on someone else's site.",
+    "savedNext": "Appearance saved.",
+    "off": "The form is off",
+    "offText": "The preview shows up here once the form is on.",
+    "goInstall": "Turn it on in Setup"
   },
   "channel": {
     "WIDGET": "Form",
     "PANEL": "Panel",
-    "SEED": "Seed"
+    "SEED": "Seed",
+    "MAIL": "Email"
   },
   "crawl": {
     "title": "Knowledge source",
     "hint": "Crawls your help center, turns pages into articles and refreshes them regularly",
-    "settings": "Help center",
+    "settings": "Crawl settings",
     "url": "Help center address",
     "urlHint": "Only this domain is crawled; robots.txt is respected",
     "maxPages": "Max pages",
@@ -853,12 +950,13 @@
     "active": "Scheduled crawl on",
     "run": "Crawl now",
     "queued": "Crawl queued; it starts when a worker is free.",
-    "last": "Last crawl",
-    "status": "Status",
-    "when": "Time",
-    "pages": "Pages",
-    "error": "Last error",
-    "summary": "{{seen}} pages seen · {{changed}} changed · {{removed}} removed"
+    "summary": "{{seen}} pages seen · {{changed}} changed · {{removed}} removed",
+    "done": "The crawl has finished. Its pages are now articles.",
+    "openArticles": "Go to articles",
+    "connect": "Connect your help center",
+    "every": "Refreshed every {{n}} days",
+    "paused": "Scheduled crawl is off",
+    "neverRun": "Not crawled yet"
   },
   "crawlStatus": {
     "RUNNING": "Crawling",
@@ -869,7 +967,7 @@
   "signals": {
     "title": "Signals",
     "none": "No signals",
-    "hint": "not correctness, things to look at",
+    "hint": "things a person should look at",
     "kinds": {
       "draft_rejected_marker": "Draft rejected: data marker",
       "draft_rejected_claim": "Draft rejected: action not taken",
@@ -888,7 +986,8 @@
       "action_approved": "Proposal approved",
       "no_sources": "Draft without sources",
       "action_undone": "Action undone after it was applied"
-    }
+    },
+    "clear": "Nothing that needs attention was seen. This does not mean the answer is correct."
   },
   "requests": {
     "title": "{{count}} separate requests in this message",
@@ -915,7 +1014,8 @@
     "change_customer_plan": "Change customer's plan",
     "update_ticket_triage": "Change priority or category",
     "add_internal_note": "Add internal note",
-    "load_skill": "Read procedure"
+    "load_skill": "Read procedure",
+    "forward_mail": "Forward the email to the right person"
   },
   "trace": {
     "input": "Input",
@@ -945,8 +1045,8 @@
     "repeat": "Repeat",
     "result": "Result",
     "failedChecks": "Failed checks",
-    "passed": "Passed",
-    "failed": "Failed"
+    "PASS": "Passed",
+    "FAIL": "Failed"
   },
   "evals": {
     "differentCases": "The case sets differ: the metrics were not measured on the same questions and cannot be compared directly. Shared cases are below.",
@@ -997,11 +1097,16 @@
       "source_accuracy": "Source",
       "tool_accuracy": "Tool",
       "refusal_accuracy": "Refusal"
-    }
+    },
+    "report": {
+      "a": "Report A (earlier)",
+      "b": "Report B (later)"
+    },
+    "caseCount": "{{n}} cases"
   },
   "mcp": {
     "title": "Connections (MCP)",
-    "hint": "The agent uses the tools you pick from MCP servers you connect. Tools are for reading; outside output is marked as data.",
+    "hint": "Connects the agent to your own systems, such as payments. Up to 3 servers.",
     "new": "Connect a server",
     "name": "Name",
     "nameHint": "Name shown in the panel (e.g. Billing system). The agent's technical name is generated.",
@@ -1013,20 +1118,15 @@
     "add": "Connect",
     "tokenTitle": "Add this token to your MCP server (Authorization: Bearer)",
     "tokenOnce": "It will not be shown again; rotate it if you lose it.",
-    "servers": "Connected servers",
     "refresh": "Fetch tools",
     "rotate": "Rotate token",
-    "enable": "Enable",
-    "disable": "Disable",
     "delete": "Delete",
     "confirmDelete": "The “{{label}}” connection and its tool approvals are deleted; the agent can no longer use this system's tools. This cannot be undone.",
     "active": "On",
     "inactive": "Off",
     "checked": "Last checked {{at}}",
     "never": "Tools not fetched yet",
-    "tools": "Tools",
     "count": "{{n}}/{{max}} outside tools on",
-    "notReadOnly": "The server does not say this tool is read-only; the agent can only propose it and every call waits for approval.",
     "badName": "Its name does not fit the agent tool name rule; it cannot be enabled.",
     "modeToken": "token",
     "modeNone": "keyless",
@@ -1035,17 +1135,22 @@
       "Fetch tools",
       "Tick the tools the agent may use"
     ],
-    "toolsHint": "Tick the tools you want the agent to use; each tick is saved right away.",
     "technical": "technical name",
     "deleteTitle": "Delete this connection?",
     "rotateTitle": "Renew the token?",
     "rotateConfirm": "The old token stops working right away. The agent cannot reach this system until you install the new token on your server.",
     "rename": "Rename",
-    "labelBox": "Display name"
+    "labelBox": "Display name",
+    "empty": "No connections yet",
+    "emptyText": "Connect the MCP server your developers set up; the agent uses the tools you choose.",
+    "readTools": "Read only",
+    "readHint": "The agent uses these on its own when needed.",
+    "writeTools": "Runs with your approval",
+    "writeHint": "May change records: the agent proposes, every call waits for approval."
   },
   "team": {
     "title": "Team",
-    "hint": "Manage who can access your company and what they can do.",
+    "hint": "Who can enter your company and what they can do",
     "invite": "Invite",
     "email": "Email",
     "name": "Name",
@@ -1059,16 +1164,22 @@
     "remove": "Remove",
     "removeTitle": "Remove member",
     "removeConfirm": "{{email}} will be removed from this company and their sessions closed. To undo, invite them again.",
-    "pending": "Pending invites",
-    "noPending": "No pending invites",
     "expires": "expires {{at}}",
     "revoke": "Revoke",
     "revokeTitle": "Revoke invite",
-    "revokeConfirm": "The link sent to {{email}} will stop working. This cannot be undone; send a new invite if needed."
+    "revokeConfirm": "The link sent to {{email}} will stop working. This cannot be undone; send a new invite if needed.",
+    "waiting": "invited",
+    "moreOf": "Actions for {{email}}",
+    "can": {
+      "VIEWER": "Sees everything, changes nothing",
+      "AGENT": "Gives the agent tasks, edits drafts",
+      "APPROVER": "Approves drafts and proposals",
+      "OWNER": "Manages the team and settings"
+    }
   },
   "demo": {
     "inviteNote": "In the demo, invites go to fake addresses; the email lands in the Outbox.",
-    "mailNote": "No email is sent in the demo; verification and tracking emails land in the Outbox.",
+    "mailNote": "No email is sent in the demo; verification, tracking and forwarded emails land in the Outbox.",
     "webhookNote": "Webhook calls do not leave the demo; the signed request and its headers land in the Outbox.",
     "egressNote": "In the demo you can only connect to the sample servers: {{urls}}"
   },
@@ -1079,6 +1190,323 @@
     "kind": {
       "MAIL": "Email",
       "WEBHOOK": "Webhook"
+    },
+    "emptyTitle": "The outbox is empty",
+    "notSent": "Not sent out",
+    "to": "To",
+    "at": "Date"
+  },
+  "tour": {
+    "open": "Product tour",
+    "next": "Next",
+    "back": "Back",
+    "done": "Finish",
+    "close": "Close tour",
+    "steps": {
+      "main": {
+        "overview": {
+          "title": "Overview",
+          "text": "Ticket load, what the agent did and waiting work on one screen."
+        },
+        "queue": {
+          "title": "Waiting for approval",
+          "text": "The agent's drafts and proposals collect here. Click a row to open the page where the decision is made."
+        },
+        "tickets": {
+          "title": "Tickets",
+          "text": "Customer messages live here. On a ticket you ask the agent for a draft, then the draft is edited and approved there."
+        },
+        "mail": {
+          "title": "Mail",
+          "text": "Incoming emails and who they are forwarded to. The agent proposes based on your rules; it is sent once you approve."
+        },
+        "agent": {
+          "title": "Agent tasks",
+          "text": "Give the agent a task in plain words. It does not change records itself: it proposes, and a person's approval applies it."
+        },
+        "traces": {
+          "title": "Traces",
+          "text": "Which steps the agent took in each task, what it looked at and what needs attention."
+        },
+        "quality": {
+          "title": "Quality",
+          "text": "The agent's test results, its cost and how both change over time."
+        },
+        "articles": {
+          "title": "Articles",
+          "text": "The help texts the agent cites in its replies. Missing information is added here."
+        },
+        "plans": {
+          "title": "Plans",
+          "text": "The plans the company sells, with prices and limits. The agent reads these for plan questions."
+        },
+        "admin": {
+          "title": "Admin",
+          "text": "Company settings. Each page has its own guide: open it and press the light bulb.",
+          "items": [
+            {
+              "name": "Team",
+              "text": "Who can sign in and what they may do."
+            },
+            {
+              "name": "Audit log",
+              "text": "Who changed what, and when."
+            },
+            {
+              "name": "Webhooks",
+              "text": "Tells your own software about approved work."
+            },
+            {
+              "name": "Data import/export",
+              "text": "Loads your plan and customer lists from a file."
+            },
+            {
+              "name": "Widget",
+              "text": "A ticket form for your own website."
+            },
+            {
+              "name": "Knowledge source",
+              "text": "Reads your help site and turns it into articles."
+            },
+            {
+              "name": "Connections (MCP)",
+              "text": "Connects the agent to your own systems, such as payments."
+            }
+          ]
+        },
+        "outbox": {
+          "title": "Outbox",
+          "text": "In a demo company, emails and webhooks do not leave; they show up here."
+        },
+        "account": {
+          "title": "Account",
+          "text": "Language, theme and sign out are in this menu."
+        },
+        "help": {
+          "title": "To see the tour again",
+          "text": "Press this button whenever you like."
+        }
+      },
+      "webhooks": {
+        "page": {
+          "title": "What is a webhook?",
+          "text": "An automatic message to your own software when something happens in OpsAgent. For example, when a reply is approved its text reaches your server, and you email the customer from there. If you have no software to notify, you can leave this page empty."
+        },
+        "new": {
+          "title": "Add an address",
+          "text": "Enter the address your developers gave you and pick the events to send. You then get a signing secret, shown only once; your software uses it to check that a request came from OpsAgent."
+        },
+        "list": {
+          "title": "Test and follow up",
+          "text": "“Send test” tries the connection. The “Deliveries” page shows the result of every send; you can resend a failed one from there."
+        }
+      },
+      "mcp": {
+        "page": {
+          "title": "What is MCP?",
+          "text": "A common way to connect the agent to your systems. For example, if you connect your payment system, the agent can look at a customer's payments while it reviews a ticket."
+        },
+        "new": {
+          "title": "Connect a server",
+          "text": "Enter the address of the MCP server your developers set up. If you choose a token, a key appears and is shown only once; your server uses it to check that a request came from OpsAgent."
+        },
+        "list": {
+          "title": "Choose the tools",
+          "text": "“Fetch tools” lists what the server can do. The agent uses only the ones you tick. It can only propose the ones under “Runs with your approval”."
+        }
+      },
+      "widget": {
+        "page": {
+          "title": "What is the widget?",
+          "text": "A ticket form you put on your own website. When a customer fills it in, the ticket arrives here, the agent starts a draft reply on its own, and your team approves it."
+        },
+        "settings": {
+          "title": "Appearance",
+          "text": "Choose the position, color and language of the form and see how it looks next to it. Adding it to your site and turning it on is on the “Setup” page."
+        }
+      },
+      "crawl": {
+        "page": {
+          "title": "What is a knowledge source for?",
+          "text": "If you already have a help site, you do not need to write articles by hand. OpsAgent reads the site, turns its pages into articles, and the agent cites them in replies."
+        },
+        "settings": {
+          "title": "Crawling",
+          "text": "Enter your help site's address and save, then start a crawl. Only that domain is read, and it is crawled again at the interval you choose."
+        }
+      },
+      "dataio": {
+        "page": {
+          "title": "What is this for?",
+          "text": "Load your plan and customer lists from a file instead of typing them in. The file must be CSV; in Excel, use “Save As” and choose CSV UTF-8."
+        },
+        "files": {
+          "title": "Upload a file",
+          "text": "Choosing a file shows a preview first: how many rows are new and how many change. If any row has an error, nothing is saved. Load plans first, because customer rows use the plan code."
+        }
+      },
+      "team": {
+        "page": {
+          "title": "Roles",
+          "text": "Each role can also do what the one before it can."
+        },
+        "invite": {
+          "title": "Invite",
+          "text": "Enter the person's email, pick a role and send the invite. The link is valid for 7 days; they join with a code sent to their address."
+        }
+      },
+      "audit": {
+        "page": {
+          "title": "What is the audit log for?",
+          "text": "It answers who changed what, and when. Click a row to see the values before and after. Entries cannot be deleted or changed from the panel."
+        }
+      },
+      "run": {
+        "page": {
+          "title": "Run page",
+          "text": "The record of one agent task: what was asked, what the agent did and how it ended."
+        },
+        "receipt": {
+          "title": "Action slip",
+          "text": "The change the agent proposes: where, what becomes what, and why. It is not applied until it is approved."
+        },
+        "signals": {
+          "title": "Signals",
+          "text": "Things a person should look at are listed here: a rejected draft, a reviewer objection, customer text that may be trying to trick the agent, a tool error, a draft without sources. No signals does not mean the answer is correct."
+        },
+        "trace": {
+          "title": "Run trace",
+          "text": "The agent's steps in order: which tool it used, what it asked and what came back."
+        },
+        "sources": {
+          "title": "Sources",
+          "text": "The help texts the agent fetched for this task. The ones marked as cited are referenced in its answer."
+        }
+      },
+      "mail": {
+        "page": {
+          "title": "What is mail routing for?",
+          "text": "It shortens the work of reading a shared inbox and passing each email to the right person. The agent looks at the topic, picks the matching rule you wrote and adds a short note for the recipient. No email leaves before you approve it."
+        },
+        "new": {
+          "title": "Writing a rule",
+          "text": "Say which emails go to whom. The agent only sees the rule's name and description; it does not see the addresses and cannot add new ones."
+        },
+        "list": {
+          "title": "Your rules",
+          "text": "You can turn a rule off for a while or edit it. If the addresses change after you approve a forward but before it is sent, the email is not sent and has to be proposed again."
+        }
+      },
+      "inbox": {
+        "page": {
+          "title": "Incoming mail",
+          "text": "Emails sent to your shared address are listed here. For each one the agent picks the matching rule and prepares a forwarding slip."
+        },
+        "list": {
+          "title": "State of an email",
+          "text": "Click an email to open its text and slip. The ones marked “Waiting for approval” need your decision."
+        },
+        "try": {
+          "title": "Trying it out",
+          "text": "Write a sample email and check that your rules work. An email that matches no rule is not forwarded; it waits for your team as a ticket."
+        }
+      },
+      "widgetInstall": {
+        "page": {
+          "title": "Setup",
+          "text": "Three steps to add the form to your site: enter your site, add the line, turn the form on."
+        },
+        "settings": {
+          "title": "Allowed sites",
+          "text": "The form opens only on the sites in this list. If the list is empty it opens nowhere."
+        },
+        "snippet": {
+          "title": "Add it to your site",
+          "text": "Copy this line into your site's pages, or send it to the person who builds your site."
+        }
+      }
     }
+  },
+  "mail": {
+    "title": "Rules",
+    "hint": "Write here which emails go to whom",
+    "new": "Add a rule",
+    "edit": "Edit rule: {{name}}",
+    "name": "Rule name",
+    "namePh": "Accounting",
+    "description": "Which emails fall under this rule?",
+    "descriptionPh": "Emails about invoices, payments, receipts and refunds",
+    "descriptionHint": "The agent picks the rule from this description; the clearer it is, the better it tells rules apart.",
+    "recipients": "Recipients",
+    "recipientsHint": "Separate several addresses with commas. The agent does not see or change addresses.",
+    "cc": "CC (optional)",
+    "add": "Add rule",
+    "empty": "No rules yet",
+    "active": "On",
+    "deleteTitle": "Delete this rule?",
+    "deleteText": "“{{name}}” is deleted; forwards waiting on this rule will no longer be sent. This cannot be undone.",
+    "try": "Test email",
+    "tryHint": "There is no real mailbox connection yet. An email you write here is handled as if it had arrived: a ticket opens and the agent starts.",
+    "sender": "Sender address",
+    "senderName": "Sender name",
+    "subject": "Subject",
+    "body": "Email text",
+    "trySend": "Treat as received",
+    "openRun": "Open the agent task",
+    "openTicket": "Open the ticket",
+    "emptyText": "Without rules the agent only drafts a reply to incoming email.",
+    "rule": "Rule",
+    "inboxTitle": "Incoming mail",
+    "inboxHint": "Every incoming email becomes a ticket. This page is about who it is forwarded to.",
+    "inboxEmpty": "No email yet",
+    "inboxEmptyText": "Add a routing rule first, then write a test email and see the result.",
+    "goRules": "Go to rules",
+    "filter": "Mail filter",
+    "filters": {
+      "all": "All",
+      "waiting": "Waiting for approval",
+      "forwarded": "Forwarded",
+      "noRule": "No rule"
+    },
+    "filterEmpty": "No email matches this filter",
+    "receipt": "Forwarding slip",
+    "agentSays": "Agent's note",
+    "stateText": {
+      "RUNNING": "The agent is reading the email and checking the rules. Its proposal appears here shortly.",
+      "NO_RULE": "The email matched no rule and was not forwarded. The ticket is waiting for your team.",
+      "NO_RUN": "The agent did not start for this email. You can open the ticket and answer it by hand.",
+      "DRAFTED": "The email was not forwarded; the agent wrote a draft reply instead. The draft is on the ticket page.",
+      "FAILED": "The agent could not process this email. The reason is on the task page.",
+      "CANCELLED": "This email's task was cancelled.",
+      "other": "Details are on the task page."
+    },
+    "flow": {
+      "in": "Email arrives",
+      "inText": "Opened as a ticket",
+      "pick": "Agent picks a rule",
+      "pickText": "It does not see addresses",
+      "approve": "You approve",
+      "approveText": "Nothing is sent without it",
+      "out": "Forwarded",
+      "outText": "With a short note"
+    },
+    "savedNext": "Rule saved. You can write a test email to check that it is picked.",
+    "activeOf": "{{name}} on",
+    "noRuleNote": "An email that matches no rule is not forwarded; it waits for your team as a ticket.",
+    "noRuleLink": "See emails without a rule"
+  },
+  "mailState": {
+    "RUNNING": "Agent is reading",
+    "PENDING": "Waiting for approval",
+    "WAITING_APPROVAL": "Waiting for approval",
+    "APPROVED": "Sending",
+    "EXECUTED": "Forwarded",
+    "UNKNOWN": "Result unknown",
+    "REJECTED": "Rejected",
+    "FAILED": "Failed",
+    "CANCELLED": "Cancelled",
+    "DRAFTED": "Draft reply ready",
+    "NO_RULE": "No matching rule",
+    "NO_RUN": "Agent did not start"
   }
 }

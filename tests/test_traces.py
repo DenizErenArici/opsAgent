@@ -118,6 +118,20 @@ def test_list_filters(db):
     assert "f-fail" in flagged and "f-draft" in flagged and "f-clean" not in flagged and "f-gem" not in flagged
 
 
+def test_runs_of_a_ticket(client, db):
+    from app.models.tables import Ticket
+    from sqlalchemy import select
+    ours, other = db.scalars(select(Ticket.id).order_by(Ticket.id).limit(2)).all()
+    mine = _run(db, "talep-gorevi")
+    mine.target_ticket_id = ours
+    _run(db, "baska-talep").target_ticket_id = other
+    _run(db, "talepsiz")
+    db.flush()
+    got = [r["question"] for r in client.get(f"/api/v1/agent/runs?ticket_id={ours}&limit=100").json()["data"]]
+    assert "talep-gorevi" in got and "baska-talep" not in got and "talepsiz" not in got
+    assert client.get(f"/api/v1/agent/runs/{mine.id}").json()["data"]["ticket_id"] == ours
+
+
 def test_flagged_filter_matches_signals(db):
     """SQL'deki 'işaretli' koşulu Python'daki işaretlerle aynı run'ları seçmeli (onay işareti hariç)."""
     _run(db, "m-review", steps=[("draft_reply", {"saved": True, "review": {"status": "UNCHECKED"}}),

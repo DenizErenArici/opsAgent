@@ -1,37 +1,42 @@
 {% extends "widget_base.html" %}
 {% block title %}Talep #{{ ticket.id }}{% endblock %}
 {% block body %}
-<main class="w-card">
-  <header class="w-head"><b>Talep #{{ ticket.id }}</b><span class="w-status">{{ status }}</span></header>
-  <section class="w-section">
+<main class="w-page">
+  <header class="w-box">
+    <div class="w-no">Talep #{{ ticket.id }}<span class="w-status">{{ status }}</span></div>
     <h1>{{ ticket.subject }}</h1>
-    {% for m in messages %}
-    <article class="w-msg{% if m.us %} us{% endif %}">
-      <div class="w-msg-meta">{{ "Destek ekibi" if m.us else "Siz" }} · {{ m.at | dt }}</div>
-      <p class="w-msg-body">{{ m.body }}</p>
-    </article>
-    {% endfor %}
-    {% if not closed and not messages[1:] | selectattr("us") | list %}
-    <p class="w-muted">Talebiniz inceleniyor. Cevabımız onaylanınca burada görünür.</p>
+    {# Kapanan talepte çizgi yok: cevapsız kapanan ya da geri çekilen talep 'Cevaplandı' görünmesin. #}
+    {% if not closed %}
+    <ol class="w-steps" aria-label="Talebin durumu">
+      {% for name in ["Alındı", "İnceleniyor", "Cevaplandı"] %}<li{% if loop.index <= step %} class="on"{% endif %}{% if loop.index == step %} aria-current="step"{% endif %}>{{ name }}</li>{% endfor %}
+    </ol>
     {% endif %}
+  </header>
+  {% for m in messages %}
+  <article class="w-box w-msg{% if m.us %} us{% endif %}">
+    <div class="w-msg-meta"><b>{{ "Destek ekibi" if m.us else "Siz" }}</b><span>{{ m.at | dt }}</span></div>
+    <p class="w-msg-body">{{ m.body }}</p>
+  </article>
+  {% endfor %}
+  {% if closed %}
+  <section class="w-box closed">
+    <p>{{ "Bu talebi geri çektiniz." if ticket.status == "WITHDRAWN" else "Bu talep kapandı." }} Yeni bir sorunuz varsa destek formundan yeni talep açın.</p>
   </section>
-  <section class="w-section">
-    {% if closed %}
-    <p class="w-muted">{{ "Bu talebi geri çektiniz." if ticket.status == "WITHDRAWN" else "Bu talep kapandı." }} Yeni bir sorunuz varsa destek formundan yeni talep açın.</p>
-    {% else %}
-    <h2>Yanıt ekle</h2>
+  {% else %}
+  {% if step < 3 %}<p class="w-muted">Cevabımız onaylanınca burada görünür.</p>{% endif %}
+  <section class="w-box">
     <form method="post" action="/t/{{ slug }}/{{ token }}/reply">
-      <label>Mesajınız<textarea name="body" required maxlength="5000" rows="4"></textarea></label>
+      <label>Yanıt ekle<textarea name="body" required maxlength="5000" rows="4"></textarea></label>
       <button type="submit" class="w-send">Gönder</button>
     </form>
-    {# İki adımlı onay JS'siz: önce açılır, sonra düğme. #}
-    <details class="w-withdraw">
-      <summary>Talebimi geri çek</summary>
-      <p>Talep kapanır ve ekibimiz üzerinde çalışmayı bırakır. Geri alınamaz; gerekirse yeni talep açarsınız.
-        Bir bilgiyi düzeltmek istiyorsanız yukarıdan yanıt yazmanız yeterli.</p>
-      <form method="post" action="/t/{{ slug }}/{{ token }}/withdraw"><button type="submit" class="w-again">Evet, geri çek</button></form>
-    </details>
-    {% endif %}
   </section>
+  {# İki adımlı onay JS'siz: önce açılır, sonra düğme. #}
+  <details class="w-withdraw">
+    <summary>Talebimi geri çek</summary>
+    <p>Talep kapanır ve ekibimiz üzerinde çalışmayı bırakır. Geri alınamaz; gerekirse yeni talep açarsınız.
+      Bir bilgiyi düzeltmek istiyorsanız yukarıdan yanıt yazmanız yeterli.</p>
+    <form method="post" action="/t/{{ slug }}/{{ token }}/withdraw"><button type="submit" class="w-again">Evet, geri çek</button></form>
+  </details>
+  {% endif %}
 </main>
 {% endblock %}

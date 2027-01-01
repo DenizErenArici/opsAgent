@@ -29,12 +29,14 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(name, value)
     if not request.url.path.startswith(NO_CSP):
         response.headers["Content-Security-Policy"] = CSP
-    # Widget form sayfası (Aşama 5b): sadece kiracının izinli sitelerinde çerçevelenebilir. Liste şemada
-    # doğrulanır (app/schemas/widget.py: ';' ve boşluk giremez). Boş liste = 'none' (çerçeve yasak).
+    # Widget form sayfası (Aşama 5b): kiracının izinli sitelerinde ve bizim kökenimizde ('self': panel önizlemesi)
+    # çerçevelenebilir. Liste şemada doğrulanır (app/schemas/widget.py: ';' ve boşluk giremez). Boşsa sadece 'self'.
     ancestors = getattr(request.state, "frame_ancestors", None)
     if ancestors is not None:
-        value = " ".join(ancestors) or "'none'"
+        value = " ".join(["'self'", *ancestors])
         response.headers["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", f"frame-ancestors {value}")
         if ancestors:
             del response.headers["X-Frame-Options"]  # eski başlık tek köken destekler; modern tarayıcı CSP'ye bakar
+        else:
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
     return response

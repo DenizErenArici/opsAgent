@@ -2,6 +2,7 @@
    Renk sadece anlam taşır: vurgu = birincil işlem/seçim; amber = insan bekliyor; yeşil/kırmızı = sonuç.
    Satır içi stil yok (CSP style-src 'self'): her şey derlenmiş bu dosyadan. */
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -98,11 +99,26 @@
   .control:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
   textarea.control { height: auto; padding: 8px 12px; line-height: 20px; resize: vertical; }
   select.control { padding-right: 32px; }
+  .control[readonly], .control:disabled { background: var(--color-raised); color: var(--color-ink-2); }
 
-  /* Tablo: başlık sessiz, satır 44, üstüne gelince bir ton koyulaşır. */
+  /* Aç/kapat düğmesi (ui.tsx Switch): yerel onay kutusu, sadece görünüşü değişik. */
+  .switch {
+    appearance: none; flex: none; position: relative; width: 32px; height: 18px; border-radius: 9px; cursor: pointer;
+    background: color-mix(in srgb, var(--color-ink) 22%, transparent); transition: background-color 150ms var(--ease-out);
+  }
+  .switch::before {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; transition: transform 150ms var(--ease-out);
+  }
+  .switch:checked { background: var(--color-accent); }
+  .switch:checked::before { transform: translateX(14px); }
+  .switch:disabled { opacity: 0.5; cursor: default; }
+  input[type="checkbox"]:not(.switch), input[type="radio"] { width: 16px; height: 16px; accent-color: var(--color-accent); }
+
+  /* Tablo: başlık sessiz, satır 52, üstüne gelince bir ton koyulaşır. */
   .table { width: 100%; border-collapse: separate; border-spacing: 0; }
-  .table th { height: 36px; padding: 0 16px; text-align: left; font-weight: 400; font-size: 12px; color: var(--color-ink-3); border-bottom: 1px solid var(--color-line); white-space: nowrap; }
-  .table td { height: 44px; padding: 8px 16px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
+  .table th { height: 40px; padding: 0 16px; text-align: left; font-weight: 400; font-size: 12px; color: var(--color-ink-3); border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+  .table td { height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--color-line); vertical-align: middle; }
   .table tbody tr:last-child td { border-bottom: 0; }
   .table tbody tr { transition: background-color 120ms var(--ease-out); }
   .table tbody tr:hover { background: color-mix(in srgb, var(--color-raised) 50%, var(--color-card)); }
@@ -126,6 +142,9 @@
     background: repeating-linear-gradient(135deg, var(--color-raised) 0 4px, color-mix(in srgb, var(--color-ink) 6%, var(--color-raised)) 4px 8px);
     vertical-align: 1px;
   }
+
+  /* Tanıtım turu (components/Tour.tsx): kutunun içi aydınlık, dışı taşan gölgeyle karanlık. */
+  .tour-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 200vmax rgb(0 0 0 / 0.55); }
 
   .spin { animation: spin 0.9s linear infinite; }
   /* Canlı durum: sadece gerçekten çalışan şeyde (RUNNING noktası, ajan ilerleme çubuğu). */

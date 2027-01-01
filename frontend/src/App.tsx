@@ -1,11 +1,11 @@
 import { Menu } from '@base-ui/react/menu'
-import { Activity, BookOpen, Bot, Gauge, LayoutDashboard, ChevronsUpDown, FileSpreadsheet, Inbox, Languages, LogOut, PanelsTopLeft, ScrollText, SunMoon, Tags, Webhook, MessageSquare, Globe, MailOpen, Plug, Users } from 'lucide-react'
-import { Suspense, lazy, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Activity, BookOpen, Bot, ChevronRight, ChevronsUpDown, FileSpreadsheet, Gauge, Globe, Inbox, Languages, LayoutDashboard, LogOut, Mail, MailOpen, Menu as MenuIcon, MessageSquare, PanelsTopLeft, Plug, ScrollText, SunMoon, Tags, Users, Webhook, X } from 'lucide-react'
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Navigate, Route, Routes } from 'react-router'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router'
 import { can, useMe } from './session'
 import { THEMES, getTheme, setTheme } from './theme'
-import { cn } from './ui'
+import { Button, cn, menuItem, menuPopup } from './ui'
 import Agent from './pages/Agent'
 import ArticleEdit from './pages/ArticleEdit'
 import Articles from './pages/Articles'
@@ -24,6 +24,10 @@ import RunDetail from './pages/RunDetail'
 import TicketDetail from './pages/TicketDetail'
 import Tickets from './pages/Tickets'
 import Webhooks from './pages/Webhooks'
+import WebhookDeliveries from './pages/WebhookDeliveries'
+import WidgetInstall from './pages/WidgetInstall'
+import MailInbox from './pages/MailInbox'
+import MailRules from './pages/MailRules'
 import McpSettings from './pages/McpSettings'
 import TeamSettings from './pages/TeamSettings'
 import { LogoMark } from './Logo'
@@ -31,31 +35,46 @@ import { LogoMark } from './Logo'
 // Grafik kütüphanesi (Recharts, ~127 KB gz) sadece Kalite sayfasında: o sayfa açılınca iner.
 const Quality = lazy(() => import('./pages/Quality'))
 
-function Item({ to, icon: Icon, label }: { to: string; icon: ComponentType<{ className?: string; strokeWidth?: number }>; label: string }) {
+type Icon = ComponentType<{ className?: string; strokeWidth?: number }>
+const row = 'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors duration-150'
+const idle = 'text-ink-2 hover:bg-ink/[0.04] hover:text-ink'
+
+function Item({ to, icon: Icon, label, end }: { to: string; icon?: Icon; label: string; end?: boolean }) {
   return (
-    <NavLink
-      to={to}
-      className={({ isActive }) => cn(
-        'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150',
-        isActive ? 'bg-card font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-line' : 'text-ink-2 hover:bg-ink/[0.04] hover:text-ink',
-      )}
-    >
-      <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.5} />
+    <NavLink to={to} end={end} data-tour={to.slice(1)}
+      className={({ isActive }) => cn(row, !Icon && 'h-8 pl-9 text-[13px]', isActive ? 'bg-accent-soft font-medium text-accent-ink' : idle)}>
+      {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.5} />}
       <span className="truncate">{label}</span>
     </NavLink>
   )
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+/** Birden çok sayfası olan bölüm: tıklayınca alt sayfaları açılır. İçindeyken kendiliğinden açıktır. */
+function Module({ base, icon: Icon, label, items }: { base: string; icon: Icon; label: string; items: [to: string, label: string][] }) {
+  const inside = useLocation().pathname.startsWith(base)
+  const [choice, setChoice] = useState<boolean | null>(null)
+  useEffect(() => setChoice(null), [inside])
+  const open = choice ?? inside
   return (
-    <div className="mt-6 first:mt-0">
-      <p className="mb-2 px-2.5 text-xs text-ink-3">{label}</p>
-      <div className="flex flex-col gap-0.5">{children}</div>
+    <div data-tour={base.slice(1)}>
+      <button type="button" aria-expanded={open} onClick={() => setChoice(!open)} className={cn(row, 'group', idle, inside && 'font-medium text-ink')}>
+        <Icon className="size-4 shrink-0" strokeWidth={1.5} />
+        <span className="flex-1 truncate">{label}</span>
+        <ChevronRight aria-hidden className="size-4 text-ink-3 transition-transform duration-150 group-aria-expanded:rotate-90" strokeWidth={1.5} />
+      </button>
+      {open && <div className="mt-0.5 flex flex-col gap-0.5">{items.map(([to, text]) => <Item key={to} to={to} label={text} end />)}</div>}
     </div>
   )
 }
 
-const menuItem = 'flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm text-ink-2 outline-none select-none data-highlighted:bg-raised data-highlighted:text-ink [&_svg]:size-4 [&_svg]:text-ink-3'
+function Group({ label, tour, children }: { label: string; tour?: string; children: ReactNode }) {
+  return (
+    <div data-tour={tour} className="mt-6 first:mt-0">
+      <p className="mb-1.5 px-2.5 text-xs font-medium text-ink-3">{label}</p>
+      <div className="flex flex-col gap-0.5">{children}</div>
+    </div>
+  )
+}
 
 function Account() {
   const { t, i18n } = useTranslation()
@@ -89,7 +108,7 @@ function Account() {
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner side="top" align="start" sideOffset={8} className="outline-none">
-            <Menu.Popup className="w-56 origin-[var(--transform-origin)] rounded-xl border border-line bg-card p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] outline-none transition-[scale,opacity] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+            <Menu.Popup className={cn(menuPopup, 'w-56')}>
               <Menu.Item className={menuItem} onClick={switchLang}><Languages strokeWidth={1.5} />{t('nav.language')}</Menu.Item>
               <Menu.Item className={menuItem} onClick={nextTheme} closeOnClick={false}><SunMoon strokeWidth={1.5} />{t('nav.theme', { mode: t(`theme.${theme}`) })}</Menu.Item>
               <Menu.Item className={menuItem} onClick={() => window.location.assign('/tickets')}><PanelsTopLeft strokeWidth={1.5} />{t('nav.oldPanel')}</Menu.Item>
@@ -110,41 +129,55 @@ function Account() {
 export default function App() {
   const { t } = useTranslation()
   const me = useMe().data
+  const owner = can(me, 'OWNER')
+  const { pathname } = useLocation()
+  const [menu, setMenu] = useState(false)  // dar ekranda yan menü gizli, üst çubuktan açılır
+  useEffect(() => setMenu(false), [pathname])
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr] print:block">
-      <aside className="no-print flex flex-col border-b border-line bg-raised/60 px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0">
+      <div className="no-print sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-card px-4 lg:hidden">
+        <p className="flex items-center gap-2 font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
+        <Button variant="ghost" className="w-9 px-0" aria-label={t('nav.main')} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          {menu ? <X strokeWidth={1.5} /> : <MenuIcon strokeWidth={1.5} />}
+        </Button>
+      </div>
+      <aside className={cn('no-print flex flex-col border-b border-line bg-card px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0', !menu && 'max-lg:hidden')}>
         <div className="mb-6 px-2.5">
-          <p className="flex items-center gap-2 text-base leading-5 font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
-          <p className="truncate text-xs text-ink-3">{me?.tenant_name ?? ' '}</p>
+          <p className="flex items-center gap-2 text-base leading-5 font-semibold max-lg:hidden"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
+          <p className="truncate text-xs text-ink-3 lg:mt-1">{me?.tenant_name ?? ' '}</p>
         </div>
-        <nav aria-label={t('nav.main')} className="flex-1">
+        <nav aria-label={t('nav.main')} className="flex-1 lg:-mx-3 lg:min-h-0 lg:overflow-y-auto lg:px-3">
           <Group label={t('nav.ops')}>
             <Item to="/overview" icon={LayoutDashboard} label={t('nav.overview')} />
             <Item to="/tickets" icon={Inbox} label={t('nav.tickets')} />
+            {owner ? <Module base="/mail" icon={Mail} label={t('nav.mail')} items={[['/mail', t('nav.mailInbox')], ['/mail/rules', t('nav.mailRules')]]} />
+              : <Item to="/mail" icon={Mail} label={t('nav.mailInbox')} />}
             <Item to="/agent" icon={Bot} label={t('nav.agent')} />
             <Item to="/traces" icon={Activity} label={t('nav.traces')} />
             <Item to="/quality" icon={Gauge} label={t('nav.quality')} />
-            {me?.tenant_kind === 'DEMO' && can(me, 'OWNER') && <Item to="/outbox" icon={MailOpen} label={t('nav.outbox')} />}
+            {me?.tenant_kind === 'DEMO' && owner && <Item to="/outbox" icon={MailOpen} label={t('nav.outbox')} />}
           </Group>
           <Group label={t('nav.knowledge')}>
             <Item to="/articles" icon={BookOpen} label={t('nav.articles')} />
             <Item to="/plans" icon={Tags} label={t('nav.plans')} />
           </Group>
-          {can(me, 'OWNER') && (
-            <Group label={t('nav.admin')}>
+          {owner && (
+            <Group label={t('nav.admin')} tour="admin">
               <Item to="/settings/team" icon={Users} label={t('nav.team')} />
               <Item to="/audit" icon={ScrollText} label={t('nav.audit')} />
-              <Item to="/settings/webhooks" icon={Webhook} label={t('nav.webhooks')} />
-              <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
-              <Item to="/settings/widget" icon={MessageSquare} label={t('nav.widget')} />
+              <Module base="/settings/webhooks" icon={Webhook} label={t('nav.webhooks')}
+                items={[['/settings/webhooks', t('nav.webhookEndpoints')], ['/settings/webhooks/deliveries', t('nav.webhookDeliveries')]]} />
+              <Module base="/settings/widget" icon={MessageSquare} label={t('nav.widget')}
+                items={[['/settings/widget', t('nav.widgetLook')], ['/settings/widget/install', t('nav.widgetInstall')]]} />
               <Item to="/settings/crawl" icon={Globe} label={t('nav.crawl')} />
               <Item to="/settings/mcp" icon={Plug} label={t('nav.mcp')} />
+              <Item to="/settings/data" icon={FileSpreadsheet} label={t('nav.data')} />
             </Group>
           )}
         </nav>
-        <div className="mt-6 border-t border-line pt-3"><Account /></div>
+        <div data-tour="account" className="mt-6 border-t border-line pt-3 lg:mt-0"><Account /></div>
       </aside>
-      <main className="min-w-0 px-6 py-8 lg:px-10">
+      <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
         <div className="mx-auto max-w-[1280px]">
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
@@ -165,10 +198,15 @@ export default function App() {
             <Route path="/articles/:id/edit" element={<ArticleEdit />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/settings/webhooks" element={<Webhooks />} />
+            <Route path="/settings/webhooks/deliveries" element={<WebhookDeliveries />} />
+            <Route path="/mail" element={<MailInbox />} />
+            <Route path="/mail/rules" element={<MailRules />} />
+            <Route path="/settings/mail" element={<Navigate to="/mail/rules" replace />} />
             <Route path="/settings/mcp" element={<McpSettings />} />
             <Route path="/settings/team" element={<TeamSettings />} />
             <Route path="/settings/data" element={<DataIO />} />
             <Route path="/settings/widget" element={<WidgetSettings />} />
+            <Route path="/settings/widget/install" element={<WidgetInstall />} />
             <Route path="/settings/crawl" element={<CrawlSettings />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>

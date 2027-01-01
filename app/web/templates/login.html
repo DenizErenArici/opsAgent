@@ -14,15 +14,17 @@
     <button class="btn" type="submit">Kod gönder</button>
     <p class="note">Kayıtlı olmayan adreslere kod gitmez. Şirketin zaten varsa yöneticin seni davet etmeli.</p>
   </form>
-  <div class="form demo">
-    <p class="note">Şirketin henüz yok mu? Kaydol, şirketin sahibi sen ol.</p>
+  <div class="alts">
+  <div class="alt">
+    <div><b>Şirketin henüz yok mu?</b><p class="note">Kaydol, şirketin sahibi sen ol.</p></div>
     <a class="btn secondary" href="/signup">Şirketini kaydet</a>
   </div>
   {# Demoyu dene: e-postasız, örnek verili geçici şirket. Tanıtım sayfasındaki düğme buraya (#demo) gelir. #}
-  <form method="post" action="/demo" class="form demo" id="demo">
+  <form method="post" action="/demo" class="alt" id="demo">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <p class="note">Hesabın yok mu? Örnek verili geçici bir şirkette dene: kayıt yok, 24 saat sonra silinir.</p>
-    {% if demo_error %}<p class="error" role="alert">{{ demo_error }}</p>{% endif %}
+    <div><b>Önce görmek mi istiyorsun?</b><p class="note">Örnek verili geçici şirket. Kayıt yok, 24 saat sonra silinir.</p></div>
     <button class="btn secondary" type="submit">Demoyu dene</button>
+    {% if demo_error %}<p class="error" role="alert">{{ demo_error }}</p>{% endif %}
   </form>
+  </div>
 {% endblock %}

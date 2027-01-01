@@ -4,7 +4,7 @@ from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.mailer import get_mailer
+from app.core.mailer import Headers, get_mailer
 from app.core.tenancy import current_tenant
 from app.models.enums import OutboxKind, TenantKind
 from app.models.tables import DemoOutbox, Tenant
@@ -22,13 +22,16 @@ def record(s: Session, kind: str, to: str, subject: str, body: str) -> DemoOutbo
     return row
 
 
-def send_mail(s: Session, to: str, subject: str, body: str, *, later: BackgroundTasks | None = None) -> None:
+def send_mail(s: Session, to: str, subject: str, body: str, *, later: BackgroundTasks | None = None,
+              headers: Headers | None = None) -> list[str]:
     """Demo: kutuya satır (aynı transaction). Değilse later varsa cevaptan sonra (auth.send_login_mail:
-    SMTP hatası cevabı bozmasın), yoksa hemen."""
+    SMTP hatası cevabı bozmasın), yoksa hemen. Dönen: kabul edilmeyen alıcılar."""
     if is_demo(s):
-        record(s, "MAIL", to, subject, body)
+        cc = (headers or {}).get("Cc")
+        record(s, "MAIL", f"{to} (CC: {cc})" if cc else to, subject, body)
     elif later is not None:
         from app.services.auth import send_login_mail  # auth -> outbox döngüsü olmasın
         later.add_task(send_login_mail, to, subject, body)
     else:
-        get_mailer().send(to, subject, body)
+        return get_mailer().send(to, subject, body, headers)
+    return []

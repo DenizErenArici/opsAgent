@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { api } from '../api'
 import type { EvalList, ReportMeta } from '../types'
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, useYAxisScale } from 'recharts'
@@ -174,7 +173,7 @@ function bySet(reports: ReportMeta[]) {
 export function EvalHistory() {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['evals', 'agent'], queryFn: () => api.get<EvalList>('/evals/agent') })
-  const [metrics, setMetrics] = useState<string[]>(['task_success'])
+  const [metrics, setMetrics] = useState<string[]>([...AGENT])
   // Aç/kapa; sıra sabit (AGENT), son seçili metrik kapatılamaz.
   const toggle = (m: string) => setMetrics((cur) => cur.includes(m)
     ? (cur.length > 1 ? cur.filter((x) => x !== m) : cur)
@@ -230,44 +229,15 @@ export function EvalHistory() {
                 </figcaption>
               </figure>
             </Card>
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card title={t('evals.p95')}>
-                <figure className="px-5 pt-4 pb-3">
-                  <LineChart key={cur[0]} reports={reports} metrics={['p95_ms']} max={p95} format={(v) => `${Math.round(v / 1000)} sn`} />
-                </figure>
-              </Card>
-              <ComparePicker reports={d.reports} />
-            </div>
+            <Card title={t('evals.p95')}>
+              <figure className="px-5 pt-4 pb-3">
+                <LineChart key={cur[0]} reports={reports} metrics={['p95_ms']} max={p95} format={(v) => `${Math.round(v / 1000)} sn`} />
+              </figure>
+            </Card>
           </div>
         )
       }}
     </Loader>
-  )
-}
-
-function ComparePicker({ reports }: { reports: ReportMeta[] }) {
-  const { t } = useTranslation()
-  const [a, setA] = useState(reports[1]?.name ?? reports[0]?.name ?? '')
-  const [b, setB] = useState(reports[0]?.name ?? '')
-  const label = (r: ReportMeta) => `${when(r.created_at)} · ${r.model}${r.label ? ` · ${r.label}` : ''}`
-  return (
-    <Card title={t('evals.compareTitle')}>
-      <div className="flex flex-col gap-3 px-5 py-4">
-        <p className="text-[13px] text-ink-3">{t('evals.compareHint')}</p>
-        {([['A', a, setA], ['B', b, setB]] as const).map(([k, v, set]) => (
-          <label key={k} className="flex items-center gap-3 text-[13px]">
-            <Mono className="w-4">{k}</Mono>
-            <select className="control min-w-0 flex-1" value={v} onChange={(e) => set(e.target.value)}>
-              {reports.map((r) => <option key={r.name} value={r.name}>{label(r)}</option>)}
-            </select>
-          </label>
-        ))}
-        <Link to={`/quality/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`}
-          className={cn('self-start rounded-lg border border-line px-3 py-1.5 text-[13px] hover:border-accent', a === b && 'pointer-events-none opacity-50')}>
-          {t('evals.compareGo')}
-        </Link>
-      </div>
-    </Card>
   )
 }
 

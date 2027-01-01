@@ -132,7 +132,7 @@ def _total(values):
 
 def list_runs(s: Session, *, limit: int = 20, user_id: int | None = None, status: RunStatus | None = None,
               model: str | None = None, failure_code: str | None = None, flagged: bool = False,
-              before: datetime | None = None) -> list[dict]:
+              before: datetime | None = None, ticket_id: int | None = None) -> list[dict]:
     """Sayfa: [{run, steps, latency_ms, input_tokens, output_tokens, cost_usd, signals, decided}] en yeni önce.
     before: imleç (önceki sayfanın son created_at'i)."""
     q = select(AgentRun).order_by(AgentRun.created_at.desc(), AgentRun.id.desc()).limit(limit)
@@ -144,6 +144,8 @@ def list_runs(s: Session, *, limit: int = 20, user_id: int | None = None, status
         q = q.where(AgentRun.model == model)
     if failure_code:
         q = q.where(AgentRun.failure_code == failure_code)
+    if ticket_id is not None:
+        q = q.where(AgentRun.target_ticket_id == ticket_id)
     if before is not None:
         q = q.where(AgentRun.created_at < before)
     if flagged:

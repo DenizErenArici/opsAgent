@@ -29,8 +29,10 @@ export function SignalChips({ items, empty = true }: { items: Signal[]; empty?: 
 export function SignalsCard({ items }: { items: Signal[] }) {
   const { t } = useTranslation()
   return (
-    <Card title={t('signals.title')} actions={<Mono>{t('signals.hint')}</Mono>}>
-      <div className="px-5 py-4"><SignalChips items={items} /></div>
+    <Card tour="signals" title={t('signals.title')} actions={<Mono>{t('signals.hint')}</Mono>}>
+      <div className="px-5 py-4">
+        {items.length === 0 ? <p className="text-[13px] text-ink-3">{t('signals.clear')}</p> : <SignalChips items={items} />}
+      </div>
     </Card>
   )
 }
@@ -38,7 +40,7 @@ export function SignalsCard({ items }: { items: Signal[] }) {
 export function SourcesCard({ sources }: { sources: Source[] }) {
   const { t } = useTranslation()
   return (
-    <Card title={t('sources.title')}>
+    <Card tour="sources" title={t('sources.title')}>
       {sources.length === 0
         ? <p className="px-5 py-4 text-[13px] text-ink-3">{t('sources.none')}</p>
         : (

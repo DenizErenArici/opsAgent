@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bot, ChevronRight, PenLine, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, Bot, Check, ChevronRight, FilePenLine, Lock, PenLine, Trash2, TriangleAlert } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { AuditEvent, Message, Review, Run, TicketDetail as Detail } from '../types'
-import { Badge, Button, Card, ConfirmButton, ErrorText, Field, Loader, Mono, PageHeader, cn, when } from '../ui'
+import type { AuditEvent, Message, Review, Run, RunSummary, TicketDetail as Detail } from '../types'
+import { Badge, Button, Card, ErrorText, Field, Loader, Mono, MoreMenu, NextStep, PageHeader, Tag, cn, when } from '../ui'
 import { RichText } from '../text'
 import { wordDiff } from '../diff'
 
@@ -16,6 +16,7 @@ export default function TicketDetail() {
   const me = useMe().data
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const [approved, setApproved] = useState(false)  // burada: onaylanan taslak öteki kolona geçer, kartı yenilenir
   const q = useQuery({ queryKey: ['ticket', id], queryFn: () => api.get<Detail>(`/tickets/${id}`) })
   const refresh = () => qc.invalidateQueries({ queryKey: ['ticket', id] })
   const update = useMutation({ mutationFn: (body: object) => api.patch(`/tickets/${id}`, body), onSuccess: refresh })
@@ -28,16 +29,19 @@ export default function TicketDetail() {
     <Loader q={q}>
       {(tk) => {
         const drafts = tk.messages.filter((m) => m.kind === 'DRAFT')
+        const asks = can(me, 'AGENT') && tk.status !== 'WITHDRAWN'
         return (
         <>
           <PageHeader
             back={<Link to="/tickets" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('tickets.title')}</Link>}
-            title={<><Mono className="mr-2 text-2xl text-ink-3">#{tk.id}</Mono>{tk.subject}</>}
-            meta={<><Badge value={tk.status} /><Badge value={tk.priority} group="priority" /><span>{t(`category.${tk.category}`, tk.category)}</span><Mono>{when(tk.created_at)}</Mono></>}
+            title={<><span className="mr-2 font-mono font-medium text-ink-3">#{tk.id}</span>{tk.subject}</>}
+            actions={<><Badge chip value={tk.status} /><Badge chip value={tk.priority} group="priority" /><Tag>{t(`category.${tk.category}`, tk.category)}</Tag><Mono className="ml-1">{when(tk.created_at)}</Mono></>}
           />
+          {approved && <NextStep to="/overview" label={t('common.queue')} className="mb-6">{t('ticket.approvedNext')}</NextStep>}
           {/* Onay bekleyen taslak sağ kolonun başına çıkar: yazışma solda, karar verilecek metin sağda. */}
-          <div className={cn('grid items-start gap-6', drafts.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]' : 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
-            <div className="flex flex-col gap-4">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+            <section className="flex min-w-0 flex-col gap-3">
+              <h2 className="mb-1 text-base font-semibold">{t('ticket.messages')}</h2>
               {tk.messages.filter((m) => m.kind !== 'DRAFT').map((m) => <MessageItem key={m.id} ticketId={tk.id} m={m} onChange={refresh} />)}
               {can(me, 'AGENT') && (
                 <Card>
@@ -47,27 +51,37 @@ export default function TicketDetail() {
                     const body = (new FormData(form).get('body') as string).trim()
                     if (body) note.mutate(body, { onSuccess: () => form.reset() })
                   }}>
-                    <Field label={t('ticket.note')} hint={t('ticket.noteHint')}>
+                    <Field label={t('ticket.note')}>
                       <textarea name="body" rows={3} maxLength={4000} className="control" />
                     </Field>
-                    <div><Button type="submit" disabled={note.isPending}>{t('ticket.addNote')}</Button></div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-ink-3">{t('ticket.noteHint')}</span>
+                      <Button type="submit" disabled={note.isPending}>{t('ticket.addNote')}</Button>
+                    </div>
                     <ErrorText error={note.error} />
                   </form>
                 </Card>
               )}
-            </div>
-            <aside className={cn('flex flex-col gap-4', !drafts.length && 'lg:sticky lg:top-8')}>
-              {drafts.map((m) => <MessageItem key={m.id} ticketId={tk.id} m={m} onChange={refresh} />)}
-              {can(me, 'AGENT') && tk.status !== 'WITHDRAWN' && (
+            </section>
+            <aside className="flex min-w-0 flex-col gap-4">
+              {drafts.map((m) => <MessageItem key={m.id} ticketId={tk.id} m={m} onChange={refresh} onApproved={() => setApproved(true)} />)}
+              {asks && !drafts.length && (
                 <Card>
-                  <div className="flex flex-col gap-3 p-5">
-                    <div className="flex items-center gap-2 text-sm"><Bot className="size-4 text-ink-3" strokeWidth={1.5} />{t('ticket.agentTitle')}</div>
-                    <p className="text-[13px] text-ink-3">{t('ticket.agentHint')}</p>
+                  <div className="flex flex-col items-start gap-3 p-5">
+                    <div className="flex items-center gap-2 text-sm font-semibold"><Bot className="size-4 text-ink-3" strokeWidth={1.5} />{t('ticket.agentTitle')}</div>
+                    <p className="text-[13px] leading-5 text-ink-3">{t('ticket.agentHint')}</p>
                     <Button variant="primary" onClick={() => ask.mutate()} disabled={ask.isPending}>{t('ticket.askAgent')}</Button>
                     <ErrorText error={ask.error} />
                   </div>
                 </Card>
               )}
+              <Card title={t('ticket.customer')}>
+                <dl className="grid grid-cols-[96px_1fr] gap-x-3 gap-y-2.5 px-5 py-4 text-[13px]">
+                  <dt className="text-ink-3">{t('ticket.company')}</dt><dd className="font-medium">{tk.customer.company_name}</dd>
+                  <dt className="text-ink-3">{t('ticket.contact')}</dt><dd>{tk.customer.contact_name}</dd>
+                  <dt className="text-ink-3">{t('ticket.plan')}</dt><dd><Mono className="text-ink-2">{tk.customer.plan_code ?? '—'}</Mono></dd>
+                </dl>
+              </Card>
               <Card title={t('ticket.statusTitle')}>
                 <form className="flex flex-col gap-3 p-5" onSubmit={(e) => {
                   e.preventDefault()
@@ -95,13 +109,10 @@ export default function TicketDetail() {
                   <ErrorText error={update.error} />
                 </form>
               </Card>
-              <Card title={t('ticket.customer')}>
-                <dl className="grid grid-cols-[96px_1fr] gap-x-3 gap-y-2 p-5 text-[13px]">
-                  <dt className="text-ink-3">{t('ticket.company')}</dt><dd>{tk.customer.company_name}</dd>
-                  <dt className="text-ink-3">{t('ticket.contact')}</dt><dd>{tk.customer.contact_name}</dd>
-                  <dt className="text-ink-3">{t('ticket.plan')}</dt><dd><Mono className="text-ink-2">{tk.customer.plan_code}</Mono></dd>
-                </dl>
-              </Card>
+              <TicketRuns id={id} action={asks && drafts.length > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => ask.mutate()} disabled={ask.isPending}>{t('ticket.askAgain')}</Button>
+              )} />
+              {drafts.length > 0 && <ErrorText error={ask.error} />}
             </aside>
           </div>
         </>
@@ -114,37 +125,68 @@ export default function TicketDetail() {
 const KIND_STYLE: Record<Message['kind'], string> = {
   CUSTOMER: '',
   REPLY: '',
-  INTERNAL_NOTE: 'bg-raised/70',
-  DRAFT: 'border-wait/40 shadow-[inset_3px_0_0_var(--color-wait)]',
+  INTERNAL_NOTE: 'bg-raised',
+  DRAFT: 'shadow-[inset_0_2px_0_var(--color-wait),0_1px_2px_rgba(0,0,0,0.04)]',
 }
 
-const REVIEW_DOT = { PASSED: 'bg-ok', OBJECTED: 'bg-bad', UNCHECKED: 'bg-ink-3' } as const
+const REVIEW = {
+  PASSED: { icon: Check, cls: 'bg-ok-soft text-ok' },
+  OBJECTED: { icon: TriangleAlert, cls: 'bg-bad-soft text-bad' },
+  UNCHECKED: { icon: TriangleAlert, cls: 'bg-raised text-ink-2' },
+} as const
 
-// Denetleyicinin kararı: nokta + metin; itirazda alıntı ve neden (onaylayan neye dikkat edeceğini görür).
-function ReviewNote({ r }: { r: Review }) {
+// Denetleyicinin kararı: etiket; itirazda alıntı ve neden (onaylayan neye dikkat edeceğini görür).
+function ReviewChip({ r }: { r: Review }) {
   const { t } = useTranslation()
+  const { icon: Icon, cls } = REVIEW[r.status]
+  return <span title={r.model ?? undefined} className={cn('ml-auto inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium', cls)}><Icon className="size-3.5" strokeWidth={1.75} />{t(`review.${r.status}`)}</span>
+}
+
+function ReviewIssues({ r }: { r: Review }) {
+  const { t } = useTranslation()
+  if (r.issues.length === 0) return null
   return (
-    <div className="px-5 pt-2 text-[13px]">
-      <p className="flex items-center gap-2 text-ink-2">
-        <span aria-hidden className={cn('size-1.5 rounded-full', REVIEW_DOT[r.status])} />
-        {t(`review.${r.status}`)}
-        {r.model && <Mono>{r.model}</Mono>}
-      </p>
-      {r.issues.length > 0 && (
-        <ul className="mt-1.5 flex flex-col gap-1 border-l-2 border-bad/40 pl-3">
-          {r.issues.map((i, n) => (
-            <li key={n}>
-              <q className="text-ink">{i.quote}</q>
-              <span className="text-ink-3"> · {t(`review.kind.${i.kind}`)}: {i.why}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <ul className="mx-5 mt-3 flex flex-col gap-1 rounded-lg bg-bad-soft px-3 py-2 text-[13px]">
+      {r.issues.map((i, n) => (
+        <li key={n}>
+          <q className="text-ink">{i.quote}</q>
+          <span className="text-ink-2"> · {t(`review.kind.${i.kind}`)}: {i.why}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; onChange: () => void }) {
+/** Bu talebe bağlı son ajan görevleri. Çalışan görev bitince talep de yenilenir (taslak sayfaya kendisi gelir). */
+function TicketRuns({ id, action }: { id: number; action?: ReactNode }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const runs = useQuery({
+    queryKey: ['runs', 'ticket', id], queryFn: () => api.get<RunSummary[]>(`/agent/runs?ticket_id=${id}&limit=5`),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'RUNNING') ? 3000 : false),
+  }).data
+  const busy = !!runs?.some((r) => r.status === 'RUNNING')
+  useEffect(() => {
+    if (busy) return () => { void qc.invalidateQueries({ queryKey: ['ticket', id] }) }
+  }, [busy, id, qc])
+  if (!runs?.length && !action) return null
+  return (
+    <Card title={t('ticket.runs')} actions={action}>
+      <ul>
+        {runs?.map((r) => (
+          <li key={r.id} className="border-b border-line last:border-b-0">
+            <Link to={`/agent/runs/${r.id}`} className="flex flex-col gap-1 px-5 py-3 transition-colors duration-150 hover:bg-raised/60">
+              <span className="truncate text-[13px] text-ink">{r.question}</span>
+              <span className="flex items-center justify-between gap-3"><Badge value={r.status} /><Mono>{when(r.created_at)}</Mono></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function MessageItem({ ticketId, m, onChange, onApproved }: { ticketId: number; m: Message; onChange: () => void; onApproved?: () => void }) {
   const { t } = useTranslation()
   const me = useMe().data
   const [editing, setEditing] = useState(false)
@@ -152,24 +194,32 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
   const base = `/tickets/${ticketId}/drafts/${m.id}`
   const edit = useMutation({ mutationFn: (body: string) => api.post(`${base}/edit`, { body }), onSuccess: () => { setEditing(false); onChange() } })
   // Onaylayan gördüğü sürümü onaylar: bu arada değiştiyse sunucu 409 döner.
-  const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_sha: m.body_sha }), onSuccess: onChange })
+  const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_sha: m.body_sha }), onSuccess: () => { onApproved?.(); onChange() } })
   const discard = useMutation({ mutationFn: (note: string) => api.post(`${base}/discard`, { note }), onSuccess: onChange })
   const versions = useQuery({ queryKey: ['versions', m.id], queryFn: () => api.get<AuditEvent[]>(`${base}/versions`), enabled: showVersions })
   const draftish = m.kind === 'DRAFT' || m.kind === 'REPLY'
   return (
     <article className={cn('rounded-xl border border-line bg-card', KIND_STYLE[m.kind])}>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-4 text-[13px]">
-        <span className="font-medium text-ink">{m.author}</span>
-        <Badge value={m.kind} group="kind" />
-        <Mono>{when(m.created_at)}</Mono>
-        {m.kind === 'CUSTOMER' && (
-          <span className="ml-auto inline-flex items-center gap-1 text-xs text-ink-3" title={t('ticket.untrusted')}>
-            <ShieldAlert className="size-3.5" strokeWidth={1.5} />{t('ticket.untrustedShort')}
-          </span>
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-5 pt-4 text-[13px]">
+        {m.kind === 'DRAFT' ? (
+          <>
+            <FilePenLine className="size-4 text-wait" strokeWidth={1.5} />
+            <h2 className="text-sm font-semibold">{t('kind.DRAFT')}</h2>
+            <span className="text-ink-3">{m.author}</span>
+            {m.review && <ReviewChip r={m.review} />}
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-semibold text-ink">{m.author}</span>
+            {m.kind === 'CUSTOMER' && <Tag><span title={t('ticket.untrusted')}>{t('ticket.untrustedShort')}</span></Tag>}
+            {m.kind === 'REPLY' && <span className="inline-flex h-6 items-center gap-1.5 rounded-md bg-ok-soft px-2 text-xs font-medium text-ok"><Check className="size-3.5" strokeWidth={1.75} />{t('ticket.approvedReply')}</span>}
+            {m.kind === 'INTERNAL_NOTE' && <Tag className="bg-card"><Lock className="size-3" strokeWidth={1.75} />{t('ticket.noteHint')}</Tag>}
+            <Mono className="ml-auto">{when(m.created_at)}</Mono>
+          </>
         )}
       </header>
-      {m.kind === 'DRAFT' && m.review && <ReviewNote r={m.review} />}
-      <div className="px-5 pt-2 pb-4 text-sm leading-[22px]">
+      {m.kind === 'DRAFT' && m.review && <ReviewIssues r={m.review} />}
+      <div className="px-5 pt-3 pb-4 text-sm leading-[22px]">
         {editing ? (
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); edit.mutate(new FormData(e.currentTarget).get('body') as string) }}>
             <textarea name="body" rows={8} defaultValue={m.body} maxLength={4000} aria-label={t('ticket.editDraft')} className="control" />
@@ -188,19 +238,20 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
           {m.kind === 'DRAFT' && can(me, 'AGENT') && (
             <Button size="sm" onClick={() => setEditing(true)}><PenLine strokeWidth={1.5} />{t('ticket.editDraft')}</Button>
           )}
-          {m.kind === 'DRAFT' && can(me, 'AGENT') && (
-            <ConfirmButton size="sm" variant="danger" tone="danger" title={t('ticket.discardTitle')} description={t('ticket.discardText')}
-              noteLabel={t('common.note')} confirmLabel={t('ticket.discard')} disabled={discard.isPending}
-              onConfirm={(note) => discard.mutate(note)}>{t('ticket.discard')}</ConfirmButton>
-          )}
           {m.kind === 'DRAFT' && !can(me, 'APPROVER') && <span className="text-xs text-wait">{t('ticket.awaitingApproval')}</span>}
           <button type="button" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}
             className="group ml-auto inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-ink-3 hover:bg-raised hover:text-ink">
             <ChevronRight className="size-4 transition-transform duration-150 group-aria-expanded:rotate-90" strokeWidth={1.5} />{t('ticket.versions')}
           </button>
+          {m.kind === 'DRAFT' && can(me, 'AGENT') && (
+            <MoreMenu size="sm" label={t('common.more')} items={[{
+              label: t('ticket.discard'), icon: Trash2, disabled: discard.isPending,
+              confirm: { title: t('ticket.discardTitle'), description: t('ticket.discardText'), noteLabel: t('common.note'), confirmLabel: t('ticket.discard'), tone: 'danger', onConfirm: (note) => discard.mutate(note) },
+            }]} />
+          )}
         </footer>
       )}
-      <ErrorText error={edit.error ?? approve.error ?? discard.error} />
+      <div className="px-5 pb-4 empty:hidden"><ErrorText error={edit.error ?? approve.error ?? discard.error} /></div>
       {showVersions && (
         <div className="border-t border-line px-5 py-4">
           <Loader q={versions}>

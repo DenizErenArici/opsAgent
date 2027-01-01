@@ -1,113 +1,125 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { DemoNote } from '../components/DemoNote'
 import { api } from '../api'
-import { useMe } from '../session'
+import { Tour } from '../components/Tour'
 import type { WidgetConfig } from '../types'
-import { Button, Card, ConfirmButton, ErrorText, Field, Loader, PageHeader } from '../ui'
+import { Button, Card, Empty, ErrorText, Loader, NextStep, PageHeader, Segmented, cn } from '../ui'
 
-// Sadece sahip. Form müşteriye açık: izinli siteler CSP frame-ancestors'a yazılır (sunucu doğrular).
-export default function WidgetSettings() {
-  return <DemoNote kind="mail"><WidgetSettingsPage /></DemoNote>
-}
-
-function WidgetSettingsPage() {
-  const { t } = useTranslation()
+/** İki sayfa aynı ayarı değiştirir: her biri kendi alanlarını, kalanını kayıttaki haliyle gönderir. */
+export function useWidget() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['widget'], queryFn: () => api.get<WidgetConfig>('/widget') })
+  const store = (c: WidgetConfig) => qc.setQueryData(['widget'], c)
+  const save = useMutation({
+    mutationFn: ({ cfg, change }: { cfg: WidgetConfig; change: Partial<WidgetConfig> }) => {
+      const { enabled, allowed_origins, placement, color, language } = { ...cfg, ...change }
+      return api.put<WidgetConfig>('/widget', { enabled, allowed_origins, placement, color, language })
+    },
+    onSuccess: store,
+  })
+  return { q, save, store }
+}
+
+// Görünüm: sadece sahip. Kaydetmeden çizim değişir; kaydedince gerçek form yenilenir.
+export default function WidgetSettings() {
+  const { t } = useTranslation()
+  const w = useWidget()
   return (
-    <>
-      <PageHeader title={t('widget.title')} meta={t('widget.hint')} />
-      <Loader q={q}>{(cfg) => <WidgetForm cfg={cfg} onSaved={(c) => qc.setQueryData(['widget'], c)} />}</Loader>
-    </>
+    <DemoNote kind="mail">
+      <PageHeader title={t('widget.title')} meta={t('widget.hint')} actions={<Tour name="widget" ready={w.q.isSuccess} />} />
+      <Loader q={w.q}>{(cfg) => <Look cfg={cfg} save={w.save} />}</Loader>
+    </DemoNote>
   )
 }
 
-function WidgetForm({ cfg, onSaved }: { cfg: WidgetConfig; onSaved: (c: WidgetConfig) => void }) {
+const PALETTE = ['#2f4fb0', '#2f5d50', '#171717', '#b45309', '#9f1239']
+
+function Look({ cfg, save }: { cfg: WidgetConfig; save: ReturnType<typeof useWidget>['save'] }) {
   const { t } = useTranslation()
-  const me = useMe()
-  const [enabled, setEnabled] = useState(cfg.enabled)
-  const [origins, setOrigins] = useState(cfg.allowed_origins.join('\n'))
   const [placement, setPlacement] = useState(cfg.placement)
   const [color, setColor] = useState(cfg.color)
   const [language, setLanguage] = useState(cfg.language)
-  const [copied, setCopied] = useState(false)
-  useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id) }, [copied])
-
-  const save = useMutation({
-    mutationFn: () => api.put<WidgetConfig>('/widget', {
-      enabled, placement, color, language,
-      allowed_origins: origins.split('\n').map((o) => o.trim()).filter(Boolean),
-    }),
-    onSuccess: onSaved,
-  })
-  const rotate = useMutation({ mutationFn: () => api.post<WidgetConfig>('/widget/rotate-key', {}), onSuccess: onSaved })
-  const submit = (e: FormEvent) => { e.preventDefault(); save.mutate() }
-
   return (
-    <div className="grid gap-6">
-      <Card title={t('widget.settings')}>
-        <form onSubmit={submit} className="flex flex-col gap-4 p-5">
-          <label className="inline-flex items-center gap-2 text-[13px] text-ink">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{t('widget.enabled')}
-          </label>
-          <Field label={t('widget.origins')} hint={t('widget.originsHint')}>
-            <textarea rows={3} aria-label={t('widget.origins')} value={origins} onChange={(e) => setOrigins(e.target.value)} placeholder="https://ornek.com"
-              className="control font-mono text-[13px]" />
-          </Field>
-          <div className="flex flex-wrap gap-4">
-            <Field label={t('widget.placement')}>
-              <select value={placement} onChange={(e) => setPlacement(e.target.value as WidgetConfig['placement'])} className="control">
-                <option value="launcher">{t('widget.launcher')}</option>
-                <option value="inline">{t('widget.inline')}</option>
-              </select>
-            </Field>
-            <Field label={t('widget.color')}>
-              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="control h-9 w-16 p-1" />
-            </Field>
-            <Field label={t('widget.language')}>
-              <select value={language} onChange={(e) => setLanguage(e.target.value as WidgetConfig['language'])} className="control">
-                <option value="tr">Türkçe</option>
-                <option value="en">English</option>
-              </select>
-            </Field>
-          </div>
-          <div><Button type="submit" variant="primary" disabled={save.isPending}>{t('widget.save')}</Button></div>
-          <ErrorText error={save.error} />
-        </form>
-      </Card>
-
-      {me.data?.tenant_kind === 'DEMO' && (
-        <Card title={t('widget.demoSiteTitle')}>
-          <p className="px-5 py-4 text-sm text-ink-2">
-            {t('widget.demoSiteText')}{' '}
-            <a href={`/demo/site?key=${encodeURIComponent(cfg.public_key)}`} target="_blank" rel="noreferrer" className="text-accent-ink hover:underline">{t('widget.demoSite')}</a>
-          </p>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="flex flex-col gap-4">
+        <Card tour="settings">
+          <form className="flex flex-col gap-6 p-5" onSubmit={(e) => { e.preventDefault(); save.mutate({ cfg, change: { placement, color, language } }) }}>
+            <fieldset>
+              <legend className="mb-2 text-[13px] font-medium text-ink">{t('widget.placement')}</legend>
+              <div className="grid grid-cols-2 gap-3">
+                {(['launcher', 'inline'] as const).map((p) => (
+                  <label key={p} className={cn('flex cursor-pointer flex-col gap-3 rounded-xl border p-3 text-[13px] has-focus-visible:outline-2 has-focus-visible:outline-accent', placement === p ? 'border-accent bg-accent-soft' : 'border-line-strong hover:bg-raised/60')}>
+                    <Sketch inline={p === 'inline'} />
+                    <span className="inline-flex items-center gap-2 text-ink"><input type="radio" name="placement" checked={placement === p} onChange={() => setPlacement(p)} />{t(`widget.${p}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-ink">{t('widget.color')}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {PALETTE.map((c) => (
+                  <button key={c} type="button" aria-label={c} aria-pressed={color === c} onClick={() => setColor(c)}
+                    className={cn('grid size-8 place-items-center rounded-lg border', color === c ? 'border-accent ring-2 ring-accent-soft' : 'border-line')}>
+                    <svg aria-hidden viewBox="0 0 20 20" className="size-5"><rect width="20" height="20" rx="5" fill={c} /></svg>
+                  </button>
+                ))}
+                <input type="color" aria-label={t('widget.customColor')} value={color} onChange={(e) => setColor(e.target.value)} className="control h-8 w-14 p-1" />
+                <span className="font-mono text-xs text-ink-3">{color}</span>
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-[13px] font-medium text-ink">{t('widget.language')}</p>
+              <Segmented label={t('widget.language')} value={language} onChange={setLanguage} options={[{ value: 'tr', label: 'Türkçe' }, { value: 'en', label: 'English' }]} />
+            </div>
+            <div><Button type="submit" variant="primary" disabled={save.isPending}>{t('widget.save')}</Button></div>
+            <ErrorText error={save.error} />
+          </form>
         </Card>
-      )}
+        {save.isSuccess && <NextStep to="/settings/widget/install" label={t('nav.widgetInstall')}>{t('widget.savedNext')}</NextStep>}
+      </div>
+      <Card title={t('widget.preview')} className="overflow-hidden">
+        {cfg.enabled ? (
+          <Browser placement={placement} color={color}>
+            {/* Kayıtlı ayarla gerçek form; renk/dil kaydedilince çerçeve yeniden yüklenir. */}
+            <iframe key={`${cfg.color}${cfg.language}`} title={t('widget.preview')} src={`/w/${cfg.public_key}`} className="block h-[520px] w-full border-0 bg-white" />
+          </Browser>
+        ) : (
+          <Empty title={t('widget.off')} action={<Link to="/settings/widget/install" className="text-sm font-medium text-accent-ink hover:underline">{t('widget.goInstall')}</Link>}>{t('widget.offText')}</Empty>
+        )}
+      </Card>
+    </div>
+  )
+}
 
-      <Card title={t('widget.snippet')} actions={
-        <div className="flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(cfg.snippet); setCopied(true) }}>
-            {t(copied ? 'widget.copied' : 'widget.copy')}
-          </Button>
-          <ConfirmButton size="sm" variant="ghost" disabled={rotate.isPending} title={t('widget.rotateTitle')}
-            description={t('widget.rotateConfirm')} confirmLabel={t('common.renew')} onConfirm={() => rotate.mutate()}>{t('widget.rotate')}</ConfirmButton>
-        </div>}>
-        <div className="p-5">
-          <textarea readOnly rows={3} value={cfg.snippet} aria-label={t('widget.snippet')}
-            className="control w-full font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-          <p className="mt-2 text-xs text-ink-3">{t('widget.snippetHint')}</p>
-          <ErrorText error={rotate.error} />
+/** Yerleşim seçeneğinin küçük resmi. */
+function Sketch({ inline }: { inline: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 120 72" className="w-full rounded-lg border border-line bg-card">
+      <rect x="10" y="12" width="52" height="5" rx="2.5" className="fill-line-strong" />
+      <rect x="10" y="23" width="84" height="4" rx="2" className="fill-line" />
+      {inline ? <rect x="10" y="34" width="100" height="30" rx="4" className="fill-accent/25 stroke-accent" />
+        : <><rect x="10" y="32" width="70" height="4" rx="2" className="fill-line" /><circle cx="106" cy="58" r="7" className="fill-accent" /></>}
+    </svg>
+  )
+}
+
+/** Formun müşterinin sitesindeki yeri: köşe düğmesinde panel sağ altta açılmış, sayfa içinde metnin altında. */
+function Browser({ placement, color, children }: { placement: WidgetConfig['placement']; color: string; children: ReactNode }) {
+  const launcher = placement === 'launcher'
+  return (
+    <div className="bg-raised p-4">
+      <div className="overflow-hidden rounded-lg border border-line-strong bg-card">
+        <div aria-hidden className="flex h-8 items-center gap-1.5 border-b border-line px-3">{[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-line-strong" />)}</div>
+        <div className="flex flex-col gap-4 p-4">
+          <div aria-hidden className="flex flex-col gap-2"><span className="h-3 w-2/5 rounded bg-line-strong" /><span className="h-2 w-4/5 rounded bg-line" /><span className="h-2 w-3/5 rounded bg-line" /></div>
+          <div className={cn('overflow-hidden rounded-xl border border-line', launcher && 'ml-auto w-full max-w-[380px] shadow-[0_12px_32px_rgba(0,0,0,0.14)]')}>{children}</div>
+          {launcher && <svg aria-hidden viewBox="0 0 48 48" className="ml-auto size-12"><circle cx="24" cy="24" r="24" fill={color} /><path d="M16 18h16v11H23l-4 4v-4h-3z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" /></svg>}
         </div>
-      </Card>
-
-      {cfg.enabled && (
-        <Card title={t('widget.preview')}>
-          <iframe title={t('widget.preview')} src={`/w/${cfg.public_key}`} className="block h-[560px] w-full max-w-[420px] border-0" />
-        </Card>
-      )}
+      </div>
     </div>
   )
 }

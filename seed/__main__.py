@@ -71,7 +71,7 @@ def _demo_template(seed: int) -> None:
         # Örnek ödeme sunucusu (python -m examples.billing_mcp --no-auth) kapalıysa şablon MCP'siz kurulur, uyarı yazar.
         tid = build(session, seed, fetch=list_tools)
         tables = ["plans", "customers", "subscriptions", "tickets", "ticket_messages", "articles", "doc_chunks",
-                  "agent_runs", "agent_steps", "pending_actions", "mcp_servers"]
+                  "agent_runs", "agent_steps", "pending_actions", "mcp_servers", "mail_rules"]
         counts = {t: session.scalar(text(f"SELECT count(*) FROM {t} WHERE tenant_id = :t"), {"t": tid}) for t in tables}
     print(f"Demo şablonu (kiracı {tid}): {time.perf_counter() - started:.1f} sn")
     for name, n in counts.items():

@@ -9,7 +9,7 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers, team, outbox
+from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
@@ -24,8 +24,8 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mcp_servers, team, outbox)))
-          | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox)))
+          | _routes(mail_rules.inbox_router, "/api/v1") | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"),
           ("GET", "/signup"), ("POST", "/signup"), ("POST", "/signup/verify"),
@@ -36,7 +36,7 @@ PUBLIC |= {("GET", "/w/{public_key}"), ("POST", "/w/{public_key}/submit"), ("GET
            ("POST", "/t/{slug}/{token}/reply"), ("POST", "/t/{slug}/{token}/withdraw")}
 MIN_ROLE = {
     ("GET", "/api/v1/plans"): V, ("GET", "/api/v1/customers/{customer_id}"): V,
-    ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
+    ("GET", "/api/v1/mails"): V, ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
     ("PATCH", "/api/v1/tickets/{ticket_id}"): AG, ("POST", "/api/v1/tickets/{ticket_id}/messages"): AG,
     ("GET", "/api/v1/articles"): V, ("GET", "/api/v1/articles/{article_id}"): V,
     ("POST", "/api/v1/articles"): AG, ("PUT", "/api/v1/articles/{article_id}"): AG,
@@ -62,6 +62,8 @@ MIN_ROLE = {
     **{(m, "/api/v1/mcp-servers" + p): Role.OWNER for m, p in [
         ("GET", ""), ("POST", ""), ("PATCH", "/{server_id}"), ("DELETE", "/{server_id}"),
         ("POST", "/{server_id}/rotate"), ("POST", "/{server_id}/refresh"), ("PUT", "/{server_id}/tools")]},
+    **{(m, "/api/v1/mail-rules" + p): Role.OWNER for m, p in [
+        ("GET", ""), ("POST", ""), ("POST", "/try"), ("PUT", "/{rule_id}"), ("DELETE", "/{rule_id}")]},
     **{(m, "/api/v1/team" + p): Role.OWNER for m, p in [
         ("GET", ""), ("POST", "/invites"), ("DELETE", "/invites/{invite_id}"),
         ("PATCH", "/members/{user_id}"), ("DELETE", "/members/{user_id}")]},

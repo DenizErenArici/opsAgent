@@ -59,10 +59,12 @@ class RunStatus(StrEnum):
 
 
 class TicketChannel(StrEnum):
-    """Talebin geldiği yer (Aşama 5b): SEED örnek veri, PANEL ekip açtı, WIDGET müşteri formu."""
+    """Talebin geldiği yer (Aşama 5b): SEED örnek veri, PANEL ekip açtı, WIDGET müşteri formu,
+    MAIL gelen e-posta (mail_intake.receive)."""
     SEED = "SEED"
     PANEL = "PANEL"
     WIDGET = "WIDGET"
+    MAIL = "MAIL"
 
 
 class SubmissionStatus(StrEnum):

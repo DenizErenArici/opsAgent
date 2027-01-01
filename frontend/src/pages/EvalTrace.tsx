@@ -8,7 +8,7 @@ import { TraceView } from '../components/TraceView'
 import { seconds, tokens, usd } from '../format'
 import { RichText } from '../text'
 import type { CaseTrace } from '../types'
-import { Card, Empty, Loader, Mono, PageHeader, cn, when } from '../ui'
+import { Badge, Card, Empty, Loader, Mono, PageHeader, when } from '../ui'
 
 // Eval vakasının izi: rapor dosyasındaki adımlar (DB eval'de geri alınır; tek kayıt rapor).
 // Beklentiler güncel vaka dosyasından: vaka sonradan değiştiyse eski koşuya uymayabilir.
@@ -27,14 +27,14 @@ export default function EvalTrace() {
             <PageHeader title={d.row.task ?? id}
               back={<Link to={`/traces?tab=eval&report=${encodeURIComponent(report)}`} className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('traces.title')}</Link>}
               meta={<><Mono>{id} · {t('traces.repeat')} {Number(repeat) + 1}</Mono><Mono>{d.meta.model}</Mono><Mono>{when(d.meta.created_at)}</Mono>
-                <span className={cn(passed ? 'text-ok' : 'text-bad')}>{t(passed ? 'traces.passed' : 'traces.failed')}</span></>}
+                <Badge chip value={passed ? 'PASS' : 'FAIL'} group="traces" /></>}
               actions={<PrintButton />} />
             <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
               {[[t('run.duration'), seconds(d.row.latency_ms)], [t('run.steps'), String(d.row.steps ?? '—')],
                 [t('run.tokens'), tokens(d.row.input_tokens, d.row.output_tokens)], [t('run.cost'), usd(d.row.cost_usd)]].map(([k, v]) => (
                 <div key={k} className="bg-card px-5 py-4">
                   <dt className="text-xs text-ink-3">{k}</dt>
-                  <dd className="mt-1 text-xl leading-7 font-medium tabular">{v}</dd>
+                  <dd className="mt-1 text-xl leading-7 font-semibold tabular">{v}</dd>
                 </div>
               ))}
             </dl>

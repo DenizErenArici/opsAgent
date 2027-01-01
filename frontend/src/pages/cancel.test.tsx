@@ -94,6 +94,52 @@ describe('uygulanan işlemi geri alma', () => {
   })
 })
 
+describe('taslak bildirimi', () => {
+  const draft = (saved: boolean) => ({ step_no: 0, type: 'TOOL_CALL', tool_name: 'draft_reply', input: { ticket_id: 5, body: 'x' }, output: saved ? { saved } : { error: 'x' },
+    latency_ms: 1, model: 'm', input_tokens: 1, output_tokens: 1, cost_usd: null })
+
+  it('biten görev, onay bekleyen taslağın talebine götürür', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ status: 'DONE', pending_actions: [], answer: '`draft_reply` ile kaydedildi', steps: [draft(false), draft(true)] }) })
+    show()
+    expect(await screen.findByRole('link', { name: 'Taslağa git' })).toHaveAttribute('href', '/tickets/5')
+    expect(screen.getByText('draft_reply', { selector: '.rich code' })).toBeInTheDocument()
+  })
+
+  it.each([['kaydedilmeyen taslak', 'DONE', false], ['vazgeçilen görev', 'CANCELLED', true]])('çıkmaz: %s', async (_, status, saved) => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ status, pending_actions: [], steps: [draft(saved)] }) })
+    show()
+    expect(await screen.findByRole('heading', { name: 'Talep #5 taslak' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Taslağa git' })).toBeNull()
+  })
+})
+
+describe('işlemin devamı', () => {
+  it('başarısız görev metniyle yeniden başlatılabilir, bağlı talebe gidilir', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ status: 'FAILED', failure_code: 'MAX_STEPS', ticket_id: 5, pending_actions: [] }), '/agent/runs': [], '/agent/suggestions': [] })
+    renderAt('/agent/runs/r1', '*', (
+      <Routes><Route path="/agent" element={<Agent />} /><Route path="/agent/runs/:id" element={<RunDetail />} /></Routes>))
+    expect(await screen.findByRole('link', { name: 'Talep #5' })).toHaveAttribute('href', '/tickets/5')
+    await userEvent.click(screen.getByRole('link', { name: 'Düzenleyip yeniden başlat' }))
+    expect(await screen.findByRole('textbox', { name: 'Yeni görev' })).toHaveValue('Talep #5 taslak')
+  })
+
+  it('maskeli metin yeniden başlatılmaz', async () => {
+    mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ question: '[TEL_1] kimin?', status: 'FAILED', failure_code: 'MAX_STEPS', pending_actions: [] }) })
+    show()
+    expect(await screen.findByRole('heading', { name: '[TEL_1] kimin?' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Düzenleyip yeniden başlat' })).toBeNull()
+  })
+
+  it('karardan sonra bekleyen diğer işlere, fişten talebe gider', async () => {
+    mockApi({ '/me': me('APPROVER'), '/agent/runs/r1': run({ pending_actions: [{ ...action, args: { ticket_id: 5 } }] }), 'POST /agent/pending-actions/a1/approve': action })
+    show()
+    expect(await screen.findByRole('link', { name: 'Talep #5' })).toHaveAttribute('href', '/tickets/5')
+    expect(screen.queryByRole('link', { name: 'Onay bekleyenler' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Onayla' }))
+    expect(await screen.findByRole('link', { name: 'Onay bekleyenler' })).toHaveAttribute('href', '/overview')
+  })
+})
+
 describe('talep sayfası', () => {
   const ticket = (extra = {}) => ({ id: 5, subject: 'Fatura', status: 'OPEN', priority: 'LOW', category: 'BILLING', created_at: '2026-12-23T10:00:00Z',
     customer: { company_name: 'A', contact_name: 'B', plan_code: 'PRO' },
@@ -102,7 +148,11 @@ describe('talep sayfası', () => {
   it('taslağı atar', async () => {
     const calls = mockApi({ '/me': me('AGENT'), '/tickets/5': ticket(), 'POST /tickets/5/drafts/9/discard': null })
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
-    await confirm('Taslağı at', 'eski bilgi')
+    await userEvent.click(await screen.findByRole('button', { name: 'Diğer işlemler' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Taslağı at' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.type(within(dialog).getByRole('textbox'), 'eski bilgi')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taslağı at' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ note: 'eski bilgi' }))
   })
 

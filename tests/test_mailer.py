@@ -78,6 +78,30 @@ def test_smtp_starttls_verifies_certificate(monkeypatch):
     assert isinstance(ctx, ssl.SSLContext)
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
 
+
+
+def test_smtp_sends_to_cc_and_reports_refused(monkeypatch):
+    """Zarftaki alıcılar To + Cc; biri reddedilirse diğerleri gider ve hangisinin gitmediği döner."""
+    sent = {}
+
+    class FakeSMTP(mailer_mod.smtplib.SMTP):
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, context=None): pass
+        def ehlo_or_helo_if_needed(self): pass
+        def sendmail(self, from_addr, to_addrs, msg, *a, **k):
+            sent["to"] = to_addrs
+            return {"c@example.com": (550, b"yok")}
+
+    monkeypatch.setattr(mailer_mod.smtplib, "SMTP", FakeSMTP)
+    m = SmtpMailer("smtp.example.com", 587, "", "", "noreply@example.com")
+    assert m.send("a@example.com, b@example.com", "K", "g", {"Cc": "c@example.com"}) == ["c@example.com"]
+    assert sent["to"] == ["a@example.com", "b@example.com", "c@example.com"]
+    with pytest.raises(ValueError):
+        m.send("a@example.com", "K", "g", {"Reply-To": "x@example.com\nBcc: y@example.com"})
+
+
 def test_get_mailer_fake_is_shared(monkeypatch):
     monkeypatch.setattr(mailer_mod.config, "MAILER", "fake")
     assert mailer_mod.get_mailer() is mailer_mod.get_mailer()

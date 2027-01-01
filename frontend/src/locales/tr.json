@@ -22,7 +22,14 @@
     "traces": "İzler",
     "mcp": "Bağlantılar (MCP)",
     "team": "Ekip",
-    "outbox": "Giden kutusu"
+    "outbox": "Giden kutusu",
+    "mail": "Mail",
+    "mailInbox": "Gelen mailler",
+    "mailRules": "Kurallar",
+    "webhookEndpoints": "Adresler",
+    "webhookDeliveries": "Teslimatlar",
+    "widgetLook": "Görünüm",
+    "widgetInstall": "Kurulum"
   },
   "common": {
     "loading": "Yükleniyor…",
@@ -36,9 +43,17 @@
     "none": "Kayıt yok",
     "back": "Geri",
     "older": "Daha eski",
+    "edit": "Düzenle",
     "delete": "Sil",
     "renew": "Yenile",
-    "note": "Gerekçe (isteğe bağlı)"
+    "note": "Gerekçe (isteğe bağlı)",
+    "queue": "Onay bekleyenler",
+    "close": "Kapat",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "loadFailed": "Yüklenemedi",
+    "retry": "Tekrar dene",
+    "more": "Diğer işlemler"
   },
   "status": {
     "OPEN": "Açık",
@@ -79,7 +94,13 @@
     "created": "Açılış",
     "q": "Konu veya metinde ara",
     "allStatuses": "Tüm durumlar",
-    "allPriorities": "Tüm öncelikler"
+    "allPriorities": "Tüm öncelikler",
+    "hint": "Müşteri mesajları: e-posta, form ve panelden",
+    "noMatch": "Eşleşen talep yok",
+    "noMatchText": "Aramayı ya da filtreleri değiştirin.",
+    "clear": "Filtreleri temizle",
+    "empty": "Henüz talep yok",
+    "emptyText": "Sitenize talep formunu eklediğinizde ya da mail geldiğinde talepler burada görünür."
   },
   "ticket": {
     "category": "Kategori",
@@ -105,7 +126,11 @@
     "awaitingApproval": "Onaylayan rolü bekliyor",
     "discard": "Taslağı at",
     "discardTitle": "Taslak atılsın mı?",
-    "discardText": "Taslak talepten kalkar ve geri getirilemez. Metni denetim kaydında kalır."
+    "discardText": "Taslak talepten kalkar ve geri getirilemez. Metni denetim kaydında kalır.",
+    "runs": "Ajan görevleri",
+    "approvedNext": "Cevap onaylandı ve talebe eklendi.",
+    "approvedReply": "Onaylı yanıt",
+    "askAgain": "Yeni taslak yazdır"
   },
   "agent": {
     "title": "Ajan görevleri",
@@ -135,7 +160,11 @@
       "use": "Öneriyi kullan",
       "next": "Başka öneri"
     },
-    "cancelled": "Vazgeçilenler"
+    "cancelled": "Vazgeçilenler",
+    "hint": "Ajana düz cümleyle iş verin; yaptıklarını ve önerilerini buradan izleyin",
+    "empty": "Henüz görev yok",
+    "emptyText": "Yukarıdaki kutuya ilk görevi yazın ya da bir talepten taslak isteyin.",
+    "emptyFilter": "Bu süzgeçte görev yok"
   },
   "run": {
     "result": "Dış sistemin cevabı",
@@ -156,27 +185,23 @@
     "cost": "Maliyet",
     "duration": "Süre",
     "running": "Ajan çalışıyor…",
-    "pending": "Onay bekleyen işlemler",
     "approve": "Onayla",
     "reject": "Reddet",
     "rejectNote": "Ret gerekçesi",
-    "details": "Ayrıntı",
     "failure": "Hata kodu",
     "rejected": "Geri çevrildi",
     "compareTitle": "Görev karşılaştırma",
     "trace": "Görev izi",
     "traceHint": "adım · süre",
     "thinking": "Sonraki adım bekleniyor",
-    "pendingOne": "Onayınızı bekleyen işlem",
-    "decided": "İşlem kararı",
     "reason": "Ajanın gerekçesi",
     "receipt": "İşlem fişi",
     "target": "Hedef",
-    "field": "Alan",
     "change": "Değişiklik",
-    "tool": "Araç",
     "awaitingSignature": "İmza bekliyor",
     "elapsed": "{{n}} sn geçti",
+    "draftSaved": "Cevap taslağı Talep #{{id}} sayfasına kaydedildi. Müşteri, taslak orada onaylanmadan görmez.",
+    "openDraft": "Taslağa git",
     "liveHint": "Adımlar oluştukça görev izinde görünür.",
     "cancel": "Görevden vazgeç",
     "cancelEdit": "Vazgeç ve düzenle",
@@ -187,7 +212,26 @@
     "cancelledAction": "Görevden vazgeçildi, karar verilmedi",
     "undo": "Geri al",
     "undoTitle": "İşlem geri alınsın mı?",
-    "undoText": "Kayıt bu işlemden önceki haline döner. Kayıt o zamandan beri değiştiyse geri alınmaz. Bağlı webhook varsa ona da haber gider."
+    "undoText": "Kayıt bu işlemden önceki haline döner. Kayıt o zamandan beri değiştiyse geri alınmaz. Bağlı webhook varsa ona da haber gider.",
+    "ticket": "Talep #{{id}}",
+    "retryRun": "Düzenleyip yeniden başlat",
+    "failedNext": "Görev tamamlanamadı. Metni görev kutusunda düzeltip yeniden başlatabilirsiniz.",
+    "decisionSaved": "Kararınız kaydedildi.",
+    "mail": {
+      "externalHint": "Onaylarsanız mail yukarıdaki alıcılara gönderilir; gönderilen mail geri alınamaz.",
+      "sending": "Mail gönderiliyor…",
+      "doneBefore": "Bu mail aynı kuralla daha önce iletilmiş (onay: {{at}}). Onaylarsanız alıcılara yeniden gider.",
+      "unknownHint": "Mail gönderildi ama sunucudan sonuç alınamadı. Alıcıya sorup sonucu seçin; ajan o zamana kadar bekler.",
+      "retryConfirm": "İlk mail ulaştıysa alıcılar aynı maili iki kez alabilir. Bu geri alınamaz."
+    },
+    "content": "İçerik",
+    "signature": "İmza",
+    "stepCount": "{{n}} adım",
+    "compareHint": "İki görevin sonucunu, süresini ve adımlarını yan yana gösterir",
+    "compareFields": "Karşılaştırma",
+    "diffs": "{{n}} fark",
+    "onlyDiffs": "Sadece farkları göster",
+    "runN": "Görev {{n}}"
   },
   "plans": {
     "title": "Planlar",
@@ -197,7 +241,9 @@
     "perks": "Avantajlar",
     "unlimited": "Sınırsız",
     "hint": "Ajan fiyat ve limit sorularında bu tabloyu kullanır",
-    "month": "ay"
+    "month": "ay",
+    "empty": "Henüz plan yok",
+    "emptyText": "Planlarınızı CSV dosyasıyla yükleyin; ajan fiyat sorularını bu tablodan cevaplar."
   },
   "articles": {
     "title": "Makaleler",
@@ -212,9 +258,11 @@
     "hint": "Ajanın kaynak gösterdiği yardım merkezi metinleri",
     "readOnly": "Salt okunur: düzenlemek için temsilci rolü gerekir",
     "reindexHint": "Kaydedince arama dizini arka planda yenilenir",
-    "bodyHint": "Paragraflar boş satırla ayrılır; her paragraf ayrı bir kaynak olur (§n)",
+    "bodyHint": "Paragrafları boş satırla ayırın. §n: ajanın gösterdiği kaynak numarası",
     "crawled": "Taranan",
-    "crawledHint": "Yardım merkezinden tarandı ({{url}}); metin orada değişir, burada yalnızca durum"
+    "crawledHint": "Yardım merkezinden tarandı ({{url}}); metin orada değişir, burada yalnızca durum",
+    "empty": "Henüz makale yok",
+    "emptyText": "Ajan cevaplarında bu metinleri kaynak gösterir. İlk makaleyi yazın ya da yardım sitenizi bağlayın."
   },
   "audit": {
     "title": "Denetim kaydı",
@@ -227,7 +275,11 @@
     "hint": "Her değişiklik: kim, ne zaman, önce ve sonra",
     "allTypes": "Tüm kayıt türleri",
     "before": "Önce",
-    "after": "Sonra"
+    "after": "Sonra",
+    "today": "Bugün",
+    "yesterday": "Dün",
+    "empty": "Kayıt yok",
+    "emptyText": "Bir şey değiştiğinde kimin, ne zaman yaptığı burada görünür."
   },
   "articleStatus": {
     "DRAFT": "Taslak",
@@ -271,7 +323,8 @@
     "import": "İçe aktarma",
     "invite": "Davet",
     "tenant": "Şirket",
-    "run": "Görev"
+    "run": "Görev",
+    "mail_rule": "Mail kuralı"
   },
   "auditAction": {
     "ticket": {
@@ -339,6 +392,14 @@
     },
     "run": {
       "cancelled": "Görevden vazgeçildi"
+    },
+    "mail": {
+      "received": "Mail geldi, talep açıldı"
+    },
+    "mail_rule": {
+      "created": "Mail kuralı eklendi",
+      "updated": "Mail kuralı değişti",
+      "deleted": "Mail kuralı silindi"
     }
   },
   "overview": {
@@ -689,13 +750,11 @@
     "title": "Kalite",
     "meta": "{{cases}} vaka × {{repeats}} tekrar = {{runs}} koşu",
     "scoreTitle": "Karne",
-    "scoreSub": "0–1 ölçeği · önceki koşuya göre",
-    "prev": "önceki",
+    "scoreSub": "0–1 ölçeği, önceki koşuya göre değişim",
     "noPrev": "önceki koşu yok",
     "better": "iyileşme",
     "worse": "gerileme",
     "same": "değişim yok",
-    "thisRun": "bu koşu",
     "metric": {
       "source_accuracy": "Kaynak doğruluğu",
       "task_success": "Görev başarısı",
@@ -721,14 +780,13 @@
       "case": "Vaka",
       "type": "Tür",
       "reps": "Tekrarlar",
-      "passed": "Geçen",
       "result": "Sonuç",
       "failedChecks": "Kalan kontrol"
     },
     "res": {
-      "pass": "geçti",
-      "flaky": "kararsız",
-      "fail": "kaldı"
+      "PASS": "geçti",
+      "FLAKY": "kararsız",
+      "FAIL": "kaldı"
     },
     "casesSum": "{{n}} vaka · {{pass}} tam geçti · {{flaky}} kararsız · {{fail}} kaldı",
     "noEval": "Henüz eval raporu yok. Çalıştırmak için:",
@@ -743,7 +801,8 @@
     "noCost": "Son 30 günde model çağrısı yok",
     "costLabel": "Son 30 günde günlük token ve maliyet",
     "local": "yerel model · API ücreti yok",
-    "runsTitle": "Ajan görevleri, son 14 gün"
+    "runsTitle": "Ajan görevleri, son 14 gün",
+    "inspect": "İncele"
   },
   "theme": {
     "system": "Sistem",
@@ -762,19 +821,16 @@
     }
   },
   "webhooks": {
-    "title": "Webhooklar",
-    "hint": "Onaylanan işlem ve cevaplar bu adreslere imzalı olarak gider. En fazla 5 adres.",
-    "new": "Yeni adres",
+    "title": "Webhook adresleri",
+    "hint": "Onaylanan işlem ve cevapları kendi yazılımınıza haber verir. En fazla 5 adres.",
+    "new": "Adres ekle",
     "url": "Adres",
     "events": "Olaylar",
     "add": "Ekle",
     "secretTitle": "İmza sırrı",
     "secretOnce": "Bu sır bir daha gösterilmez; kopyalayıp kendi sisteminize kaydedin.",
-    "endpoints": "Adresler",
     "active": "Etkin",
     "inactive": "Pasif",
-    "enable": "Etkinleştir",
-    "disable": "Pasifleştir",
     "test": "Test gönder",
     "rotate": "Sırrı yenile",
     "delete": "Sil",
@@ -786,7 +842,27 @@
     "nextAttempt": "Sonraki deneme {{at}}",
     "deleteTitle": "Webhook silinsin mi?",
     "rotateTitle": "Sır yenilensin mi?",
-    "rotateConfirm": "Eski sır hemen geçersiz olur. Sisteminizdeki sırrı güncelleyene kadar gelen istekler doğrulanamaz."
+    "rotateConfirm": "Eski sır hemen geçersiz olur. Sisteminizdeki sırrı güncelleyene kadar gelen istekler doğrulanamaz.",
+    "newHint": "Bu adrese imzalı bir POST isteği gider.",
+    "flow": {
+      "event": "Bir şey onaylanır",
+      "eventText": "İşlem uygulanır ya da cevap onaylanır",
+      "sign": "İstek imzalanır",
+      "signText": "Yalnızca sizin bildiğiniz sırla",
+      "receive": "Yazılımınız haberi alır",
+      "receiveText": "Ulaşmazsa yeniden denenir"
+    },
+    "testSent": "Test isteği sıraya alındı.",
+    "empty": "Henüz adres yok",
+    "emptyText": "Yazılım ekibinizin verdiği adresi ekleyin. Haber verilecek bir yazılımınız yoksa bu sayfa boş kalabilir.",
+    "deliveriesHint": "Her gönderimin sonucu; ulaşmayanı yeniden gönderebilirsiniz",
+    "goEndpoints": "Adres ekle",
+    "event": "Olay",
+    "attempt": "Deneme",
+    "detail": "Cevap",
+    "time": "Zaman",
+    "noDeliveries": "Gönderim yok",
+    "noDeliveriesText": "Bu adreste bu durumda bir gönderim yok."
   },
   "event": {
     "action.executed": "İşlem uygulandı",
@@ -795,29 +871,39 @@
   },
   "dataio": {
     "title": "Veri içe/dışa aktar",
-    "hint": "CSV (UTF-8, ',' ya da ';'). Önce önizleme; hatalı satır varsa hiçbir şey kaydedilmez. Silme yapılmaz.",
+    "hint": "Plan ve müşteri listenizi CSV dosyasıyla yükleyin ya da indirin",
     "plans": "Planlar",
     "customers": "Müşteriler",
-    "plansFile": "Plan dosyası",
-    "customersFile": "Müşteri dosyası",
+    "plansFile": "Plan dosyası seçin",
+    "customersFile": "Müşteri dosyası seçin",
     "plansExport": "Planları dışa aktar",
     "customersExport": "Müşterileri dışa aktar",
     "plansSave": "Planları kaydet",
     "customersSave": "Müşterileri kaydet",
-    "columns": "Sütunlar: {{cols}}",
+    "columns": "Sütunlar",
     "created": "Yeni",
     "updated": "Değişen",
     "unchanged": "Aynı",
     "row": "Satır {{n}}",
-    "saved": "Kaydedildi"
+    "saved": "Kaydedildi",
+    "drop": "Tıklayın ya da CSV dosyasını buraya bırakın",
+    "change": "Başka dosya seçmek için tıklayın",
+    "fixFirst": "Hatalı satırlar var, hiçbir şey kaydedilmedi. Dosyayı düzeltip yeniden seçin.",
+    "flow": {
+      "pick": "Dosya seçin",
+      "pickText": "CSV, UTF-8, ',' ya da ';'",
+      "preview": "Önizleyin",
+      "previewText": "Yeni, değişen ve hatalı satırlar",
+      "save": "Kaydedin",
+      "saveText": "Dosyada olmayan kayıt silinmez"
+    }
   },
   "widget": {
-    "title": "Widget",
-    "hint": "Müşterileriniz sitenizdeki formdan talep açar; ajan taslağı kendiliğinden başlar.",
-    "settings": "Ayarlar",
+    "title": "Widget görünümü",
+    "hint": "Sitenize koyduğunuz talep formu nasıl görünsün?",
     "enabled": "Widget açık",
     "origins": "İzinli siteler",
-    "originsHint": "Formun gösterilebileceği siteler, satır başına bir adres (https://ornek.com). Boşsa hiçbir sitede açılmaz.",
+    "originsHint": "Form sadece bu sitelerde açılır. Liste boşsa hiçbir sitede açılmaz.",
     "placement": "Yerleşim",
     "launcher": "Köşe düğmesi",
     "inline": "Sayfa içi",
@@ -826,25 +912,36 @@
     "save": "Kaydet",
     "snippet": "Sitenize eklenecek satır",
     "snippetHint": "Bu satırı sitenizin sayfalarına ekleyin. Anahtar gizli değildir.",
-    "copy": "Kopyala",
-    "copied": "Kopyalandı",
     "rotate": "Anahtarı yenile",
     "rotateConfirm": "Eski anahtar hemen çalışmayı bırakır; sitenizdeki satırı güncellemeniz gerekir.",
     "preview": "Önizleme",
     "rotateTitle": "Anahtar yenilensin mi?",
     "demoSiteTitle": "Örnek müşteri sayfası",
     "demoSiteText": "Demo için OpsAgent'in sunduğu bir müşteri sitesi; widget gömülü.",
-    "demoSite": "Örnek müşteri sayfasını aç"
+    "demoSite": "Örnek müşteri sayfasını aç",
+    "customColor": "Özel renk",
+    "addOrigin": "Site ekle",
+    "removeOrigin": "{{origin}} sitesini kaldır",
+    "installTitle": "Widget kurulumu",
+    "installHint": "Formu sitenize üç adımda ekleyin",
+    "turnOn": "Formu açın",
+    "turnOnText": "Kapalıyken form müşterilere gösterilmez.",
+    "rotateHint": "Anahtar başka birinin sitesinde kullanılıyorsa yenileyin.",
+    "savedNext": "Görünüm kaydedildi.",
+    "off": "Form kapalı",
+    "offText": "Önizleme, form açılınca burada çıkar.",
+    "goInstall": "Kurulum sayfasında aç"
   },
   "channel": {
     "WIDGET": "Form",
     "PANEL": "Panel",
-    "SEED": "Seed"
+    "SEED": "Seed",
+    "MAIL": "E-posta"
   },
   "crawl": {
     "title": "Bilgi kaynağı",
     "hint": "Yardım merkezinizi tarar, makalelere çevirir ve düzenli yeniler",
-    "settings": "Yardım merkezi",
+    "settings": "Tarama ayarları",
     "url": "Yardım merkezi adresi",
     "urlHint": "Sadece bu alan adı taranır; robots.txt kurallarına uyulur",
     "maxPages": "En çok sayfa",
@@ -853,12 +950,13 @@
     "active": "Düzenli tarama açık",
     "run": "Şimdi tara",
     "queued": "Tarama kuyruğa alındı; worker sırası gelince başlar.",
-    "last": "Son tarama",
-    "status": "Durum",
-    "when": "Zaman",
-    "pages": "Sayfalar",
-    "error": "Son hata",
-    "summary": "{{seen}} sayfa görüldü · {{changed}} değişti · {{removed}} kaldırıldı"
+    "summary": "{{seen}} sayfa görüldü · {{changed}} değişti · {{removed}} kaldırıldı",
+    "done": "Tarama bitti. Sayfalar makalelere çevrildi.",
+    "openArticles": "Makalelere git",
+    "connect": "Yardım merkezinizi bağlayın",
+    "every": "{{n}} günde bir yenilenir",
+    "paused": "Düzenli tarama kapalı",
+    "neverRun": "Henüz taranmadı"
   },
   "crawlStatus": {
     "RUNNING": "Taranıyor",
@@ -869,7 +967,7 @@
   "signals": {
     "title": "İşaretler",
     "none": "İşaret yok",
-    "hint": "doğruluk değil, bakılacak durumlar",
+    "hint": "insanın bakması gereken durumlar",
     "kinds": {
       "draft_rejected_marker": "Taslak reddi: veri işareti",
       "draft_rejected_claim": "Taslak reddi: yapılmamış işlem",
@@ -888,7 +986,8 @@
       "action_approved": "Öneri onaylandı",
       "no_sources": "Kaynaksız taslak",
       "action_undone": "Öneri uygulandıktan sonra geri alındı"
-    }
+    },
+    "clear": "Dikkat isteyen bir durum görülmedi. Bu, cevabın doğru olduğunu göstermez."
   },
   "requests": {
     "title": "Bu mesajda {{count}} ayrı istek",
@@ -915,7 +1014,8 @@
     "change_customer_plan": "Müşterinin planını değiştirme",
     "update_ticket_triage": "Öncelik ya da kategori değiştirme",
     "add_internal_note": "İç not ekleme",
-    "load_skill": "İş prosedürünü okuma"
+    "load_skill": "İş prosedürünü okuma",
+    "forward_mail": "Maili ilgili kişiye iletme"
   },
   "trace": {
     "input": "Girdi",
@@ -945,8 +1045,8 @@
     "repeat": "Tekrar",
     "result": "Sonuç",
     "failedChecks": "Kalan kontroller",
-    "passed": "Geçti",
-    "failed": "Kaldı"
+    "PASS": "Geçti",
+    "FAIL": "Kaldı"
   },
   "evals": {
     "differentCases": "Vaka setleri farklı: metrikler aynı sorular üzerinde ölçülmedi, doğrudan kıyaslanamaz. Ortak vakalar aşağıda.",
@@ -997,11 +1097,16 @@
       "source_accuracy": "Kaynak",
       "tool_accuracy": "Araç",
       "refusal_accuracy": "Ret"
-    }
+    },
+    "report": {
+      "a": "Rapor A (önceki)",
+      "b": "Rapor B (yeni)"
+    },
+    "caseCount": "{{n}} vaka"
   },
   "mcp": {
     "title": "Bağlantılar (MCP)",
-    "hint": "Ajan, bağladığınız MCP sunucularının seçtiğiniz araçlarını kullanır. Araçlar sadece okumak içindir; dış çıktı veri olarak işaretlenir.",
+    "hint": "Ajanı ödeme sistemi gibi kendi sistemlerinize bağlar. En fazla 3 sunucu.",
     "new": "Sunucu bağla",
     "name": "Ad",
     "nameHint": "Panelde görünen ad (ör. Ödeme sistemi). Ajan için teknik ad otomatik üretilir.",
@@ -1013,20 +1118,15 @@
     "add": "Bağla",
     "tokenTitle": "Bu token'ı MCP sunucunuza ekleyin (Authorization: Bearer)",
     "tokenOnce": "Bir daha gösterilmez; kaybederseniz yenileyin.",
-    "servers": "Bağlı sunucular",
     "refresh": "Araçları getir",
     "rotate": "Token yenile",
-    "enable": "Aç",
-    "disable": "Kapat",
     "delete": "Sil",
     "confirmDelete": "“{{label}}” bağlantısı ve araç izinleri silinir; ajan bu sistemin araçlarını artık kullanamaz. Geri alınamaz.",
     "active": "Açık",
     "inactive": "Kapalı",
     "checked": "Son kontrol {{at}}",
     "never": "Araçlar henüz getirilmedi",
-    "tools": "Araçlar",
     "count": "{{n}}/{{max}} dış araç açık",
-    "notReadOnly": "Sunucu bu aracın salt okunur olduğunu belirtmiyor; ajan sadece önerebilir, her çağrı onay bekler.",
     "badName": "Adı ajan araç adı kuralına uymuyor; açılamaz.",
     "modeToken": "token",
     "modeNone": "anahtarsız",
@@ -1035,17 +1135,22 @@
       "Araçları getir",
       "Ajanın kullanacağı araçları işaretleyin"
     ],
-    "toolsHint": "Ajanın kullanmasını istediğiniz araçları işaretleyin; işaretlediğiniz anda kaydedilir.",
     "technical": "teknik ad",
     "deleteTitle": "Bağlantı silinsin mi?",
     "rotateTitle": "Token yenilensin mi?",
     "rotateConfirm": "Eski token hemen çalışmayı bırakır. Yeni token'ı sunucunuza kurana kadar ajan bu sisteme bağlanamaz.",
     "rename": "Yeniden adlandır",
-    "labelBox": "Görünen ad"
+    "labelBox": "Görünen ad",
+    "empty": "Henüz bağlantı yok",
+    "emptyText": "Yazılım ekibinizin kurduğu MCP sunucusunu bağlayın; ajan seçtiğiniz araçları kullanır.",
+    "readTools": "Sadece okur",
+    "readHint": "Ajan gerektiğinde kendisi kullanır.",
+    "writeTools": "Onayınızla çalışır",
+    "writeHint": "Kayıt değiştirebilir: ajan önerir, her çağrı onay bekler."
   },
   "team": {
     "title": "Ekip",
-    "hint": "Şirketine kimlerin girebileceğini ve ne yapabileceğini buradan yönetirsin.",
+    "hint": "Şirketinize kimler girebilir ve ne yapabilir",
     "invite": "Davet et",
     "email": "E-posta",
     "name": "Ad",
@@ -1058,27 +1163,350 @@
     "roleOf": "{{email}} rolü",
     "remove": "Çıkar",
     "removeTitle": "Üyeyi çıkar",
-    "removeConfirm": "{{email}} bu şirketten çıkarılacak ve açık oturumları kapanacak. Geri almak için yeniden davet etmen gerekir.",
-    "pending": "Bekleyen davetler",
-    "noPending": "Bekleyen davet yok",
+    "removeConfirm": "{{email}} bu şirketten çıkarılacak ve açık oturumları kapanacak. Geri almak için yeniden davet etmeniz gerekir.",
     "expires": "son gün: {{at}}",
     "revoke": "İptal et",
     "revokeTitle": "Daveti iptal et",
-    "revokeConfirm": "{{email}} adresine gönderilen bağlantı çalışmayacak. Geri alınamaz; gerekirse yeni davet gönderirsin."
+    "revokeConfirm": "{{email}} adresine gönderilen bağlantı çalışmayacak. Geri alınamaz; gerekirse yeni davet gönderirsiniz.",
+    "waiting": "davet bekliyor",
+    "moreOf": "{{email}} için işlemler",
+    "can": {
+      "VIEWER": "Her şeyi görür, değiştirmez",
+      "AGENT": "Ajana görev verir, taslak düzenler",
+      "APPROVER": "Taslakları ve önerileri onaylar",
+      "OWNER": "Ekibi ve ayarları yönetir"
+    }
   },
   "demo": {
     "inviteNote": "Demoda davet sahte adreslere gider, e-posta Giden kutusuna düşer.",
-    "mailNote": "Demoda e-posta gönderilmez; doğrulama ve takip e-postaları panelde Giden kutusuna düşer.",
+    "mailNote": "Demoda e-posta gönderilmez; doğrulama, takip ve iletilen e-postalar panelde Giden kutusuna düşer.",
     "webhookNote": "Demoda webhook çağrıları ağa gitmez; imzalı istek başlıklarıyla birlikte Giden kutusuna düşer.",
     "egressNote": "Demoda sadece örnek sunuculara bağlanılır: {{urls}}"
   },
   "outbox": {
     "title": "Giden kutusu",
     "hint": "Demo şirketinin gönderdiği e-postalar ve webhook çağrıları. Hiçbiri dışarı gitmedi.",
-    "empty": "Henüz bir şey yok. Ekipten davet gönder ya da örnek müşteri sayfasından talep aç.",
+    "empty": "Ekipten davet gönderin ya da örnek müşteri sayfasından talep açın.",
     "kind": {
       "MAIL": "E-posta",
       "WEBHOOK": "Webhook"
+    },
+    "emptyTitle": "Giden kutusu boş",
+    "notSent": "Dışarı gitmedi",
+    "to": "Kime",
+    "at": "Tarih"
+  },
+  "tour": {
+    "open": "Tanıtım turu",
+    "next": "İleri",
+    "back": "Geri",
+    "done": "Bitir",
+    "close": "Turu kapat",
+    "steps": {
+      "main": {
+        "overview": {
+          "title": "Genel bakış",
+          "text": "Talep yoğunluğu, ajanın yaptıkları ve bekleyen işler tek ekranda."
+        },
+        "queue": {
+          "title": "Onay bekleyenler",
+          "text": "Ajanın taslakları ve önerileri burada toplanır. Satıra tıklayınca kararın verileceği sayfa açılır."
+        },
+        "tickets": {
+          "title": "Talepler",
+          "text": "Müşteri mesajları burada. Talep sayfasında ajana taslak yazdırılır; taslak orada düzenlenir ve onaylanır."
+        },
+        "mail": {
+          "title": "Mail",
+          "text": "Gelen mailler ve kime iletilecekleri. Ajan kuralınıza göre önerir, siz onaylayınca gider."
+        },
+        "agent": {
+          "title": "Ajan görevleri",
+          "text": "Ajana düz cümleyle görev verilir. Kayıtları kendisi değiştirmez: öneri hazırlar, bir insan onaylayınca uygulanır."
+        },
+        "traces": {
+          "title": "İzler",
+          "text": "Ajanın her görevde hangi adımları attığı, neye baktığı ve dikkat isteyen durumlar."
+        },
+        "quality": {
+          "title": "Kalite",
+          "text": "Ajanın test sonuçları, maliyeti ve zaman içindeki değişimi."
+        },
+        "articles": {
+          "title": "Makaleler",
+          "text": "Ajanın cevaplarında kaynak gösterdiği yardım metinleri. Eksik bilgi varsa buraya eklenir."
+        },
+        "plans": {
+          "title": "Planlar",
+          "text": "Şirketin sattığı planlar, fiyatları ve limitleri. Ajan plan sorularında bunları okur."
+        },
+        "admin": {
+          "title": "Yönetim",
+          "text": "Şirketin ayarları. Her sayfanın kendi açıklaması var: sayfayı açıp ampule basın.",
+          "items": [
+            {
+              "name": "Ekip",
+              "text": "Kim girebilir, neyi yapabilir."
+            },
+            {
+              "name": "Denetim kaydı",
+              "text": "Kim, ne zaman, neyi değiştirdi."
+            },
+            {
+              "name": "Webhooklar",
+              "text": "Onaylanan işleri kendi yazılımınıza haber verir."
+            },
+            {
+              "name": "Veri içe/dışa aktar",
+              "text": "Plan ve müşteri listesini dosyayla yükler."
+            },
+            {
+              "name": "Widget",
+              "text": "Kendi sitenize koyacağınız talep formu."
+            },
+            {
+              "name": "Bilgi kaynağı",
+              "text": "Yardım sitenizi okuyup makaleye çevirir."
+            },
+            {
+              "name": "Bağlantılar (MCP)",
+              "text": "Ajanı ödeme sistemi gibi kendi sistemlerinize bağlar."
+            }
+          ]
+        },
+        "outbox": {
+          "title": "Giden kutusu",
+          "text": "Demo şirketinde e-postalar ve webhooklar dışarı gitmez, burada görünür."
+        },
+        "account": {
+          "title": "Hesap",
+          "text": "Dil, tema ve çıkış bu menüde."
+        },
+        "help": {
+          "title": "Turu yeniden görmek için",
+          "text": "Bu düğmeye istediğiniz zaman basabilirsiniz."
+        }
+      },
+      "webhooks": {
+        "page": {
+          "title": "Webhook nedir?",
+          "text": "OpsAgent'te bir şey olunca kendi yazılımınıza otomatik giden haberdir. Örneğin bir cevap onaylanınca metni sunucunuza gelir, müşteriye e-postayı oradan gönderirsiniz. Haber gönderilecek bir yazılımınız yoksa bu sayfayı boş bırakabilirsiniz."
+        },
+        "new": {
+          "title": "Adres ekleme",
+          "text": "Yazılım ekibinizin verdiği adresi yazın ve hangi olaylarda haber gideceğini seçin. Ekleyince bir imza sırrı çıkar ve bir daha gösterilmez; yazılımınız, gelen isteğin OpsAgent'ten geldiğini bununla kontrol eder."
+        },
+        "list": {
+          "title": "Deneme ve takip",
+          "text": "“Test gönder” ile bağlantıyı denersiniz. “Teslimatlar” sayfası her gönderimin sonucunu gösterir; ulaşmayanı oradan yeniden gönderebilirsiniz."
+        }
+      },
+      "mcp": {
+        "page": {
+          "title": "MCP nedir?",
+          "text": "Ajanın sizin sistemlerinize bağlanmasını sağlayan ortak bir bağlantı biçimidir. Örneğin ödeme sisteminizi bağlarsanız ajan, talebi incelerken müşterinin ödemelerine bakabilir."
+        },
+        "new": {
+          "title": "Sunucu bağlama",
+          "text": "Yazılım ekibinizin kurduğu MCP sunucusunun adresini yazın. Token seçerseniz bir anahtar çıkar ve bir daha gösterilmez; sunucunuz, isteğin OpsAgent'ten geldiğini bununla kontrol eder."
+        },
+        "list": {
+          "title": "Araçları seçme",
+          "text": "“Araçları getir” sunucunun neler yapabildiğini listeler. Ajan sadece işaretlediklerinizi kullanır. “Onayınızla çalışır” altındakileri ajan sadece önerir."
+        }
+      },
+      "widget": {
+        "page": {
+          "title": "Widget nedir?",
+          "text": "Kendi sitenize koyduğunuz talep formudur. Müşteri doldurunca talep buraya düşer, ajan cevap taslağına kendiliğinden başlar, ekibiniz onaylar."
+        },
+        "settings": {
+          "title": "Görünüm",
+          "text": "Formun yerini, rengini ve dilini seçin; yanda nasıl durduğunu görürsünüz. Siteye ekleme ve açma “Kurulum” sayfasında."
+        }
+      },
+      "crawl": {
+        "page": {
+          "title": "Bilgi kaynağı ne işe yarar?",
+          "text": "Hazır bir yardım siteniz varsa makaleleri elle yazmanız gerekmez. OpsAgent siteyi okur, sayfaları makaleye çevirir, ajan cevaplarında bunları kaynak gösterir."
+        },
+        "settings": {
+          "title": "Tarama",
+          "text": "Yardım sitenizin adresini yazıp kaydedin, sonra “Şimdi tara” deyin. Sadece o alan adı okunur ve seçtiğiniz gün aralığıyla yeniden taranır."
+        }
+      },
+      "dataio": {
+        "page": {
+          "title": "Ne için kullanılır?",
+          "text": "Plan ve müşteri listenizi tek tek girmek yerine dosyadan yüklersiniz. Dosya CSV olmalı; Excel'de “Farklı kaydet” ile CSV UTF-8 seçilir."
+        },
+        "files": {
+          "title": "Dosya yükleme",
+          "text": "Dosyayı seçince önce önizleme çıkar: kaç satır yeni, kaçı değişiyor. Hatalı satır varsa hiçbir şey kaydedilmez. Önce planları yükleyin, çünkü müşteri satırı plan kodunu kullanır."
+        }
+      },
+      "team": {
+        "page": {
+          "title": "Roller",
+          "text": "Her rol bir öncekinin yaptıklarını da yapar."
+        },
+        "invite": {
+          "title": "Davet",
+          "text": "Kişinin e-postasını ve rolünü seçip davet gönderin. Bağlantı 7 gün geçerlidir; kişi, adresine gelen kodla katılır."
+        }
+      },
+      "audit": {
+        "page": {
+          "title": "Denetim kaydı ne işe yarar?",
+          "text": "Kim, ne zaman, neyi değiştirdi sorusunun cevabı. Satıra tıklayınca önceki ve sonraki hali açılır. Kayıtlar panelden silinemez ve değiştirilemez."
+        }
+      },
+      "run": {
+        "page": {
+          "title": "Görev sayfası",
+          "text": "Ajana verilen bir görevin kaydı: ne istendi, ajan ne yaptı, sonuç ne oldu."
+        },
+        "receipt": {
+          "title": "İşlem fişi",
+          "text": "Ajanın önerdiği değişiklik: nerede, neyi neye çeviriyor ve neden. Onaylanmadan uygulanmaz."
+        },
+        "signals": {
+          "title": "İşaretler",
+          "text": "Bir insanın bakması gereken durumlar burada listelenir: geri çevrilen taslak, denetleyici itirazı, müşteri metninde ajanı kandırma şüphesi, araç hatası, kaynaksız taslak. İşaret olmaması cevabın doğru olduğunu göstermez."
+        },
+        "trace": {
+          "title": "Görev izi",
+          "text": "Ajanın attığı adımlar sırayla: hangi aracı kullandı, ne sordu, ne cevap geldi."
+        },
+        "sources": {
+          "title": "Kaynaklar",
+          "text": "Ajanın bu görevde getirdiği yardım metinleri. “atıf yapıldı” yazanları cevabında kaynak gösterdi."
+        }
+      },
+      "mail": {
+        "page": {
+          "title": "Mail yönlendirme ne işe yarar?",
+          "text": "Ortak adrese gelen mailleri okuyup doğru kişiye gönderme işini kısaltır. Ajan mailin konusuna bakar, sizin yazdığınız kurallardan uyanı seçer ve alıcıya kısa bir not yazar. Siz onaylamadan hiçbir mail gitmez."
+        },
+        "new": {
+          "title": "Kural yazma",
+          "text": "Hangi konudaki maillerin kime gideceğini yazın. Ajan sadece kuralın adını ve açıklamasını görür; adresleri görmez, yeni adres de ekleyemez."
+        },
+        "list": {
+          "title": "Kurallarınız",
+          "text": "Kuralı geçici olarak kapatabilir ya da düzenleyebilirsiniz. Onayladığınız bir iletme gönderilmeden adresler değişirse mail gönderilmez, yeniden önerilmesi gerekir."
+        }
+      },
+      "inbox": {
+        "page": {
+          "title": "Gelen mailler",
+          "text": "Ortak adrese gelen mailler burada listelenir. Ajan her mail için uyan kuralı seçer ve bir yönlendirme fişi hazırlar."
+        },
+        "list": {
+          "title": "Mailin durumu",
+          "text": "Bir maile tıklayınca metni ve fişi açılır. “Onay bekliyor” yazanlar sizin kararınızı bekler."
+        },
+        "try": {
+          "title": "Deneme",
+          "text": "Örnek bir mail yazıp kuralların doğru çalıştığına bakın. Hiçbir kurala uymayan mail iletilmez, talep olarak ekibinizi bekler."
+        }
+      },
+      "widgetInstall": {
+        "page": {
+          "title": "Kurulum",
+          "text": "Formu sitenize eklemek için üç adım: sitenizi yazın, satırı ekleyin, formu açın."
+        },
+        "settings": {
+          "title": "İzinli siteler",
+          "text": "Form sadece bu listedeki sitelerde açılır. Liste boşsa hiçbir sitede açılmaz."
+        },
+        "snippet": {
+          "title": "Siteye ekleme",
+          "text": "Bu satırı kopyalayıp sitenizin sayfalarına ekleyin ya da sitenizi yapan kişiye gönderin."
+        }
+      }
     }
+  },
+  "mail": {
+    "title": "Kurallar",
+    "hint": "Hangi konudaki mail kime gider, burada yazarsınız",
+    "new": "Kural ekle",
+    "edit": "Kuralı düzenle: {{name}}",
+    "name": "Kural adı",
+    "namePh": "Muhasebe",
+    "description": "Hangi mailler bu kurala girer?",
+    "descriptionPh": "Fatura, ödeme, dekont ve iade konulu mailler",
+    "descriptionHint": "Ajan kuralı bu açıklamaya bakarak seçer; ne kadar net yazarsanız o kadar iyi ayırır.",
+    "recipients": "Alıcılar",
+    "recipientsHint": "Birden çok adresi virgülle ayırın. Ajan adresleri görmez ve değiştiremez.",
+    "cc": "CC (isteğe bağlı)",
+    "add": "Kuralı ekle",
+    "empty": "Henüz kural yok",
+    "active": "Açık",
+    "deleteTitle": "Kural silinsin mi?",
+    "deleteText": "“{{name}}” kuralı silinir; bu kuralla bekleyen iletmeler artık gönderilmez. Geri alınamaz.",
+    "try": "Deneme maili",
+    "tryHint": "Gerçek posta kutusu bağlantısı henüz yok. Buraya yazdığınız mail gelmiş gibi işlenir: talep açılır ve ajan başlar.",
+    "sender": "Gönderen adresi",
+    "senderName": "Gönderenin adı",
+    "subject": "Konu",
+    "body": "Mail metni",
+    "trySend": "Maili gelmiş say",
+    "openRun": "Ajanın görevini aç",
+    "openTicket": "Talebi aç",
+    "emptyText": "Kural yokken ajan gelen maile sadece cevap taslağı hazırlar.",
+    "rule": "Kural",
+    "inboxTitle": "Gelen mailler",
+    "inboxHint": "Gelen her mail bir talep olur. Burada kime iletileceğine bakılır.",
+    "inboxEmpty": "Henüz mail gelmedi",
+    "inboxEmptyText": "Önce bir yönlendirme kuralı ekleyin, sonra deneme maili yazıp sonucu görün.",
+    "goRules": "Kurallara git",
+    "filter": "Mail süzgeci",
+    "filters": {
+      "all": "Hepsi",
+      "waiting": "Onay bekleyen",
+      "forwarded": "İletilen",
+      "noRule": "Kuralsız"
+    },
+    "filterEmpty": "Bu süzgeçte mail yok",
+    "receipt": "Yönlendirme fişi",
+    "agentSays": "Ajanın notu",
+    "stateText": {
+      "RUNNING": "Ajan maili okuyor ve kurallara bakıyor. Birazdan öneri burada çıkar.",
+      "NO_RULE": "Mail hiçbir kurala uymadı ve iletilmedi. Talep ekibinizi bekliyor.",
+      "NO_RUN": "Bu mail için ajan başlamadı. Talebi açıp elle cevaplayabilirsiniz.",
+      "DRAFTED": "Mail iletilmedi; ajan bunun yerine bir cevap taslağı yazdı. Taslak talep sayfasında.",
+      "FAILED": "Ajan bu maili işleyemedi. Nedeni görev sayfasında yazar.",
+      "CANCELLED": "Bu mailin görevinden vazgeçildi.",
+      "other": "Ayrıntı görev sayfasında."
+    },
+    "flow": {
+      "in": "Mail gelir",
+      "inText": "Talep olarak açılır",
+      "pick": "Ajan kural seçer",
+      "pickText": "Adresleri görmez",
+      "approve": "Siz onaylarsınız",
+      "approveText": "Onaysız mail gitmez",
+      "out": "Alıcıya iletilir",
+      "outText": "Kısa bir notla"
+    },
+    "savedNext": "Kural kaydedildi. Deneme maili yazıp doğru seçildiğine bakabilirsiniz.",
+    "activeOf": "{{name}} açık",
+    "noRuleNote": "Kurala uymayan mail iletilmez, talep olarak ekibinizi bekler.",
+    "noRuleLink": "Kuralsız mailleri gör"
+  },
+  "mailState": {
+    "RUNNING": "Ajan okuyor",
+    "PENDING": "Onay bekliyor",
+    "WAITING_APPROVAL": "Onay bekliyor",
+    "APPROVED": "Gönderiliyor",
+    "EXECUTED": "İletildi",
+    "UNKNOWN": "Sonuç belirsiz",
+    "REJECTED": "Reddedildi",
+    "FAILED": "Başarısız",
+    "CANCELLED": "Vazgeçildi",
+    "DRAFTED": "Cevap taslağı var",
+    "NO_RULE": "Uyan kural yok",
+    "NO_RUN": "Ajan başlamadı"
   }
 }

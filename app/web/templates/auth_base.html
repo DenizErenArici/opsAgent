@@ -14,9 +14,9 @@
     <a class="brand" href="/"><b>OpsAgent</b> destek operasyonları</a>
     <div class="form-wrap">
       <div class="form">
-        <div class="steps" aria-hidden="true">
+        {% if stage != "invalid" %}<div class="steps" aria-hidden="true">
           {% for i in range(1, 4) %}<i class="{{ 'on' if i <= step }}"></i>{% endfor %}<span>{{ step }} / 3</span>
-        </div>
+        </div>{% endif %}
         {% block form %}{% endblock %}
       </div>
     </div>

@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet, Globe, MessageSquare, MessageSquareText, UserRound, Users } from 'lucide-react'
+import { FileSpreadsheet, Globe, Mail, MessageSquare, MessageSquareText, UserRound, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import type { ReactNode } from 'react'
 import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
 import { ToolName } from '../components/ToolName'
+import { Tour } from '../components/Tour'
 import type { ArticleUse, Funnel, Overview as Data, QueueItem, ToolUse } from '../types'
 import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth } from '../ui'
 
@@ -28,7 +29,7 @@ export default function Overview() {
   return (
     <>
       <PageHeader title={t('overview.title')} meta={LONG.format(new Date())}
-        actions={<RangePicker value={range} onChange={(r) => setParams(r === '30' ? {} : { range: r }, { replace: true })} />} />
+        actions={<><RangePicker value={range} onChange={(r) => setParams(r === '30' ? {} : { range: r }, { replace: true })} /><Tour name="main" ready={q.isSuccess} /></>} />
       <Loader q={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
@@ -37,7 +38,7 @@ export default function Overview() {
             {/* Isı haritası satırın yüksekliğini belirler; kuyruk aynı yükseklikte kalır, uzarsa içinde kayar. */}
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               <Heat grid={d.heat} span={span} />
-              <div className="xl:relative">
+              <div data-tour="queue" className="xl:relative">
                 <Card title={t('overview.queueTitle')} actions={<Mono>{d.queue.length}</Mono>} className="flex flex-col xl:absolute xl:inset-0">
                   {d.queue.length === 0 ? <Empty>{t('overview.queueEmpty')}</Empty> : (
                     <ol className="min-h-0 flex-1 overflow-y-auto">{d.queue.map((i) => <QueueRow key={`${i.kind}-${i.id}`} i={i} />)}</ol>
@@ -432,12 +433,12 @@ function age(iso: string) {
   return REL.format(-Math.round(min / 1440), 'day')
 }
 
-// Talebin kanalı: formdan (widget) ya da ekipten (panel). Örnek veride (SEED) ikon yok, gürültü olur.
-const CHANNEL_ICON = { WIDGET: MessageSquareText, PANEL: UserRound } as const
+// Talebin kanalı: formdan (widget), mailden ya da ekipten (panel). Örnek veride (SEED) ikon yok, gürültü olur.
+const CHANNEL_ICON = { WIDGET: MessageSquareText, PANEL: UserRound, MAIL: Mail } as const
 
 function ChannelIcon({ channel }: { channel: QueueItem['channel'] }) {
   const { t } = useTranslation()
-  if (channel !== 'WIDGET' && channel !== 'PANEL') return null
+  if (!channel || channel === 'SEED') return null
   const Icon = CHANNEL_ICON[channel]
   const name = t('overview.channelIcon', { name: t(`channel.${channel}`) })
   return <span role="img" aria-label={name} title={name} className="shrink-0 text-ink-3"><Icon size={14} strokeWidth={1.5} aria-hidden /></span>

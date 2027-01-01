@@ -114,6 +114,9 @@ API_CRAWL = {("GET", "/api/v1/crawl"), ("PUT", "/api/v1/crawl"), ("POST", "/api/
 API_MCP = {("GET", "/api/v1/mcp-servers"), ("POST", "/api/v1/mcp-servers"), ("PATCH", "/api/v1/mcp-servers/{id}"),
            ("DELETE", "/api/v1/mcp-servers/{id}"), ("POST", "/api/v1/mcp-servers/{id}/rotate"),
            ("POST", "/api/v1/mcp-servers/{id}/refresh"), ("PUT", "/api/v1/mcp-servers/{id}/tools")}
+# Mail kuralları RLS'li (mail_rules): test_mail_forward.py::test_rules_are_per_tenant; gelen mailler ::test_inbox_is_per_tenant.
+API_MAIL = {("GET", "/api/v1/mails"), ("GET", "/api/v1/mail-rules"), ("POST", "/api/v1/mail-rules"), ("POST", "/api/v1/mail-rules/try"),
+            ("PUT", "/api/v1/mail-rules/{id}"), ("DELETE", "/api/v1/mail-rules/{id}")}
 # Ekip: üyeler fonksiyonda app.tenant_id'ye göre, davetler RLS'li (invites):
 # test_team.py::test_other_tenant_member_and_invite_look_missing.
 API_TEAM = {("GET", "/api/v1/team"), ("POST", "/api/v1/team/invites"), ("DELETE", "/api/v1/team/invites/{id}"),
@@ -185,7 +188,7 @@ def test_matrix_covers_all_api_routes():
     routes = {(m.upper(), re.sub(r"\{[^}]+\}", "{id}", p)) for p, ops in app.openapi()["paths"].items() for m in ops}
     covered = ({(m, p) for m, p, _ in API_BY_ID} | {(m, p) for m, p, _, _ in API_BY_UUID}
                | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL | API_EVALS | API_MCP
-               | API_TEAM | API_OUTBOX)
+               | API_TEAM | API_OUTBOX | API_MAIL)
     assert routes - covered == set()
 
 

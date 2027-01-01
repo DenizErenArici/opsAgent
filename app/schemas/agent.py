@@ -105,6 +105,7 @@ class RunOut(BaseModel):
     finished_at: datetime | None
     failure_code: str | None
     cancelled: Stamp | None
+    ticket_id: int | None  # görevin bağlı olduğu talep
     started_by: str | None  # e-posta ya da "api:<ad>"; 1c öncesi run'larda boş
     # Adımların toplamı; hiçbir adımda bilgi yoksa None (mock ya da fiyatı bilinmeyen model).
     input_tokens: int | None

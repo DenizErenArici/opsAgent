@@ -87,6 +87,30 @@ def test_track_shows_only_customer_and_reply(anon_client, db, mailer):
     assert "GIZLI" not in r.text
 
 
+def test_track_progress_line(anon_client, db, mailer):
+    path, t = _track(db, mailer)
+
+    def now() -> str | None:
+        m = re.search(r'aria-current="step">([^<]+)<', anon_client.get(path).text)
+        return m and m.group(1)
+
+    def say(kind, minutes):
+        db.add(TicketMessage(ticket_id=t.id, kind=kind, author="x", body="metin",
+                             created_at=datetime.now(timezone.utc) + timedelta(minutes=minutes)))
+        db.commit()
+
+    assert now() == "Alındı"
+    say(MessageKind.DRAFT, 1)  # onaysız taslak ilerleme sayılmaz
+    assert now() == "Alındı"
+    say(MessageKind.REPLY, 2)
+    assert now() == "Cevaplandı"
+    say(MessageKind.CUSTOMER, 3)  # müşteri yeniden yazdı
+    assert now() == "İnceleniyor"
+    t.status = TicketStatus.WITHDRAWN
+    db.commit()
+    assert now() is None
+
+
 def test_track_headers(anon_client, db, mailer):
     path, _ = _track(db, mailer)
     r = anon_client.get(path)

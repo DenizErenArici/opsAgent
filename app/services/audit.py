@@ -42,6 +42,10 @@ IMPORT_PLANS = "import.plans"
 IMPORT_CUSTOMERS = "import.customers"
 WIDGET_SUBMITTED = "widget.submitted"
 WIDGET_UPDATED = "widget.updated"
+MAIL_RECEIVED = "mail.received"
+MAIL_RULE_CREATED = "mail_rule.created"
+MAIL_RULE_UPDATED = "mail_rule.updated"
+MAIL_RULE_DELETED = "mail_rule.deleted"
 
 _KEY = "actor"
 

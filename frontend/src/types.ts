@@ -16,7 +16,7 @@ export interface Me {
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'RESOLVED' | 'WITHDRAWN'
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH'
 
-export type TicketChannel = 'SEED' | 'PANEL' | 'WIDGET'
+export type TicketChannel = 'SEED' | 'PANEL' | 'WIDGET' | 'MAIL'
 
 export interface TicketListItem {
   id: number
@@ -112,6 +112,7 @@ export interface Action {
   id: string
   run_id: string
   tool_name: string
+  args?: Record<string, unknown>
   reason: string
   status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED' | 'UNKNOWN' | 'CANCELLED' | 'UNDONE'
   decided_by: string | null
@@ -142,6 +143,7 @@ export interface Run {
   created_at: string
   finished_at: string | null
   failure_code: string | null
+  ticket_id?: number | null  // görevin bağlı olduğu talep
   cancelled?: Stamp | null
   started_by: string | null
   input_tokens: number | null
@@ -209,7 +211,7 @@ export interface QueueItem {
   title: string
   detail: string
   created_at: string
-  channel?: 'SEED' | 'PANEL' | 'WIDGET' | null
+  channel?: TicketChannel | null
 }
 
 export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; undone: number; rejected: number; pending: number }
@@ -238,6 +240,7 @@ export interface ArticleUse { id: number; title: string; retrieved: number; cite
 export interface EvalCase { id: string; type: string; task: string; passes: boolean[]; failed: string[] }
 
 export interface EvalRun {
+  name: string
   model: string
   created_at: string
   repeats: number
@@ -253,6 +256,11 @@ export interface Quality { eval: EvalRun | null; cost_by_day: CostDay[] }
 export type WebhookEvent = 'action.executed' | 'reply.approved' | 'webhook.test'
 
 export interface WebhookEndpoint { id: number; url: string; events: WebhookEvent[]; active: boolean; secret_version: number; created_at: string }
+
+export interface MailRule { id: number; name: string; description: string; recipients: string[]; cc: string[]; active: boolean; created_at: string }
+
+/** state: iletme işleminin ya da görevin durumu; DRAFTED, NO_RULE, NO_RUN (app/services/mail_intake.py::inbox). */
+export interface IncomingMail { ticket_id: number; sender: string; sender_name: string; subject: string; body: string; created_at: string; state: string; run_id: string | null }
 
 export interface WebhookDelivery {
   id: string; endpoint_id: number; event: WebhookEvent; status: 'PENDING' | 'DELIVERED' | 'FAILED'; attempts: number

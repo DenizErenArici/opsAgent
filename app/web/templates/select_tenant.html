@@ -8,11 +8,11 @@
       <p class="lede">Hesabın birden fazla şirkette. Rolün şirkete göre değişir; daha sonra hesap menüsünden geçiş yapabilirsin.</p>
     </div>
     <fieldset class="field">
-      <legend>Şirket</legend>
+      <legend class="sr-only">Şirket</legend>
       <div class="cos">
         {% for t, role in companies %}
           <label class="co">
-            <input type="radio" name="tenant_id" value="{{ t.id }}" required{{ ' checked' if loop.first }}>
+            <input type="radio" name="tenant_id" class="co-in" value="{{ t.id }}" required{{ ' checked' if loop.first }}>
             <span class="mk" aria-hidden="true">{{ t.name[:1] }}</span>
             <span class="nm">{{ t.name }}<small>{{ role_notes[role] }}</small></span>
             <span class="role">{{ role_names[role] }}</span>

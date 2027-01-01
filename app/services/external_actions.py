@@ -1,9 +1,11 @@
-"""Onaylı dış yazma (Aşama 11): onaylanan işlemi worker kiracının MCP sunucusuna en çok bir kez gönderir.
+"""Onaylı dış yazma (Aşama 11): onaylanan işlemi worker en çok bir kez gönderir: kiracının MCP sunucusuna
+ya da iletilen maili e-posta sunucusuna (mail_rules.sender).
 
 Kural: istek gitmiş olabilir ama cevap yoksa kendiliğinden tekrar yok (çift iade olmasın); işlem UNKNOWN olur,
 insan karşı sisteme bakıp resolve() ile sonuçlandırır. Anahtar her denemede aynı: işlemin kimliği.
 """
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 import jsonschema
@@ -15,7 +17,7 @@ from app.agent.tools.external import ExternalTool, external_tools
 from app.core.errors import InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, ActionStatus, can_transition
 from app.models.tables import PendingAction
-from app.services import actions, agent_runs, audit, jobs
+from app.services import actions, agent_runs, audit, jobs, mail_rules
 
 RETRY = [5, 30]  # sn; sadece istek hiç gitmediyse
 INTERRUPTED = "Gönderim yarıda kesildi; işlemin karşı sistemde yapılıp yapılmadığı bilinmiyor."
@@ -27,6 +29,13 @@ def _target(s: Session, a: PendingAction) -> ExternalTool | None:
     if ext is None or ext.server_id != a.external["server_id"] or ext.endpoint.url != a.external["url"]:
         return None
     return ext if jsonschema.Draft202012Validator(ext.schema).is_valid(a.args) else None
+
+
+def _sender(s: Session, a: PendingAction) -> Callable[[], tuple[str, str]] | None:
+    if a.tool_name == mail_rules.TOOL:
+        return mail_rules.sender(s, a)
+    ext = _target(s, a)
+    return ext and (lambda: mcp_client.send_write(ext.endpoint, ext.tool, a.args, key=str(a.id)))
 
 
 def _locked(s: Session, action_id: uuid.UUID) -> PendingAction | None:
@@ -59,9 +68,9 @@ def execute(s: Session, payload: dict) -> None:
     if a.sent_at is not None:  # önceki deneme gönderirken öldü
         _close(s, a, ActionStatus.UNKNOWN, INTERRUPTED)
         return
-    ext = _target(s, a)
-    if ext is None:
-        _close(s, a, ActionStatus.FAILED, "Bağlantı ya da araç onaydan sonra değişmiş; istek gönderilmedi.")
+    send = _sender(s, a)
+    if send is None:
+        _close(s, a, ActionStatus.FAILED, "Hedef (bağlantı, araç ya da iletme kuralı) onaydan sonra değişmiş; istek gönderilmedi.")
         return
     # Ayrı transaction: işaret, çağrıdan önce kalıcı olmalı; yoksa ölen worker'ın izi kalmaz.
     with agent_runs.own_tx(s) as own:
@@ -70,7 +79,7 @@ def execute(s: Session, payload: dict) -> None:
             .values(sent_at=datetime.now(timezone.utc))).rowcount
     if not claimed:
         return
-    outcome, text = mcp_client.send_write(ext.endpoint, ext.tool, a.args, key=str(a.id))
+    outcome, text = send()
     a = _locked(s, a.id)
     if outcome == "done":
         _close(s, a, ActionStatus.EXECUTED, None, text)

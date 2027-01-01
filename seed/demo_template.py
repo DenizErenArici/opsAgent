@@ -17,13 +17,20 @@ from app.core import config
 from app.core.tenancy import set_tenant
 from app.models.enums import McpAuth, TicketStatus
 from app.models.tables import Article, Customer, McpServer, Plan, Subscription, Ticket, TicketMessage
-from app.services import agent_runs, docs
+from app.services import agent_runs, docs, mail_rules
 
 from .facts import DEFTERIX_TENANT, PROFILES, SEED
 from .generate import generate
 
 SLUG = "demo-sablon"
 log = logging.getLogger(__name__)
+# Demoda mail dışarı gitmez (outbox.send_mail); example.com zaten kimseye ait değil.
+MAIL_RULES = [
+    ("Muhasebe", "Fatura, ödeme, dekont, iade ve tahsilat konulu mailler", "muhasebe@example.com", []),
+    ("Satış", "Yeni müşteri, fiyat teklifi, toplantı ya da plan yükseltme isteyen mailler", "satis@example.com", []),
+    ("Hukuk ve KVKK", "Kişisel verinin silinmesi, KVKK başvurusu, sözleşme ya da resmi yazı içeren mailler",
+     "hukuk@example.com", ["yonetim@example.com"]),
+]
 
 
 def _insert(s: Session, model, rows: list[dict], tid: int, fks: dict[str, dict[int, int]]) -> dict[int, int]:
@@ -68,6 +75,8 @@ def build(s: Session, seed: int = SEED, *, fetch: Callable[[Endpoint], list[dict
             os.environ.pop("SUPERVISOR_MODEL", None)
         else:
             os.environ["SUPERVISOR_MODEL"] = previous
+    for name, description, to, cc in MAIL_RULES:
+        mail_rules.save_rule(s, None, name=name, description=description, recipients=[to], cc=cc)
     if fetch is not None:
         _connect_billing(s, fetch)
     return tid

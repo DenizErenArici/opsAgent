@@ -4,11 +4,11 @@
   {% if stage == "invalid" %}
     <div class="form">
       <div>
-        <h1>Davet</h1>
-        <p class="error" role="alert">{{ error }}</p>
-        <p class="lede">Yeni bir davet için şirketinizin yöneticisine yazın.</p>
+        <h1>Bu davet açılmıyor</h1>
+        <p class="lede">Yeni bir davet için şirketinin yöneticisine yaz.</p>
       </div>
-      <a class="link" href="/login">Giriş sayfasına dön</a>
+      <p class="error" role="alert">{{ error }}</p>
+      <a class="btn secondary" href="/login">Giriş sayfasına dön</a>
     </div>
   {% elif stage == "start" %}
     <form method="post" action="/invite/{{ token }}" class="form">

@@ -175,6 +175,8 @@ class Ticket(TenantScoped, Base):
                                                    server_default="SEED")
     # Müşterinin takip bağlantısındaki anahtarın SHA-256'sı (Aşama 5b); anahtarın kendisi saklanmaz.
     access_hash: Mapped[str | None] = mapped_column(String(64))
+    # Gelen mailin Message-ID başlığı: aynı mail ikinci talep açmaz.
+    mail_message_id: Mapped[str | None] = mapped_column(String(300))
 
     customer: Mapped[Customer] = relationship()  # sadece Python tarafı; şema değişmez
     messages: Mapped[list["TicketMessage"]] = relationship(
@@ -189,6 +191,8 @@ class Ticket(TenantScoped, Base):
         Index("ix_tickets_customer_id", "tenant_id", "customer_id"),
         Index("uq_tickets_access_hash", "tenant_id", "access_hash", unique=True,
               postgresql_where=text("access_hash IS NOT NULL")),
+        Index("uq_tickets_mail_message_id", "tenant_id", "mail_message_id", unique=True,
+              postgresql_where=text("mail_message_id IS NOT NULL")),
     )
 
 
@@ -396,6 +400,23 @@ class WebhookDelivery(TenantScoped, Base):
 
     __table_args__ = (Index("ix_webhook_deliveries_tenant_created", "tenant_id", "created_at"),
                       Index("ix_webhook_deliveries_endpoint_created", "endpoint_id", "created_at"))
+
+
+# ---------- Mail iletme (DECISIONS #78) ----------
+
+class MailRule(TenantScoped, Base):
+    """Hangi konudaki mail kime iletilir. Ajan adı ve açıklamayı görür, adresleri görmez (services/mail_rules.py)."""
+    __tablename__ = "mail_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    description: Mapped[str] = mapped_column(Text)
+    recipients: Mapped[list] = mapped_column(JSONB)
+    cc: Mapped[list] = mapped_column(JSONB, default=list)
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = created_at_col()
+
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_mail_rules_tenant_name"),)
 
 
 # ---------- Widget (Aşama 5b) ----------
