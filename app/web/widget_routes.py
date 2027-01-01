@@ -116,7 +116,7 @@ def submit(public_key: str, body: SubmitBody, request: Request, s: PublicSession
 
 INVALID_LINK = "Bağlantı geçersiz, kullanılmış ya da süresi dolmuş. Formu yeniden gönderebilirsiniz."
 STATUS_TEXT = {"OPEN": "Açık", "IN_PROGRESS": "İnceleniyor", "WAITING": "Sizden yanıt bekleniyor",
-               "RESOLVED": "Çözüldü"}
+               "RESOLVED": "Çözüldü", "WITHDRAWN": "Geri çekildi"}
 
 
 def _tenant(s, slug: str) -> Tenant:
@@ -158,7 +158,7 @@ def track(slug: str, token: str, request: Request, s: PublicSessionDep):
                 for m in ticket.messages if m.kind in (MessageKind.CUSTOMER, MessageKind.REPLY)]
     return _private(templates.TemplateResponse(request, "track.html", {
         "ticket": ticket, "status": STATUS_TEXT.get(ticket.status, ticket.status), "messages": messages,
-        "lang": "tr", "slug": slug, "token": token, "closed": ticket.status == "RESOLVED"}))
+        "lang": "tr", "slug": slug, "token": token, "closed": ticket.status in ("RESOLVED", "WITHDRAWN")}))
 
 
 @router.post("/t/{slug}/{token}/reply")
@@ -167,6 +167,14 @@ def track_reply(slug: str, token: str, request: Request, s: PublicSessionDep, bo
     _check_origin(request)
     _tenant(s, slug)
     intake.reply(s, token, body, ip=client_ip(request))
+    return RedirectResponse(f"/t/{slug}/{token}", status_code=303)
+
+
+@router.post("/t/{slug}/{token}/withdraw")
+def track_withdraw(slug: str, token: str, request: Request, s: PublicSessionDep):
+    _check_origin(request)
+    _tenant(s, slug)
+    intake.withdraw(s, token)
     return RedirectResponse(f"/t/{slug}/{token}", status_code=303)
 
 

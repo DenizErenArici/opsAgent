@@ -38,6 +38,8 @@ def test_refund_is_done_once_and_same_key_returns_first_answer():
     assert _text(refund(paid["receipt_no"], "k1")) == first  # aynı işlem yeniden gönderildi
     again = refund(paid["receipt_no"], "k2")  # yeni işlem
     assert again.is_error and "zaten iade" in again.content[0].text
+    listed = _text(_call(lambda s: s.call_tool("get_payments", {"customer_id": 42}), app))["payments"]
+    assert next(p for p in listed if p["receipt_no"] == paid["receipt_no"])["status"] == "İADE"
     assert refund("DKN-42-99", "k3").is_error and refund("abc", "k4").is_error
 
 

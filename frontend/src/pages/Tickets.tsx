@@ -41,7 +41,7 @@ export default function Tickets() {
           </div>
           <select className="control" aria-label={t('tickets.status')} value={params.get('status') ?? ''} onChange={(e) => set('status', e.target.value)}>
             <option value="">{t('tickets.allStatuses')}</option>
-            {['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED'].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
+            {['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED', 'WITHDRAWN'].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
           </select>
           <select className="control" aria-label={t('tickets.priority')} value={params.get('priority') ?? ''} onChange={(e) => set('priority', e.target.value)}>
             <option value="">{t('tickets.allPriorities')}</option>

@@ -1,8 +1,13 @@
 """Ajan araçları: kayıt defteri, okuma araçları (servisleri çağırır), hata mesajları."""
+import json
+from pathlib import Path
+
+import pytest
+
 from app.agent.adapters.base import ModelReply, ToolCall
 from app.agent.adapters.mock import MockModel
 from app.agent.loop import run_agent
-from app.agent.tools import build_tools
+from app.agent.tools import TOOLS, build_tools
 
 READ_TOOLS = {"search_tickets", "get_ticket", "get_customer_plan", "list_plans"}
 
@@ -137,3 +142,10 @@ def test_target_ticket_limits_write_tools(db):
     assert "error" not in call(tools, "get_ticket", ticket_id=t2.id)
     same = call(tools, "update_ticket_status", ticket_id=t1.id, status="RESOLVED", reason="çözüldü")
     assert "Bu görev sadece" not in same.get("error", "")  # kendi talebinde kısıt araya girmez
+
+
+@pytest.mark.parametrize("lang", ["tr", "en"])
+def test_every_tool_has_a_readable_name_in_the_panel(lang):
+    path = Path(__file__).parents[1] / "frontend" / "src" / "locales" / f"{lang}.json"
+    names = json.loads(path.read_text(encoding="utf-8"))["tools"]
+    assert set(names) == {*TOOLS, "load_skill"}

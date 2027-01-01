@@ -5,6 +5,7 @@ tek yol approve() ve onu model değil, insan (panel / API) çağırır. Model ne
 yazsın, bu dosyadaki EXECUTORS'a onaysız ulaşamaz.
 """
 import json
+import textwrap
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
@@ -13,9 +14,10 @@ from urllib.parse import urlsplit
 from sqlalchemy import Text, and_, cast, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.agent.masking import Masker
 from app.core.errors import ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import ACTION_TRANSITIONS, TICKET_TRANSITIONS, ActionStatus, MessageKind, can_transition
-from app.models.tables import PendingAction, Plan
+from app.models.tables import AgentRun, McpServer, PendingAction, Plan, Subscription
 from app.services import audit, jobs, webhooks
 from app.services import customers as customers_service
 from app.services import tickets as tickets_service
@@ -57,17 +59,58 @@ CHECKS = {
     "add_internal_note": lambda s, a: tickets_service.get_ticket(s, a["ticket_id"]),  # talep var mı
 }
 
+
+def _change_ticket(s: Session, a: dict, who: str, why: str) -> dict:
+    t = tickets_service.lock_ticket(s, a["ticket_id"])
+    old = {f: str(getattr(t, f)) for f in ("status", *TRIAGE) if f in a and a[f] != getattr(t, f)}
+    tickets_service.update_ticket(s, t.id, **{f: a[f] for f in old})
+    return old
+
+
+def _change_plan(s: Session, a: dict, who: str, why: str) -> dict:
+    _, old = customers_service.get_customer_with_plan(s, a["customer_id"])
+    sub = customers_service.change_plan(s, a["customer_id"], a["plan_code"], changed_by=who, reason=why)
+    return {"plan_code": old.code, "subscription_id": sub.id}
+
+
+def _add_note(s: Session, a: dict, who: str, why: str) -> dict:
+    return {"message_id": tickets_service.add_message(
+        s, a["ticket_id"], kind=MessageKind.INTERNAL_NOTE, author="OpsAgent", body=a["body"]).id}
+
+
 # Onaydan sonra uygulama. Servisler aynı kuralları bir kez daha kontrol eder
-# (öneri ile onay arasında veri değişmiş olabilir).
+# (öneri ile onay arasında veri değişmiş olabilir). Dönen değer geri alma için saklanır (pending_actions.undo).
 EXECUTORS = {
-    "update_ticket_status": lambda s, a, who, why: tickets_service.update_ticket(
-        s, a["ticket_id"], status=a["status"]),
-    "change_customer_plan": lambda s, a, who, why: customers_service.change_plan(
-        s, a["customer_id"], a["plan_code"], changed_by=who, reason=why),
-    "update_ticket_triage": lambda s, a, who, why: tickets_service.update_ticket(
-        s, a["ticket_id"], priority=a.get("priority"), category=a.get("category")),
-    "add_internal_note": lambda s, a, who, why: tickets_service.add_message(
-        s, a["ticket_id"], kind=MessageKind.INTERNAL_NOTE, author="OpsAgent", body=a["body"]),
+    "update_ticket_status": _change_ticket,
+    "change_customer_plan": _change_plan,
+    "update_ticket_triage": _change_ticket,
+    "add_internal_note": _add_note,
+}
+
+
+# Geri alma: kayıt hâlâ işlemin bıraktığı haldeyse eski değeri yazar ve True döner; sonradan değiştiyse False.
+def _restore_ticket(s: Session, a: dict, old: dict, who: str, why: str) -> bool:
+    t = tickets_service.lock_ticket(s, a["ticket_id"])
+    if any(getattr(t, f) != a[f] for f in old):
+        return False
+    tickets_service.update_ticket(s, t.id, **old, undo=True)
+    return True
+
+
+def _restore_plan(s: Session, a: dict, old: dict, who: str, why: str) -> bool:
+    sub = s.get(Subscription, old["subscription_id"], with_for_update=True)
+    if sub is None or sub.ended_at is not None:
+        return False
+    customers_service.change_plan(s, a["customer_id"], old["plan_code"], changed_by=who,
+                                  reason=f"Geri alındı: {why}" if why else "Geri alındı")
+    return True
+
+
+UNDOERS = {
+    "update_ticket_status": _restore_ticket,
+    "change_customer_plan": _restore_plan,
+    "update_ticket_triage": _restore_ticket,
+    "add_internal_note": lambda s, a, old, who, why: tickets_service.remove_note(s, old["message_id"], why),
 }
 
 
@@ -123,11 +166,25 @@ def done_before(s: Session, action: PendingAction) -> datetime | None:
         func.lower(cast(PendingAction.args, Text)) == func.lower(cast(this.args, Text))))
 
 
-def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) -> PendingAction:
-    # FOR UPDATE: aynı anda gelen ikinci onay, birincisi bitene kadar bekler ve PENDING olmadığını görür.
-    action = s.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
+def lock_run(s: Session, run_id: uuid.UUID) -> AgentRun | None:
+    """Run satırını kilitler ve güncel halini okur. Sıra her yerde önce run, sonra öneri, sonra talep (kilitlenme
+    olmasın). key_share: çalışan worker'ın adım yazmasını (FK) engellemez ve onu beklemez."""
+    return s.scalar(select(AgentRun).where(AgentRun.id == run_id).with_for_update(key_share=True)
+                    .execution_options(populate_existing=True))
+
+
+def _locked(s: Session, action_id: uuid.UUID) -> PendingAction:
+    action = s.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update()
+                      .execution_options(populate_existing=True))
     if action is None:
         raise NotFoundError(f"Bekleyen işlem {action_id} bulunamadı")
+    return action
+
+
+def _decide(s: Session, action_id: uuid.UUID, target: ActionStatus, who: str) -> PendingAction:
+    # Kilit: aynı anda gelen ikinci onay ya da "Vazgeç", birincisi bitene kadar bekler ve güncel durumu görür.
+    lock_run(s, get(s, action_id).run_id)
+    action = _locked(s, action_id)
     if not can_transition(ACTION_TRANSITIONS, action.status, target):
         raise InvalidTransitionError(f"İşlem zaten {action.status}")
     action.status = target
@@ -142,13 +199,14 @@ def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
     if action.external is not None:  # ağ çağrısı istek içinde yapılmaz; worker gönderir
         s.flush()
         jobs.enqueue(s, "external_action", {"action_id": str(action.id)})
-        audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"}, {"status": "APPROVED"})
+        audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"},
+                     {"status": "APPROVED", **audit_args(action)})
         return action
     try:
         # Savepoint: uygulama yarıda hata verirse sadece o değişiklik geri alınır,
         # "onaylandı ama başarısız" kaydı yine yazılır.
         with s.begin_nested():
-            EXECUTORS[action.tool_name](s, action.args, decided_by, action.reason)
+            action.undo = EXECUTORS[action.tool_name](s, action.args, decided_by, action.reason) or None
         action.status = ActionStatus.EXECUTED
     except Exception as e:  # noqa: BLE001 — her hata FAILED olarak kayda geçer, insana gösterilir
         action.status = ActionStatus.FAILED
@@ -157,15 +215,43 @@ def approve(s: Session, action_id: uuid.UUID, decided_by: str) -> PendingAction:
     if action.status == ActionStatus.EXECUTED:  # FAILED işlem dışarıya "oldu" diye gitmez
         announce(s, action)
     audit.record(s, audit.ACTION_APPROVED, "action", action.id, {"status": "PENDING"},
-                 {"status": str(action.status), "note": action.decision_note})
+                 {"status": str(action.status), **({"note": action.decision_note} if action.decision_note else {}),
+                  **audit_args(action)})
     return action
 
 
-def announce(s: Session, action: PendingAction) -> None:
+def undo(s: Session, action_id: uuid.UUID, who: str, note: str = "") -> PendingAction:
+    """Onaylanıp uygulanan iç işlemi geri alır (ajan yanlış anladıysa). Dış sisteme gidene dokunamaz."""
+    action = _locked(s, action_id)
+    if action.external is not None:
+        raise ConflictError("Dış sisteme giden işlem buradan geri alınamaz")
+    if not can_transition(ACTION_TRANSITIONS, action.status, ActionStatus.UNDONE):
+        raise InvalidTransitionError(f"İşlem {action.status} durumunda; geri alınamaz")
+    if not action.undo:
+        raise ConflictError("Bu işlemin eski değeri kayıtlı değil; geri alınamaz")
+    note = note.strip()
+    if not UNDOERS[action.tool_name](s, action.args, action.undo, who, note):
+        raise ConflictError("Kayıt bu işlemden sonra değişmiş; geri almak sonraki değişikliği silerdi")
+    action.status = ActionStatus.UNDONE
+    s.flush()
+    audit.record(s, audit.ACTION_UNDONE, "action", action.id, {"status": "EXECUTED"},
+                 {"status": "UNDONE", **({"note": note} if note else {}), **audit_args(action)})
+    # "Yapıldı" haberini alan uç geri alındığını da duymalı; yoksa kiracının sistemi yanlış bilgiyle kalır.
+    announce(s, action, "action.undone", who)
+    return action
+
+
+def audit_args(action: PendingAction) -> dict:
+    """Denetim satırı hangi işlem olduğunu kendi söylesin: araç + değerler (kişisel veri maskeli, not metni yok)."""
+    return {"tool": action.tool_name,
+            "args": Masker().mask_obj({k: v for k, v in action.args.items() if k != "body"})}
+
+
+def announce(s: Session, action: PendingAction, event: str = "action.executed", who: str | None = None) -> None:
     a = action.args
-    webhooks.emit(s, "action.executed", {
-        "action_id": str(action.id), "tool_name": action.tool_name, "args": a, "decided_by": action.decided_by,
-        **{k: a[k] for k in ("ticket_id", "customer_id") if k in a}})
+    webhooks.emit(s, event, {
+        "action_id": str(action.id), "tool_name": action.tool_name, "args": a, "decided_by": who or action.decided_by,
+        **{k: a[k] for k in ("ticket_id", "customer_id") if k in a}}, subscribed="action.executed")
 
 
 def reject(s: Session, action_id: uuid.UUID, decided_by: str, note: str) -> PendingAction:
@@ -176,8 +262,21 @@ def reject(s: Session, action_id: uuid.UUID, decided_by: str, note: str) -> Pend
     action.decision_note = note.strip()
     s.flush()
     audit.record(s, audit.ACTION_REJECTED, "action", action.id, {"status": "PENDING"},
-                 {"status": str(action.status), "note": action.decision_note})
+                 {"status": str(action.status), "note": action.decision_note, **audit_args(action)})
     return action
+
+
+def cancel_pending(s: Session, run_id: uuid.UUID) -> list[PendingAction]:
+    """Vazgeçilen run'ın karar bekleyen önerileri kapanır. Run kilitli olmalı (lock_run). Kimse karar vermediği
+    için decided_by boş kalır: onay süresi ölçümüne girmez."""
+    pending = list(s.scalars(select(PendingAction).where(
+        PendingAction.run_id == run_id, PendingAction.status == ActionStatus.PENDING)
+        .order_by(PendingAction.created_at).execution_options(populate_existing=True)))
+    for a in pending:
+        a.receipt = _receipt(s, a)
+        a.status = ActionStatus.CANCELLED
+    s.flush()
+    return pending
 
 
 def _receipt(s: Session, action: PendingAction) -> dict | None:
@@ -187,14 +286,29 @@ def _receipt(s: Session, action: PendingAction) -> dict | None:
         return None
 
 
+def _field_labels(s: Session, ext: dict, args: dict) -> dict[str, str]:
+    """Dış işlemin alan adları: "Dekont no (receipt_no)". Açıklamayı karşı sunucu yazar: kısaltılır, tek satıra
+    iner ve gerçek ad hep yanında kalır. Açıklama yoksa (ya da sunucu silinmişse) addan türetilir."""
+    srv = s.get(McpServer, ext["server_id"])
+    tool = next((t for t in (srv.tools if srv else []) if t.get("name") == ext["tool"]), {})
+    props = (tool.get("input_schema") or {}).get("properties") or {}
+    out = {}
+    for k in args:
+        desc = props[k].get("description") if isinstance(props.get(k), dict) else None
+        label = textwrap.shorten(desc, 40, placeholder="…") if isinstance(desc, str) else ""
+        out[k] = f"{label or k.replace('_', ' ').capitalize()} ({k})"
+    return out
+
+
 def describe(s: Session, action: PendingAction) -> dict:
     """Onay kutusu için: neyi, hangi alanda, eski -> yeni değer. Karardan sonra o anki fiş gösterilir."""
     if action.receipt is not None:
         return action.receipt
     a = action.args
     if (ext := action.external) is not None:
+        labels = _field_labels(s, ext, a)
         return {"target": f"{ext['server']} ({urlsplit(ext['url']).hostname})", "field": ext["tool"], "old": "",
-                "new": "\n".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+                "new": "\n".join(f"{labels[k]}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
                                  for k, v in a.items())}
     if action.tool_name == "update_ticket_status":
         t = tickets_service.get_ticket(s, a["ticket_id"])

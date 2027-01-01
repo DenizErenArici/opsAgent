@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
-import type { Action, Run } from '../types'
+import type { Action, ExternalTool, Run } from '../types'
 import { Badge, Button, Card, ConfirmButton, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText } from '../text'
 import { RequestsCard, SignalsCard, SourcesCard } from '../components/Signals'
+import { ToolName } from '../components/ToolName'
 import { TraceView } from '../components/TraceView'
 import { PrintButton } from '../components/PrintButton'
+import type { Redo } from './Agent'
 import { Signature } from './TicketDetail'
 
 const LIVE = new Set(['RUNNING'])
@@ -44,7 +46,7 @@ export default function RunDetail() {
               back={<Link to="/agent" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('agent.title')}</Link>}
               title={run.question}
               meta={<><Badge value={run.status} /><Mono>{run.model}</Mono><span>{run.started_by ?? '—'}</span><Mono>{when(run.created_at)}</Mono></>}
-              actions={<PrintButton />}
+              actions={<><CancelRun run={run} /><PrintButton /></>}
             />
             <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
               {[
@@ -60,6 +62,12 @@ export default function RunDetail() {
               ))}
             </dl>
             {live && <LiveProgress since={run.created_at} />}
+            {run.cancelled && (
+              <div className="mb-6 rounded-xl border border-line bg-card px-5 py-3">
+                <Signature actor={run.cancelled.by} at={run.cancelled.at} action={t('status.CANCELLED')} />
+                {run.cancelled.note && <p className="mt-1 text-[13px] text-ink-2">{run.cancelled.note}</p>}
+              </div>
+            )}
             {run.failure_code && (
               <p role="alert" className="mb-6 rounded-xl border border-bad/20 bg-bad-soft px-5 py-3 text-[13px] text-bad">
                 {t('run.failure')}: <Mono className="text-bad">{run.failure_code}</Mono>
@@ -82,7 +90,7 @@ export default function RunDetail() {
               </div>
               {run.pending_actions.length > 0 && (
                 <aside className="flex flex-col gap-6 xl:sticky xl:top-8">
-                  {run.pending_actions.map((a) => <ActionCard key={a.id} a={a} runId={run.id} />)}
+                  {run.pending_actions.map((a) => <ActionCard key={a.id} a={a} runId={run.id} ext={run.external_tools?.[a.tool_name]} />)}
                 </aside>
               )}
             </div>
@@ -93,12 +101,41 @@ export default function RunDetail() {
   )
 }
 
+/** Süren görevi kapatır. Onaylanmış işlem varsa çıkmaz: uygulanan işlem fişinden geri alınır (sunucu da reddeder). */
+function CancelRun({ run }: { run: Run }) {
+  const { t } = useTranslation()
+  const me = useMe().data
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const cancel = useMutation({
+    mutationFn: ({ note }: { note: string; edit: boolean }) =>
+      api.post<{ question: string; ticket_id: number | null }>(`/agent/runs/${run.id}/cancel`, { note }),
+    onSuccess: (old, { edit }) => edit
+      ? navigate('/agent', { state: { text: old.question, ticketId: old.ticket_id } satisfies Redo })
+      : qc.invalidateQueries({ queryKey: ['run', run.id] }),
+  })
+  const going = run.status === 'RUNNING' || run.status === 'WAITING_APPROVAL'
+  const undecided = run.pending_actions.every((a) => a.status === 'PENDING' || a.status === 'REJECTED')
+  const allowed = can(me, 'APPROVER') || (can(me, 'AGENT') && run.started_by === me?.display)
+  if (!going || !undecided || !allowed) return <ErrorText error={cancel.error} />
+  const common = { size: 'sm', disabled: cancel.isPending, noteLabel: t('common.note'), dismissLabel: t('run.keep') } as const
+  return (
+    <>
+      <ConfirmButton {...common} variant="danger" tone="danger" title={t('run.cancelTitle')} description={t('run.cancelText')}
+        confirmLabel={t('run.cancel')} onConfirm={(note) => cancel.mutate({ note, edit: false })}>{t('run.cancel')}</ConfirmButton>
+      <ConfirmButton {...common} title={t('run.cancelTitle')} description={t('run.editText')}
+        confirmLabel={t('run.cancelEdit')} onConfirm={(note) => cancel.mutate({ note, edit: true })}>{t('run.cancelEdit')}</ConfirmButton>
+      <ErrorText error={cancel.error} />
+    </>
+  )
+}
+
 // İşlem fişi: çalışacak işlemin kendisi (hedef, alan, önce → sonra) ve ajanın gerekçesi.
 // Gerekçe görünür olmalı: insan sorgulamadan onaylamaya başlarsa kapı anlamını yitirir.
 // Karar verilince fişe mühür basılır; altında imza satırı (kim, ne zaman; denetim kaydıyla aynı).
-const STAMP: Record<string, string> = { APPROVED: 'text-ok', UNKNOWN: 'text-wait', EXECUTED: 'text-ok', REJECTED: 'text-bad', FAILED: 'text-bad' }
+const STAMP: Record<string, string> = { APPROVED: 'text-ok', UNKNOWN: 'text-wait', EXECUTED: 'text-ok', REJECTED: 'text-bad', FAILED: 'text-bad', UNDONE: 'text-ink-2' }
 
-function ActionCard({ a, runId }: { a: Action; runId: string }) {
+function ActionCard({ a, runId, ext }: { a: Action; runId: string; ext?: ExternalTool }) {
   const { t } = useTranslation()
   const me = useMe().data
   const qc = useQueryClient()
@@ -106,6 +143,7 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
   const approve = useMutation({ mutationFn: () => api.post(`/agent/pending-actions/${a.id}/approve`, {}), onSuccess: done })
   const reject = useMutation({ mutationFn: (note: string) => api.post(`/agent/pending-actions/${a.id}/reject`, { note }), onSuccess: done })
   const resolve = useMutation({ mutationFn: (outcome: 'done' | 'not_done' | 'retry') => api.post(`/agent/pending-actions/${a.id}/resolve`, { outcome }), onSuccess: done })
+  const undo = useMutation({ mutationFn: (note: string) => api.post(`/agent/pending-actions/${a.id}/undo`, { note }), onSuccess: done })
   const pending = a.status === 'PENDING'
   return (
     <div className="receipt-wrap mx-auto w-full max-w-2xl">
@@ -117,7 +155,9 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
       <div className="receipt-rule mx-6" />
       <dl className="grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 px-6 py-4 text-sm">
         <dt className="text-[13px] text-ink-3">{t('run.target')}</dt><dd className="font-medium">{a.target}</dd>
-        <dt className="text-[13px] text-ink-3">{t('run.field')}</dt><dd>{a.field}</dd>
+        {/* Dış işlemde alan yok, yapılacak iş aracın kendisidir. */}
+        <dt className="text-[13px] text-ink-3">{t(a.external ? 'run.operation' : 'run.field')}</dt>
+        <dd>{a.external ? <ToolName name={a.tool_name} ext={ext} /> : a.field}</dd>
         <dt className="text-[13px] text-ink-3">{t('run.change')}</dt>
         {a.old ? (
           <dd className="flex flex-wrap items-center gap-2">
@@ -129,22 +169,26 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
           <dd className="min-w-0 break-words whitespace-pre-wrap">{a.new}</dd>
         )}
         <dt className="text-[13px] text-ink-3">{t('run.reason')}</dt><dd className="text-[13px] leading-5 text-ink-2">{a.reason}</dd>
-        <dt className="text-[13px] text-ink-3">{t('run.tool')}</dt><dd><Mono>{a.tool_name}</Mono></dd>
+        {!a.external && <><dt className="text-[13px] text-ink-3">{t('run.tool')}</dt><dd className="text-[13px]"><ToolName name={a.tool_name} /></dd></>}
         {a.result && <><dt className="text-[13px] text-ink-3">{t('run.result')}</dt><dd className="min-w-0 text-[13px] leading-5 break-words whitespace-pre-wrap">{a.result}</dd></>}
       </dl>
       <div className="receipt-rule mx-6" />
       <div className="relative flex min-h-24 items-end justify-between gap-4 px-6 pt-4 pb-4">
         {a.decided_by ? (
           <div className="min-w-0">
-            <Signature actor={a.decided_by} at={a.decided_at} action={t(`status.${a.status}`)} />
+            <Signature actor={a.decided_by} at={a.decided_at} action={t(`status.${a.undone ? 'EXECUTED' : a.status}`)} />
             {a.decision_note && <p className="mt-1 text-[13px] text-ink-2">{a.decision_note}</p>}
+            {a.undone && <Signature actor={a.undone.by} at={a.undone.at} action={t('status.UNDONE')} />}
+            {a.undone?.note && <p className="mt-1 text-[13px] text-ink-2">{a.undone.note}</p>}
           </div>
+        ) : a.status === 'CANCELLED' ? (
+          <p className="font-mono text-xs text-ink-3">{t('run.cancelledAction')}</p>
         ) : (
           <p className="font-mono text-xs text-wait">{t('run.awaitingSignature')}</p>
         )}
         {STAMP[a.status] && (
           <span className={cn('stamp shrink-0', STAMP[a.status])} aria-hidden>
-            {t(`stamp.${a.status}`)}<small>{when(a.decided_at).split(' ')[0]}</small>
+            {t(`stamp.${a.status}`)}<small>{when(a.undone?.at ?? a.decided_at).split(' ')[0]}</small>
           </span>
         )}
       </div>
@@ -176,7 +220,13 @@ function ActionCard({ a, runId }: { a: Action; runId: string }) {
           <Button type="submit" variant="danger" disabled={reject.isPending}>{t('run.reject')}</Button>
         </form>
       )}
-      <div className="px-6 empty:hidden"><ErrorText error={approve.error ?? reject.error ?? resolve.error} /></div>
+      {a.undoable && can(me, 'APPROVER') && (
+        <div className="px-6 pb-6">
+          <ConfirmButton size="sm" title={t('run.undoTitle')} description={t('run.undoText')} noteLabel={t('common.note')}
+            confirmLabel={t('run.undo')} disabled={undo.isPending} onConfirm={(note) => undo.mutate(note)}>{t('run.undo')}</ConfirmButton>
+        </div>
+      )}
+      <div className="px-6 empty:hidden"><ErrorText error={approve.error ?? reject.error ?? resolve.error ?? undo.error} /></div>
     </section>
     </div>
   )

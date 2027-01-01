@@ -18,7 +18,7 @@ from app.services import actions, agent_runs, external_actions, jobs, mcp_server
 REFUND = "odeme__create_refund"
 ARGS = {"receipt_no": "DKN-42-01", "amount_try": "449,00"}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["receipt_no", "amount_try"],
-          "properties": {"receipt_no": {"type": "string"}, "amount_try": {"type": "string"}}}
+          "properties": {"receipt_no": {"type": "string", "description": "Dekont\nno"}, "amount_try": {"type": "string"}}}
 
 
 def _tool(name, read_only):
@@ -322,7 +322,28 @@ def test_receipt_shows_system_address_and_values(client, db, srv, run):
     _propose(db, run)
     [a] = client.get(f"/api/v1/agent/runs/{run.id}").json()["data"]["pending_actions"]
     assert a["target"] == "odeme (odeme.example.com)" and a["field"] == "create_refund" and a["old"] == ""
-    assert a["new"] == "amount_try: 449,00\nreceipt_no: DKN-42-01" and a["external"] is True  # JSONB alan sırası
+    # Alan adını karşı sunucu yazar: tek satıra iner, gerçek ad yanında kalır; açıklama yoksa addan türetilir.
+    assert a["new"] == "Amount try (amount_try): 449,00\nDekont no (receipt_no): DKN-42-01"  # JSONB alan sırası
+    assert a["external"] is True
+
+
+@pytest.mark.parametrize(("result", "after"), [
+    (("done", "IADE-1"), {"status": "EXECUTED"}),  # notu yoksa boş alan yazılmaz
+    (("refused", "dekont yok"), {"status": "FAILED", "note": "Dış sistem işlemi reddetti."}),
+])
+def test_audit_has_a_note_only_when_there_is_one(db, srv, run, sends, work, result, after):
+    sends.results.append(result)
+    a = _approved(db, run)
+    work()
+    [e] = db.scalars(select(AuditEvent).where(AuditEvent.action == "action.external", AuditEvent.target_id == str(a.id)))
+    assert e.after == {**after, "tool": REFUND, "args": ARGS}  # satır hangi işlem olduğunu kendi söyler
+
+
+def test_receipt_field_names_survive_a_deleted_server(client, db, srv, run):
+    _propose(db, run)
+    mcp_servers.delete_server(db, srv.id)
+    [a] = client.get(f"/api/v1/agent/runs/{run.id}").json()["data"]["pending_actions"]
+    assert "Receipt no (receipt_no): DKN-42-01" in a["new"]
 
 
 def test_approver_sees_that_the_same_operation_was_done_in_another_run(client, db, srv, run, sends, work):

@@ -77,6 +77,7 @@ API_BY_ID = [  # (yöntem, yol, gövde): Rezervix id'si ile var olmayan id aynı
     ("GET", "/api/v1/customers/{id}", None),
     ("POST", "/api/v1/tickets/{id}/drafts/{id}/edit", {"body": "başka şirketin taslağı"}),
     ("POST", "/api/v1/tickets/{id}/drafts/{id}/approve", {}),
+    ("POST", "/api/v1/tickets/{id}/drafts/{id}/discard", {}),
     ("GET", "/api/v1/tickets/{id}/drafts/{id}/versions", None),
     ("GET", "/api/v1/articles/{id}", None),
     ("PUT", "/api/v1/articles/{id}", {"slug": "izolasyon", "title": "X", "body": "Y", "kind": "HELP",
@@ -87,6 +88,8 @@ API_BY_UUID = [
     ("POST", "/api/v1/agent/pending-actions/{id}/approve", {}, "action"),
     ("POST", "/api/v1/agent/pending-actions/{id}/reject", {"note": "gerek yok"}, "action"),
     ("POST", "/api/v1/agent/pending-actions/{id}/resolve", {"outcome": "done"}, "action"),
+    ("POST", "/api/v1/agent/pending-actions/{id}/undo", {}, "action"),
+    ("POST", "/api/v1/agent/runs/{id}/cancel", {}, "run"),
 ]
 API_LISTS = {("GET", "/api/v1/tickets"), ("GET", "/api/v1/plans"), ("GET", "/api/v1/articles"),
              ("GET", "/api/v1/agent/pending-actions"), ("GET", "/api/v1/agent/runs"),

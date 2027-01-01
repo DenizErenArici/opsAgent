@@ -70,6 +70,7 @@ templates.env.filters.update(tl=tl, dt=dt, limit=limit, tojson_pretty=tojson_pre
 # Etiketlerin Türkçesi şablonlarda tek yerden gelsin.
 LABELS = {
     "OPEN": "Açık", "IN_PROGRESS": "İşlemde", "WAITING": "Beklemede", "RESOLVED": "Çözüldü",
+    "WITHDRAWN": "Geri çekildi", "CANCELLED": "Vazgeçildi", "UNDONE": "Geri alındı",
     "BILLING": "Fatura", "PAYMENT": "Ödeme", "INTEGRATION": "Entegrasyon",
     "ACCOUNT": "Hesap", "OTHER": "Diğer",
     "LOW": "Düşük", "MEDIUM": "Orta", "HIGH": "Yüksek",

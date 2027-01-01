@@ -37,7 +37,8 @@
     "back": "Geri",
     "older": "Daha eski",
     "delete": "Sil",
-    "renew": "Yenile"
+    "renew": "Yenile",
+    "note": "Gerekçe (isteğe bağlı)"
   },
   "status": {
     "OPEN": "Açık",
@@ -53,7 +54,10 @@
     "EXECUTED": "Uygulandı",
     "UNKNOWN": "Sonuç belirsiz",
     "REJECTED": "Reddedildi",
-    "DELIVERED": "Teslim edildi"
+    "DELIVERED": "Teslim edildi",
+    "CANCELLED": "Vazgeçildi",
+    "UNDONE": "Geri alındı",
+    "WITHDRAWN": "Geri çekildi"
   },
   "priority": {
     "LOW": "Düşük",
@@ -98,7 +102,10 @@
     "contact": "Yetkili",
     "noteHint": "Sadece ekip görür",
     "untrustedShort": "Müşteri metni",
-    "awaitingApproval": "Onaylayan rolü bekliyor"
+    "awaitingApproval": "Onaylayan rolü bekliyor",
+    "discard": "Taslağı at",
+    "discardTitle": "Taslak atılsın mı?",
+    "discardText": "Taslak talepten kalkar ve geri getirilemez. Metni denetim kaydında kalır."
   },
   "agent": {
     "title": "Ajan görevleri",
@@ -127,10 +134,12 @@
       },
       "use": "Öneriyi kullan",
       "next": "Başka öneri"
-    }
+    },
+    "cancelled": "Vazgeçilenler"
   },
   "run": {
     "result": "Dış sistemin cevabı",
+    "operation": "Yapılacak işlem",
     "externalHint": "Onaylarsanız bu değerler yukarıdaki dış sisteme gönderilir.",
     "sending": "Dış sisteme gönderiliyor…",
     "doneBefore": "Aynı işlem daha önce uygulanmış (onay: {{at}}). Yeniden onaylarsanız karşı sistem bunu yeni bir işlem sayabilir.",
@@ -168,7 +177,17 @@
     "tool": "Araç",
     "awaitingSignature": "İmza bekliyor",
     "elapsed": "{{n}} sn geçti",
-    "liveHint": "Adımlar oluştukça görev izinde görünür."
+    "liveHint": "Adımlar oluştukça görev izinde görünür.",
+    "cancel": "Görevden vazgeç",
+    "cancelEdit": "Vazgeç ve düzenle",
+    "keep": "Göreve dön",
+    "cancelTitle": "Görevden vazgeçilsin mi?",
+    "cancelText": "Ajan en geç sonraki adımda durur, onay bekleyen işlemler kapanır ve artık onaylanamaz. Görev geçmişte kalır.",
+    "editText": "Bu görev kapanır ve geçmişte kalır. Metni görev kutusuna gelir; düzeltip yeni görev olarak başlatırsınız.",
+    "cancelledAction": "Görevden vazgeçildi, karar verilmedi",
+    "undo": "Geri al",
+    "undoTitle": "İşlem geri alınsın mı?",
+    "undoText": "Kayıt bu işlemden önceki haline döner. Kayıt o zamandan beri değiştiyse geri alınmaz. Bağlı webhook varsa ona da haber gider."
   },
   "plans": {
     "title": "Planlar",
@@ -244,23 +263,35 @@
     "article": "Makale",
     "user": "Üye",
     "api_key": "API anahtarı",
-    "customer": "Müşteri"
+    "customer": "Müşteri",
+    "mcp_server": "Bağlantı",
+    "webhook": "Webhook",
+    "widget": "Widget",
+    "widget_submission": "Widget formu",
+    "import": "İçe aktarma",
+    "invite": "Davet",
+    "tenant": "Şirket",
+    "run": "Görev"
   },
   "auditAction": {
     "ticket": {
-      "updated": "Talep güncellendi"
+      "updated": "Talep güncellendi",
+      "withdrawn": "Müşteri talebini geri çekti"
     },
     "message": {
-      "added": "Mesaj eklendi"
+      "added": "Mesaj eklendi",
+      "removed": "İç not geri alındı"
     },
     "draft": {
       "edited": "Taslak düzenlendi",
-      "approved": "Taslak onaylandı"
+      "approved": "Taslak onaylandı",
+      "discarded": "Taslak atıldı"
     },
     "action": {
       "external": "Dış işlemin sonucu",
       "approved": "İşlem onaylandı",
-      "rejected": "İşlem reddedildi"
+      "rejected": "İşlem reddedildi",
+      "undone": "İşlem geri alındı"
     },
     "article": {
       "created": "Makale oluşturuldu",
@@ -268,7 +299,8 @@
     },
     "member": {
       "added": "Üye eklendi",
-      "removed": "Üye çıkarıldı"
+      "removed": "Üye çıkarıldı",
+      "role_changed": "Üye rolü değişti"
     },
     "api_key": {
       "created": "API anahtarı oluşturuldu",
@@ -276,6 +308,37 @@
     },
     "customer": {
       "plan_changed": "Plan değişti"
+    },
+    "webhook": {
+      "created": "Webhook eklendi",
+      "updated": "Webhook değişti",
+      "deleted": "Webhook silindi"
+    },
+    "mcp": {
+      "create": "Bağlantı eklendi",
+      "update": "Bağlantı değişti",
+      "delete": "Bağlantı silindi",
+      "rotate": "Bağlantı anahtarı yenilendi",
+      "tools": "Bağlantının araçları değişti"
+    },
+    "import": {
+      "plans": "Planlar içe aktarıldı",
+      "customers": "Müşteriler içe aktarıldı"
+    },
+    "widget": {
+      "submitted": "Widget'tan talep geldi",
+      "updated": "Widget ayarı değişti"
+    },
+    "invite": {
+      "created": "Davet gönderildi",
+      "accepted": "Davet kabul edildi",
+      "revoked": "Davet iptal edildi"
+    },
+    "tenant": {
+      "created": "Şirket oluşturuldu"
+    },
+    "run": {
+      "cancelled": "Görevden vazgeçildi"
     }
   },
   "overview": {
@@ -371,14 +434,16 @@
       "widgetNote": "Sitene destek formu ekle, talepler buraya düşsün",
       "team": "Ekibini davet et",
       "teamNote": "Onaylayan ve temsilcileri e-postayla çağır"
-    }
+    },
+    "undoneN": "{{n}} geri alındı"
   },
   "stamp": {
     "APPROVED": "ONAYLANDI",
     "EXECUTED": "ONAYLANDI",
     "UNKNOWN": "BELİRSİZ",
     "REJECTED": "REDDEDİLDİ",
-    "FAILED": "UYGULANAMADI"
+    "FAILED": "UYGULANAMADI",
+    "UNDONE": "GERİ ALINDI"
   },
   "landing": {
     "nav": "Tanıtım menüsü",
@@ -821,7 +886,8 @@
       "failure": "Hata kodu",
       "action_rejected": "Öneri reddedildi",
       "action_approved": "Öneri onaylandı",
-      "no_sources": "Kaynaksız taslak"
+      "no_sources": "Kaynaksız taslak",
+      "action_undone": "Öneri uygulandıktan sonra geri alındı"
     }
   },
   "requests": {
@@ -837,6 +903,19 @@
     "title": "Getirilen kaynaklar",
     "cited": "atıf yapıldı",
     "none": "Bu görevde doküman getirilmedi."
+  },
+  "tools": {
+    "search_tickets": "Taleplerde arama",
+    "get_ticket": "Talebi okuma",
+    "get_customer_plan": "Müşterinin planına bakma",
+    "list_plans": "Planları listeleme",
+    "search_docs": "Yardım makalelerinde arama",
+    "draft_reply": "Cevap taslağı yazma",
+    "update_ticket_status": "Talep durumunu değiştirme",
+    "change_customer_plan": "Müşterinin planını değiştirme",
+    "update_ticket_triage": "Öncelik ya da kategori değiştirme",
+    "add_internal_note": "İç not ekleme",
+    "load_skill": "İş prosedürünü okuma"
   },
   "trace": {
     "input": "Girdi",

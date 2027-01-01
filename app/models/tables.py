@@ -265,6 +265,7 @@ class AgentRun(TenantScoped, Base):
     question: Mapped[str] = mapped_column(Text)  # maskelenmiş hali
     # Etiket -> gerçek değer (PII). Sadece worker okur: modele, loga, panele gitmez.
     # Maskelemenin amacı modeli korumak; veritabanı zaten müşteri verisini tutuyor.
+    # İstisna: vazgeçip düzenleyen kişiye kendi yazdığı metin geri döner (agent_runs.original_question).
     pii_map: Mapped[dict | None] = mapped_column(JSONB)
     model: Mapped[str] = mapped_column(String(200))  # mock / gemini-... (eval karşılaştırması)
     status: Mapped[RunStatus] = mapped_column(enum_col(RunStatus), default=RunStatus.RUNNING)
@@ -307,6 +308,7 @@ class PendingAction(TenantScoped, Base):
     external: Mapped[dict | None] = mapped_column(JSONB)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # göndermeden önce yazılır
     receipt: Mapped[dict | None] = mapped_column(JSONB)  # karar anındaki fiş (describe)
+    undo: Mapped[dict | None] = mapped_column(JSONB)  # geri almak için eski değerler; NULL = geri alınamaz
     created_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (Index("ix_pending_actions_run_id", "tenant_id", "run_id"),

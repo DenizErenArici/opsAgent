@@ -21,7 +21,7 @@ describe('İz ayrıntısı', () => {
   it('maskeli değer rozet olarak gösterilir', async () => {
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ steps: [step(1, 'get_customer_plan', { email: 'Kime: [EPOSTA_1]' }, { plan: 'PRO' })] }) })
     renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
-    await userEvent.click(await screen.findByText('get_customer_plan'))
+    await userEvent.click(await screen.findByText('Müşterinin planına bakma'))
     expect(screen.getByText('EPOSTA_1')).toHaveAttribute('data-masked')
   })
 
@@ -47,7 +47,7 @@ describe('İz ayrıntısı', () => {
     const results = [{ ref: 'İade politikası §2', content: '14 gün içinde iade', stale: true }]
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run({ steps: [step(1, 'search_docs', { query: 'iade' }, { results })] }) })
     renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
-    await userEvent.click(await screen.findByText('search_docs'))
+    await userEvent.click(await screen.findByText('Yardım makalelerinde arama'))
     const item = screen.getByText('İade politikası §2', { selector: '[data-result] *' }).closest('[data-result]')!
     expect(item).toHaveTextContent('14 gün içinde iade')
     expect(item).toHaveTextContent('güncel metin')

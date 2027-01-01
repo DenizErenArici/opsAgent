@@ -22,6 +22,8 @@ QUEUE_LIMIT = 20
 _BUCKET = {RunStatus.DONE: "done", RunStatus.WAITING_APPROVAL: "waiting",
            RunStatus.FAILED: "failed", RunStatus.RUNNING: "running"}
 
+LIVE = AgentRun.status != RunStatus.CANCELLED  # vazgeçilen görev hiçbir sayıya girmez
+
 
 def _count(s: Session, model, *where) -> int:
     return s.scalar(select(func.count()).select_from(model).where(*where))
@@ -30,7 +32,7 @@ def _count(s: Session, model, *where) -> int:
 def _runs_by_day(s: Session, today) -> list[dict]:
     day = cast(func.timezone(TZ, AgentRun.created_at), Date)
     start = today - timedelta(days=DAYS - 1)
-    rows = s.execute(select(day, AgentRun.status, func.count()).where(day >= start)
+    rows = s.execute(select(day, AgentRun.status, func.count()).where(day >= start, LIVE)
                      .group_by(day, AgentRun.status)).all()
     days = {start + timedelta(days=i): dict.fromkeys(_BUCKET.values(), 0) for i in range(DAYS)}
     for d, status, n in rows:
@@ -59,7 +61,7 @@ def _queue(s: Session) -> list[dict]:
     drafts = s.execute(select(TicketMessage.id, TicketMessage.ticket_id, TicketMessage.created_at, Ticket.subject,
                               Ticket.channel)
                        .join(Ticket, Ticket.id == TicketMessage.ticket_id)
-                       .where(TicketMessage.kind == MessageKind.DRAFT)
+                       .where(TicketMessage.kind == MessageKind.DRAFT, Ticket.status != TicketStatus.WITHDRAWN)
                        .order_by(TicketMessage.created_at).limit(QUEUE_LIMIT))
     for mid, tid, at, subject, ch in drafts:
         items.append({"kind": "draft", "id": str(mid), "ticket_id": tid, "run_id": None,
@@ -82,12 +84,15 @@ def _heat(s: Session, since) -> list[list[int]]:
 
 def _funnel(s: Session, since) -> dict:
     """Ajan görevi -> yazma önerisi -> insan onayı -> uygulandı (aralıkta)."""
-    counts = dict(s.execute(select(PendingAction.status, func.count()).where(*_after(PendingAction, since))
+    counts = dict(s.execute(select(PendingAction.status, func.count())
+                            .where(PendingAction.status != ActionStatus.CANCELLED, *_after(PendingAction, since))
                             .group_by(PendingAction.status)).all())
     n = lambda *st: sum(counts.get(x, 0) for x in st)  # noqa: E731
-    return {"runs": _count(s, AgentRun, *_after(AgentRun, since)), "proposed": sum(counts.values()),
-            "approved": n(ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN),
+    return {"runs": _count(s, AgentRun, LIVE, *_after(AgentRun, since)), "proposed": sum(counts.values()),
+            "approved": n(ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN,
+                          ActionStatus.UNDONE),
             "executed": n(ActionStatus.EXECUTED), "failed": n(ActionStatus.FAILED),
+            "undone": n(ActionStatus.UNDONE),
             "rejected": n(ActionStatus.REJECTED), "pending": n(ActionStatus.PENDING)}
 
 
@@ -144,16 +149,17 @@ def overview(s: Session, days: int | None = 30) -> dict:
     # Dağılım grafiği için tek tek süreler (ortanca uzun kuyruğu gizler). shortcut: son 500 karar yeter.
     wait_list = [round(float(w), 1) for w in s.scalars(select(waits).where(*decided)
                                                        .order_by(PendingAction.decided_at.desc()).limit(500))]
-    prev = None if since is None else _count(s, AgentRun, AgentRun.created_at >= since - timedelta(days=days),
+    prev = None if since is None else _count(s, AgentRun, LIVE, AgentRun.created_at >= since - timedelta(days=days),
                                              AgentRun.created_at < since)
     return {
         "range_days": days,
         # Yeni şirket (talep ve makale yok): panel "İlk adımlar" kutusunu gösterir.
         "getting_started": not s.scalar(select(select(Ticket.id).exists() | select(Article.id).exists())),
         "pending_approvals": _count(s, PendingAction, PendingAction.status.in_(actions.NEEDS_HUMAN))
-                             + _count(s, TicketMessage, TicketMessage.kind == MessageKind.DRAFT),
-        "open_tickets": _count(s, Ticket, Ticket.status != TicketStatus.RESOLVED),
-        "runs": _count(s, AgentRun, *_after(AgentRun, since)),
+                             + _count(s, TicketMessage, TicketMessage.kind == MessageKind.DRAFT,
+                                      TicketMessage.ticket.has(Ticket.status != TicketStatus.WITHDRAWN)),
+        "open_tickets": _count(s, Ticket, Ticket.status.not_in((TicketStatus.RESOLVED, TicketStatus.WITHDRAWN))),
+        "runs": _count(s, AgentRun, LIVE, *_after(AgentRun, since)),
         "runs_prev": prev,
         "approval_wait_minutes": None if wait is None else round(float(wait), 1),
         "runs_by_day": _runs_by_day(s, today),

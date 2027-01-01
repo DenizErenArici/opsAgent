@@ -29,6 +29,7 @@ class Funnel(BaseModel):
     approved: int  # insan onayladı (uygulandı ya da uygulanırken hata verdi)
     executed: int
     failed: int
+    undone: int  # uygulanmıştı, geri alındı (executed'a sayılmaz)
     rejected: int
     pending: int
 

@@ -37,7 +37,8 @@
     "back": "Back",
     "older": "Older",
     "delete": "Delete",
-    "renew": "Renew"
+    "renew": "Renew",
+    "note": "Reason (optional)"
   },
   "status": {
     "OPEN": "Open",
@@ -53,7 +54,10 @@
     "EXECUTED": "Executed",
     "UNKNOWN": "Outcome unknown",
     "REJECTED": "Rejected",
-    "DELIVERED": "Delivered"
+    "DELIVERED": "Delivered",
+    "CANCELLED": "Cancelled",
+    "UNDONE": "Undone",
+    "WITHDRAWN": "Withdrawn"
   },
   "priority": {
     "LOW": "Low",
@@ -98,7 +102,10 @@
     "contact": "Contact",
     "noteHint": "Visible to the team only",
     "untrustedShort": "Customer text",
-    "awaitingApproval": "Waiting for an approver"
+    "awaitingApproval": "Waiting for an approver",
+    "discard": "Discard draft",
+    "discardTitle": "Discard this draft?",
+    "discardText": "The draft is removed from the ticket and cannot be restored. Its text stays in the audit log."
   },
   "agent": {
     "title": "Agent runs",
@@ -127,10 +134,12 @@
       },
       "use": "Use suggestion",
       "next": "Another suggestion"
-    }
+    },
+    "cancelled": "Cancelled"
   },
   "run": {
     "result": "Answer from the external system",
+    "operation": "Operation",
     "externalHint": "If you approve, these values are sent to the external system above.",
     "sending": "Sending to the external system…",
     "doneBefore": "The same operation was already carried out (approved {{at}}). If you approve it again, the other system may treat it as a new operation.",
@@ -168,7 +177,17 @@
     "tool": "Tool",
     "awaitingSignature": "Awaiting signature",
     "elapsed": "{{n}} s elapsed",
-    "liveHint": "Steps appear in the trace as they happen."
+    "liveHint": "Steps appear in the trace as they happen.",
+    "cancel": "Cancel task",
+    "cancelEdit": "Cancel and edit",
+    "keep": "Keep the task",
+    "cancelTitle": "Cancel this task?",
+    "cancelText": "The agent stops at its next step at the latest. Actions waiting for approval are closed and can no longer be approved. The task stays in the history.",
+    "editText": "This task is closed and stays in the history. Its text goes to the task box, where you correct it and start a new task.",
+    "cancelledAction": "Task cancelled, no decision was made",
+    "undo": "Undo",
+    "undoTitle": "Undo this action?",
+    "undoText": "The record returns to its state before this action. If it has changed since then, nothing is undone. A connected webhook is notified too."
   },
   "plans": {
     "title": "Plans",
@@ -244,23 +263,35 @@
     "article": "Article",
     "user": "Member",
     "api_key": "API key",
-    "customer": "Customer"
+    "customer": "Customer",
+    "mcp_server": "Connection",
+    "webhook": "Webhook",
+    "widget": "Widget",
+    "widget_submission": "Widget form",
+    "import": "Import",
+    "invite": "Invite",
+    "tenant": "Company",
+    "run": "Task"
   },
   "auditAction": {
     "ticket": {
-      "updated": "Ticket updated"
+      "updated": "Ticket updated",
+      "withdrawn": "Customer withdrew the ticket"
     },
     "message": {
-      "added": "Message added"
+      "added": "Message added",
+      "removed": "Internal note undone"
     },
     "draft": {
       "edited": "Draft edited",
-      "approved": "Draft approved"
+      "approved": "Draft approved",
+      "discarded": "Draft discarded"
     },
     "action": {
       "external": "External action result",
       "approved": "Action approved",
-      "rejected": "Action rejected"
+      "rejected": "Action rejected",
+      "undone": "Action undone"
     },
     "article": {
       "created": "Article created",
@@ -268,7 +299,8 @@
     },
     "member": {
       "added": "Member added",
-      "removed": "Member removed"
+      "removed": "Member removed",
+      "role_changed": "Member role changed"
     },
     "api_key": {
       "created": "API key created",
@@ -276,6 +308,37 @@
     },
     "customer": {
       "plan_changed": "Plan changed"
+    },
+    "webhook": {
+      "created": "Webhook added",
+      "updated": "Webhook changed",
+      "deleted": "Webhook deleted"
+    },
+    "mcp": {
+      "create": "Connection added",
+      "update": "Connection changed",
+      "delete": "Connection deleted",
+      "rotate": "Connection key renewed",
+      "tools": "Connection tools changed"
+    },
+    "import": {
+      "plans": "Plans imported",
+      "customers": "Customers imported"
+    },
+    "widget": {
+      "submitted": "Ticket sent from widget",
+      "updated": "Widget settings changed"
+    },
+    "invite": {
+      "created": "Invite sent",
+      "accepted": "Invite accepted",
+      "revoked": "Invite revoked"
+    },
+    "tenant": {
+      "created": "Company created"
+    },
+    "run": {
+      "cancelled": "Task cancelled"
     }
   },
   "overview": {
@@ -371,14 +434,16 @@
       "widgetNote": "Add a support form to your site; tickets land here",
       "team": "Invite your team",
       "teamNote": "Bring in approvers and agents by email"
-    }
+    },
+    "undoneN": "{{n}} undone"
   },
   "stamp": {
     "APPROVED": "APPROVED",
     "EXECUTED": "APPROVED",
     "UNKNOWN": "UNKNOWN",
     "REJECTED": "REJECTED",
-    "FAILED": "NOT APPLIED"
+    "FAILED": "NOT APPLIED",
+    "UNDONE": "UNDONE"
   },
   "landing": {
     "nav": "Site menu",
@@ -821,7 +886,8 @@
       "failure": "Failure code",
       "action_rejected": "Proposal rejected",
       "action_approved": "Proposal approved",
-      "no_sources": "Draft without sources"
+      "no_sources": "Draft without sources",
+      "action_undone": "Action undone after it was applied"
     }
   },
   "requests": {
@@ -837,6 +903,19 @@
     "title": "Retrieved sources",
     "cited": "cited",
     "none": "No documents retrieved in this run."
+  },
+  "tools": {
+    "search_tickets": "Search tickets",
+    "get_ticket": "Read ticket",
+    "get_customer_plan": "Check customer's plan",
+    "list_plans": "List plans",
+    "search_docs": "Search help articles",
+    "draft_reply": "Write reply draft",
+    "update_ticket_status": "Change ticket status",
+    "change_customer_plan": "Change customer's plan",
+    "update_ticket_triage": "Change priority or category",
+    "add_internal_note": "Add internal note",
+    "load_skill": "Read procedure"
   },
   "trace": {
     "input": "Input",

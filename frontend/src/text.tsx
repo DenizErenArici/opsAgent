@@ -42,8 +42,9 @@ export function humanize(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** Araç açıklamasının ilk cümlesi/başlığı (iz satırı için): ilk ':' / '. ' / satır sonuna kadar, en çok 60 karakter. */
+/** Araç açıklamasının ilk cümlesi/başlığı: ilk ':' / '. ' / satır sonuna kadar, en çok 60 karakter.
+ * Parantez içi atılır: "(ör. DKN-42-01)" içindeki nokta cümle sonu sanılmasın. */
 export function shortDesc(desc: string, max = 60): string {
-  const head = desc.split(/:|\.\s|\n/)[0].trim().replace(/\.$/, '')
+  const head = desc.replace(/\s*\([^)]*\)/g, '').split(/:|\.\s|\n/)[0].trim().replace(/\.$/, '')
   return head.length <= max ? head : `${head.slice(0, head.lastIndexOf(' ', max - 1) > 0 ? head.lastIndexOf(' ', max - 1) : max - 1)}…`
 }

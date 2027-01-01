@@ -52,16 +52,24 @@ def get_ticket(s: Session, ticket_id: int) -> Ticket:
 
 
 def _get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
-    ticket = s.get(Ticket, ticket_id, with_for_update=lock)
+    # key_share (FOR NO KEY UPDATE): iki güncelleme birbirini bekler, ama bu talebe taslak yazan ve hâlâ
+    # çalışan ajanın FK kilidini beklemez (yoksa müşteri talebini geri çekerken model cevabını beklerdi).
+    ticket = s.get(Ticket, ticket_id, with_for_update={"key_share": True} if lock else None, populate_existing=lock)
     if ticket is None:
         raise NotFoundError(f"Talep {ticket_id} bulunamadı")
     return ticket
 
 
+def lock_ticket(s: Session, ticket_id: int) -> Ticket:
+    return _get_plain(s, ticket_id, lock=True)
+
+
 def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = None,
-                  priority: Priority | None = None, category: TicketCategory | None = None) -> Ticket:
+                  priority: Priority | None = None, category: TicketCategory | None = None,
+                  undo: bool = False) -> Ticket:
     """Durum, öncelik ve/veya kategori günceller. Önce her şey kontrol edilir, sonra yazılır:
     geçersiz bir durum geçişi varsa diğerleri de değişmez (yarım güncelleme olmaz).
+    undo: önceki değere dönüş; geçiş kuralı aranmaz (yanlışlıkla çözülen talep yeniden açılır).
     """
     # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
     # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
@@ -70,7 +78,7 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
     after: dict = {}
     # Aynı duruma "geçiş" bir şey değiştirmez; hata saymıyoruz (aynı isteği iki kez göndermek güvenli).
     if status is not None and status != ticket.status:
-        if not can_transition(TICKET_TRANSITIONS, ticket.status, status):
+        if not undo and not can_transition(TICKET_TRANSITIONS, ticket.status, status):
             raise InvalidTransitionError(f"{ticket.status} -> {status} geçişi izinli değil")
         before["status"], after["status"] = str(ticket.status), str(status)
         ticket.status = status
@@ -161,6 +169,8 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
     if body is not None:
         _check_len(body.strip())
     m = _draft_for_update(s, ticket_id, message_id)
+    if lock_ticket(s, ticket_id).status == TicketStatus.WITHDRAWN:
+        raise InvalidTransitionError("Müşteri talebi geri çekti; cevap gönderilmez")
     if shown_sha is not None and body_sha(m.body) != shown_sha:
         raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")
     if body is not None and body.strip() and body.strip() != m.body:
@@ -173,6 +183,29 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
     webhooks.emit(s, "reply.approved", {"ticket_id": ticket_id, "message_id": m.id, "body": m.body,
                                         "approved_by": approver[:100], "customer_email": m.ticket.customer.email})
     return m
+
+
+def _remove(s: Session, m: TicketMessage, action: str, note: str) -> None:
+    """Mesaj talepten kalkar, metni denetim kaydında kalır."""
+    audit.record(s, action, "message", m.id,
+                 {"ticket_id": m.ticket_id, "kind": str(m.kind), "author": m.author, "body": m.body},
+                 {"note": note} if note else None)
+    s.delete(m)
+    s.flush()
+
+
+def discard_draft(s: Session, ticket_id: int, message_id: int, note: str = "") -> None:
+    """Onaylanmamış taslağı atar; onaylanmış cevap müşteriye gitmiş sayılır, atılamaz."""
+    _remove(s, _draft_for_update(s, ticket_id, message_id), audit.DRAFT_DISCARDED, note)
+
+
+def remove_note(s: Session, message_id: int, note: str = "") -> bool:
+    """Geri alınan iç not (actions.undo). False: not artık yok."""
+    m = s.get(TicketMessage, message_id, with_for_update=True)
+    if m is None or m.kind != MessageKind.INTERNAL_NOTE:
+        return False
+    _remove(s, m, audit.MESSAGE_REMOVED, note)
+    return True
 
 
 def draft_versions(s: Session, message_id: int) -> list:

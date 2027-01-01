@@ -107,7 +107,7 @@ def test_continue_locks_run_row(db):
         agent_runs.enqueue_continue(db, run.id)
     finally:
         event.remove(db.bind, "before_cursor_execute", listener)
-    assert any("FROM agent_runs" in s and "FOR UPDATE" in s for s in statements)
+    assert any("FROM agent_runs" in s and "FOR NO KEY UPDATE" in s for s in statements)
 
 
 def test_create_run_does_not_build_model(db, monkeypatch):

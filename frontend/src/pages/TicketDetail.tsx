@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
 import type { AuditEvent, Message, Review, Run, TicketDetail as Detail } from '../types'
-import { Badge, Button, Card, ErrorText, Field, Loader, Mono, PageHeader, cn, when } from '../ui'
+import { Badge, Button, Card, ConfirmButton, ErrorText, Field, Loader, Mono, PageHeader, cn, when } from '../ui'
 import { RichText } from '../text'
 import { wordDiff } from '../diff'
 
@@ -58,7 +58,7 @@ export default function TicketDetail() {
             </div>
             <aside className={cn('flex flex-col gap-4', !drafts.length && 'lg:sticky lg:top-8')}>
               {drafts.map((m) => <MessageItem key={m.id} ticketId={tk.id} m={m} onChange={refresh} />)}
-              {can(me, 'AGENT') && (
+              {can(me, 'AGENT') && tk.status !== 'WITHDRAWN' && (
                 <Card>
                   <div className="flex flex-col gap-3 p-5">
                     <div className="flex items-center gap-2 text-sm"><Bot className="size-4 text-ink-3" strokeWidth={1.5} />{t('ticket.agentTitle')}</div>
@@ -77,7 +77,7 @@ export default function TicketDetail() {
                   <fieldset disabled={!can(me, 'AGENT')} className="flex flex-col gap-3">
                     <Field label={t('tickets.status')}>
                       <select name="status" defaultValue={tk.status} className="control">
-                        {['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED'].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
+                        {(tk.status === 'WITHDRAWN' ? ['WITHDRAWN'] : ['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED']).map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
                       </select>
                     </Field>
                     <Field label={t('tickets.priority')}>
@@ -153,6 +153,7 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
   const edit = useMutation({ mutationFn: (body: string) => api.post(`${base}/edit`, { body }), onSuccess: () => { setEditing(false); onChange() } })
   // Onaylayan gördüğü sürümü onaylar: bu arada değiştiyse sunucu 409 döner.
   const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_sha: m.body_sha }), onSuccess: onChange })
+  const discard = useMutation({ mutationFn: (note: string) => api.post(`${base}/discard`, { note }), onSuccess: onChange })
   const versions = useQuery({ queryKey: ['versions', m.id], queryFn: () => api.get<AuditEvent[]>(`${base}/versions`), enabled: showVersions })
   const draftish = m.kind === 'DRAFT' || m.kind === 'REPLY'
   return (
@@ -187,6 +188,11 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
           {m.kind === 'DRAFT' && can(me, 'AGENT') && (
             <Button size="sm" onClick={() => setEditing(true)}><PenLine strokeWidth={1.5} />{t('ticket.editDraft')}</Button>
           )}
+          {m.kind === 'DRAFT' && can(me, 'AGENT') && (
+            <ConfirmButton size="sm" variant="danger" tone="danger" title={t('ticket.discardTitle')} description={t('ticket.discardText')}
+              noteLabel={t('common.note')} confirmLabel={t('ticket.discard')} disabled={discard.isPending}
+              onConfirm={(note) => discard.mutate(note)}>{t('ticket.discard')}</ConfirmButton>
+          )}
           {m.kind === 'DRAFT' && !can(me, 'APPROVER') && <span className="text-xs text-wait">{t('ticket.awaitingApproval')}</span>}
           <button type="button" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}
             className="group ml-auto inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-ink-3 hover:bg-raised hover:text-ink">
@@ -194,7 +200,7 @@ function MessageItem({ ticketId, m, onChange }: { ticketId: number; m: Message; 
           </button>
         </footer>
       )}
-      <ErrorText error={edit.error ?? approve.error} />
+      <ErrorText error={edit.error ?? approve.error ?? discard.error} />
       {showVersions && (
         <div className="border-t border-line px-5 py-4">
           <Loader q={versions}>

@@ -27,7 +27,8 @@ describe('araç adları', () => {
     expect(humanize('readWikiStructure')).toBe('Read wiki structure')
   })
   it('açıklamanın başını alır, uzunsa kelime sınırında keser', () => {
-    expect(shortDesc('Müşterinin son ödemeleri (en yeni önce): tarih, tutar.')).toBe('Müşterinin son ödemeleri (en yeni önce)')
+    expect(shortDesc('Müşterinin son ödemeleri (en yeni önce): tarih, tutar.')).toBe('Müşterinin son ödemeleri')
+    expect(shortDesc('Bir ödemeyi dekont numarasıyla (ör. DKN-42-01) tam tutarıyla iade eder.')).toBe('Bir ödemeyi dekont numarasıyla tam tutarıyla iade eder')
     expect(shortDesc('Get the structure. Then more')).toBe('Get the structure')
     const long = shortDesc('Bir iki üç dört beş altı yedi sekiz dokuz on on bir on iki on üç on dört')
     expect(long.endsWith('…') && long.length <= 61 && !long.includes('  ')).toBe(true)

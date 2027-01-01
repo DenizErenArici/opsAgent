@@ -18,6 +18,11 @@ DRAFT_APPROVED = "draft.approved"
 ACTION_APPROVED = "action.approved"
 ACTION_REJECTED = "action.rejected"
 ACTION_EXTERNAL = "action.external"  # dış işlemin sonucu (Aşama 11)
+ACTION_UNDONE = "action.undone"
+RUN_CANCELLED = "run.cancelled"
+DRAFT_DISCARDED = "draft.discarded"
+MESSAGE_REMOVED = "message.removed"  # geri alınan iç not; metni "before"da kalır
+TICKET_WITHDRAWN = "ticket.withdrawn"
 ARTICLE_CREATED = "article.created"
 ARTICLE_UPDATED = "article.updated"
 MEMBER_ADDED = "member.added"
@@ -62,3 +67,9 @@ def history(s: Session, target_type: str, target_id: str | int) -> list[AuditEve
     return list(s.scalars(select(AuditEvent).where(
         AuditEvent.target_type == target_type, AuditEvent.target_id == str(target_id))
         .order_by(AuditEvent.at, AuditEvent.id)))
+
+
+def stamp(s: Session, target_type: str, target_id: str | int, action: str) -> dict | None:
+    """Panelde "kim, ne zaman, neden": bu olayın son kaydı."""
+    e = next((e for e in reversed(history(s, target_type, target_id)) if e.action == action), None)
+    return e and {"by": e.actor, "at": e.at, "note": (e.after or {}).get("note")}

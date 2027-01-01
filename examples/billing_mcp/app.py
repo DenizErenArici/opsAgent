@@ -16,10 +16,12 @@ import json
 import random
 import re
 from datetime import date, timedelta
+from typing import Annotated
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
+from pydantic import Field
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 RECEIPT = re.compile(r"DKN-\d{1,9}-\d{2}")
@@ -52,7 +54,8 @@ def build_server() -> MCPServer:
     @app.tool(annotations=READ_ONLY)
     def get_payments(customer_id: int) -> str:
         """Müşterinin son ödemeleri (en yeni önce): tarih, tutar (TL), durum, dekont numarası."""
-        return json.dumps({"customer_id": customer_id, "payments": payments_for(customer_id)}, ensure_ascii=False)
+        payments = [{**p, "status": "İADE"} if p["receipt_no"] in refunds else p for p in payments_for(customer_id)]
+        return json.dumps({"customer_id": customer_id, "payments": payments}, ensure_ascii=False)
 
     @app.tool(annotations=READ_ONLY)
     def get_invoice(invoice_no: str) -> str:
@@ -62,7 +65,7 @@ def build_server() -> MCPServer:
                           ensure_ascii=False)
 
     @app.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
-    def create_refund(receipt_no: str, ctx: Context) -> str:
+    def create_refund(receipt_no: Annotated[str, Field(description="Dekont no")], ctx: Context) -> str:
         """Bir ödemeyi dekont numarasıyla (ör. DKN-42-01) tam tutarıyla iade eder."""
         key = (ctx.request_context.meta or {}).get("idempotencyKey")
         if key in answers:

@@ -26,8 +26,8 @@ def search(
     offset: int,
 ) -> list[Ticket]:
     stmt = select(Ticket).options(joinedload(Ticket.customer))  # liste firma adını gösterir
-    if status is not None:
-        stmt = stmt.where(Ticket.status == status)
+    # Geri çekilen talep sadece o durum istenirse listelenir.
+    stmt = stmt.where(Ticket.status == status if status is not None else Ticket.status != TicketStatus.WITHDRAWN)
     if category is not None:
         stmt = stmt.where(Ticket.category == category)
     if priority is not None:

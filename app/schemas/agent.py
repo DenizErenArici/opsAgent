@@ -46,6 +46,13 @@ class StepOut(BaseModel):
     created_at: datetime
 
 
+class Stamp(BaseModel):
+    """Kim, ne zaman, neden (denetim kaydından)."""
+    by: str
+    at: datetime
+    note: str | None
+
+
 class ActionOut(BaseModel):
     id: uuid.UUID
     run_id: uuid.UUID
@@ -58,6 +65,8 @@ class ActionOut(BaseModel):
     decision_note: str | None
     external: bool  # kiracının sisteminde (Aşama 11)
     result: str | None  # dış sistemin cevabı
+    undoable: bool  # uygulandı, panel içinde kaldı ve eski değeri kayıtlı
+    undone: Stamp | None
     done_before: datetime | None  # aynı dış işlem daha önce uygulandıysa: fişte uyarı
     created_at: datetime
     # Onay kutusu için: neyi, hangi alanda, eski -> yeni
@@ -95,6 +104,7 @@ class RunOut(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     failure_code: str | None
+    cancelled: Stamp | None
     started_by: str | None  # e-posta ya da "api:<ad>"; 1c öncesi run'larda boş
     # Adımların toplamı; hiçbir adımda bilgi yoksa None (mock ya da fiyatı bilinmeyen model).
     input_tokens: int | None
@@ -142,6 +152,17 @@ class RunSummary(BaseModel):
 class ResolveIn(BaseModel):
     """Sonucu belirsiz dış işlem: insan karşı sisteme baktı."""
     outcome: Literal["done", "not_done", "retry"]
+
+
+class NoteIn(BaseModel):
+    """İsteğe bağlı gerekçe: vazgeçme, geri alma, taslağı atma."""
+    note: str = Field("", max_length=1000)
+
+
+class CancelOut(BaseModel):
+    """Vazgeçilen görevin yazıldığı haliyle metni: "Vazgeç ve düzenle" yeni görevi bununla başlatır."""
+    question: str
+    ticket_id: int | None
 
 
 class RejectIn(BaseModel):

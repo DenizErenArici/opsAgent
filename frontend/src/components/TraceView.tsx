@@ -2,9 +2,10 @@ import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronRight } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RichText, humanize, shortDesc, stripMarkers } from '../text'
+import { RichText, stripMarkers } from '../text'
 import type { ExternalTool, Review, Step } from '../types'
 import { Mono, cn } from '../ui'
+import { ToolName } from './ToolName'
 
 // Ajan görevinin izi (canlı run ve eval vakası aynı bileşenle): şelale süre çubuğu + açılır adım ayrıntısı.
 // Adım verisi güvenilmeyen metin içerir: hepsi metin olarak çizilir (HTML yok), veri işaretleri temizlenir.
@@ -97,11 +98,10 @@ function StepItem({ s, last, start, total, ext }: { s: Step; last: boolean; star
   const rejected = 'rejected' in out
   const review = (out as { review?: Review }).review  // draft_reply adımı: denetleyicinin kararı
   const bad = rejected || s.type === 'ERROR' || typeof out.error === 'string'
-  // Dış MCP aracı (<sunucu>__<araç>, DECISIONS #55): okunur ad (açıklamanın başı ya da addan) + sistemin görünen adı.
-  // Teknik ad ayrıntıda kalır. Sunucu silinmişse harita yok: ham addan türetilir.
-  const [server, external] = s.tool_name?.includes('__') ? s.tool_name.split('__', 2) : [null, null]
-  const extTitle = external === null ? null : (ext?.description && shortDesc(ext.description)) || humanize(ext?.tool ?? external)
-  const title = s.type === 'FINAL' ? t('run.answer') : extTitle ?? s.tool_name ?? t(`stepType.${s.type}`, s.type)
+  // Dış MCP aracı (<sunucu>__<araç>, DECISIONS #55): yanında sistemin görünen adı. Tam teknik ad ayrıntıda.
+  const server = s.tool_name?.includes('__') ? s.tool_name.split('__')[0] : null
+  const title = s.type === 'FINAL' ? t('run.answer')
+    : s.tool_name ? <ToolName name={s.tool_name} ext={ext} /> : t(`stepType.${s.type}`, s.type)
   const detail = s.type === 'FINAL' ? null
     : rejected ? `${t('run.rejected')}: ${String(out.reason ?? '')}`
       : s.type === 'ERROR' ? String(out.error ?? out.reason ?? t('common.error'))
@@ -113,8 +113,8 @@ function StepItem({ s, last, start, total, ext }: { s: Step; last: boolean; star
       <Collapsible.Root className="min-w-0 flex-1">
         <Collapsible.Trigger className="group flex w-full items-start gap-3 rounded-md text-left">
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <span className={cn('text-[13px]', extTitle === null && 'font-mono', bad ? 'text-bad' : 'text-ink')}>{title}</span>
+            <span className="flex flex-wrap items-center gap-x-2">
+              <span className={cn('text-[13px]', bad ? 'text-bad' : 'text-ink')}>{title}</span>
               {server && <Mono>{t('trace.external')}: {ext?.server ?? server}</Mono>}
               <ChevronRight className="no-print size-3.5 text-ink-3 transition-transform duration-150 group-data-panel-open:rotate-90" strokeWidth={1.5} />
               {review && <Mono className={review.status === 'OBJECTED' ? 'text-bad' : undefined}>{t(`review.${review.status}`)}</Mono>}

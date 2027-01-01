@@ -24,6 +24,7 @@ from app.core.tenancy import current_tenant
 from app.models.enums import MessageKind, Priority, SubmissionStatus, TicketCategory, TicketChannel, TicketStatus
 from app.models.tables import Customer, Ticket, TicketMessage, WidgetSubmission
 from app.services import agent_runs, audit, dedupe, outbox
+from app.services import tickets as tickets_service
 
 log = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ def reply(s: Session, raw_token: str, body: str, *, ip: str) -> Ticket:
     if ticket is None:
         raise NotFoundError("Bağlantı geçersiz.")
     body = _field(body, "Mesaj", BODY_MAX)
-    if ticket.status == TicketStatus.RESOLVED:
+    if ticket.status in (TicketStatus.RESOLVED, TicketStatus.WITHDRAWN):
         raise InvalidTransitionError("Bu talep kapandı; yeni bir talep açın.")
     tenant = current_tenant(s)
     limiter = PostgresRateLimiter(s)
@@ -255,4 +256,22 @@ def reply(s: Session, raw_token: str, body: str, *, ip: str) -> Ticket:
                               target_ticket_id=ticket.id)
     except TooManyRequestsError:  # accept ile aynı: yanıt kaybolmasın, ekip ajansız yanıtlar
         log.warning("ajan kotası dolu: talep #%s yanıtı ajansız eklendi", ticket.id)
+    return ticket
+
+
+def withdraw(s: Session, raw_token: str) -> Ticket:
+    """Müşteri talebini takip sayfasından geri çeker: talep kapanır, üzerinde çalışan ajan görevleri durur."""
+    ticket = ticket_for_token(s, raw_token)
+    if ticket is None:
+        raise NotFoundError("Bağlantı geçersiz.")
+    audit.set_actor(s, ACTOR)
+    agent_runs.stop_for_ticket(s, ticket.id, "Müşteri talebini geri çekti")  # kilit sırası: önce run, sonra talep
+    ticket = tickets_service.lock_ticket(s, ticket.id)
+    if ticket.status == TicketStatus.WITHDRAWN:  # çift tıklama
+        return ticket
+    if ticket.status == TicketStatus.RESOLVED:
+        raise InvalidTransitionError("Bu talep zaten kapandı.")
+    before, ticket.status = str(ticket.status), TicketStatus.WITHDRAWN
+    s.flush()
+    audit.record(s, audit.TICKET_WITHDRAWN, "ticket", ticket.id, {"status": before}, {"status": "WITHDRAWN"})
     return ticket

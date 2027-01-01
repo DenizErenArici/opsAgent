@@ -9,11 +9,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import SessionDep, require
 from app.core.auth import Principal
 from app.core.errors import NotFoundError
-from app.models.enums import Role, RunStatus
+from app.models.enums import ROLE_RANK, ActionStatus, Role, RunStatus
 from app.models.tables import AgentRun, PendingAction
 from app.schemas.agent import (
     ActionOut,
+    CancelOut,
     DecisionOut,
+    NoteIn,
     RejectIn,
     ResolveIn,
     RunCreate,
@@ -26,7 +28,7 @@ from app.schemas.agent import (
     SuggestionOut,
 )
 from app.schemas.common import ApiResponse, ok
-from app.services import actions, agent_runs, external_actions, mcp_servers, traces
+from app.services import actions, agent_runs, audit, external_actions, mcp_servers, traces
 from app.services import suggestions as suggestions_service
 from app.services import tickets as tickets_service
 
@@ -43,6 +45,8 @@ def action_out(s: Session, a: PendingAction) -> ActionOut:
                      reason=a.reason, status=a.status, decided_by=a.decided_by,
                      decided_at=a.decided_at, decision_note=a.decision_note,
                      external=a.external is not None, result=(a.external or {}).get("result"),
+                     undoable=a.status == ActionStatus.EXECUTED and a.external is None and bool(a.undo),
+                     undone=audit.stamp(s, "action", a.id, audit.ACTION_UNDONE) if a.status == ActionStatus.UNDONE else None,
                      done_before=actions.done_before(s, a),
                      created_at=a.created_at, **desc)
 
@@ -69,6 +73,7 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   answer=run.answer, created_at=run.created_at, finished_at=run.finished_at,
                   started_by=run.started_by,
                   failure_code=run.failure_code,
+                  cancelled=audit.stamp(s, "run", run.id, audit.RUN_CANCELLED) if run.status == RunStatus.CANCELLED else None,
                   input_tokens=_total(st.input_tokens for st in run.steps),
                   output_tokens=_total(st.output_tokens for st in run.steps),
                   cost_usd=_cost_total(run.steps),
@@ -121,6 +126,14 @@ def get_run(run_id: uuid.UUID, s: SessionDep):
     return ok(run_out(s, run))
 
 
+@router.post("/runs/{run_id}/cancel", response_model=ApiResponse[CancelOut])
+def cancel_run(run_id: uuid.UUID, payload: NoteIn, s: SessionDep, who: Annotated[Principal, Depends(require(Role.AGENT))]):
+    """Çalışan ya da onay bekleyen görevden vazgeç: kendi görevin; onay yetkisi olan herkesinkinden."""
+    run = agent_runs.cancel_run(s, run_id, who.display, note=payload.note,
+                                any_run=ROLE_RANK[who.role] >= ROLE_RANK[Role.APPROVER])
+    return ok(CancelOut(question=agent_runs.original_question(run), ticket_id=run.target_ticket_id))
+
+
 @router.get("/suggestions", response_model=ApiResponse[list[SuggestionOut]], dependencies=[Depends(require(Role.AGENT))])
 def list_suggestions(s: SessionDep):
     """Görev kutusundaki silik öneri; sadece görev başlatabilen rollere."""
@@ -144,6 +157,12 @@ def reject(action_id: uuid.UUID, payload: RejectIn, s: SessionDep, who: Approver
     action = actions.reject(s, action_id, who.display, payload.note)
     agent_runs.enqueue_continue(s, action.run_id)
     return ok(action_out(s, action))
+
+
+@router.post("/pending-actions/{action_id}/undo", response_model=ApiResponse[ActionOut])
+def undo(action_id: uuid.UUID, payload: NoteIn, s: SessionDep, who: Approver):
+    """Uygulanan iç işlemi geri al; dış sisteme giden işlem ve sonradan değişmiş kayıt 409."""
+    return ok(action_out(s, actions.undo(s, action_id, who.display, payload.note)))
 
 
 @router.post("/pending-actions/{action_id}/resolve", response_model=ApiResponse[ActionOut])

@@ -11,7 +11,7 @@ import { Badge, Button, Card, Empty, ErrorText, Loader, Mono, PageHeader, Spinne
 // İzler: ajanın her görevi (Canlı, bu şirket) ve eval koşularının vakaları (Eval, rapor dosyaları).
 // Filtreler URL'de: bağlantı paylaşılınca aynı liste açılır.
 const PAGE = 50
-const STATUSES = ['DONE', 'FAILED', 'WAITING_APPROVAL', 'RUNNING']
+const STATUSES = ['DONE', 'FAILED', 'WAITING_APPROVAL', 'RUNNING', 'CANCELLED']
 const FAILURES = ['MAX_STEPS', 'PROVIDER_UNAVAILABLE', 'TOOL_ERROR', 'POLICY_VIOLATION', 'EMPTY_ANSWER']
 
 export default function Traces() {

@@ -7,6 +7,7 @@ import { api } from '../api'
 import type { Run } from '../types'
 import { Badge, Card, Mono, PageHeader } from '../ui'
 import { RichText } from '../text'
+import { toolTitle } from '../components/ToolName'
 import { runTotals } from './RunDetail'
 
 // İki görev yan yana: aynı soru farklı modelle/sürümle nasıl cevaplandı (spec aşama 3).
@@ -21,7 +22,7 @@ export default function RunCompare() {
     [t('agent.question'), (r) => r.question],
     [t('tickets.status'), (r) => <Badge value={r.status} />],
     [t('run.model'), (r) => <Mono className="text-ink-2">{r.model}</Mono>],
-    [t('run.steps'), (r) => <span className="font-mono text-xs text-ink-2">{r.steps.map((s) => s.tool_name ?? s.type).join(' → ')}</span>],
+    [t('run.steps'), (r) => <span className="text-[13px] text-ink-2">{r.steps.map((s) => (s.tool_name ? toolTitle(t, s.tool_name, r.external_tools?.[s.tool_name]) : t(`stepType.${s.type}`, s.type))).join(' → ')}</span>],
     [t('run.duration'), (r) => <span className="tabular">{runTotals(r).seconds.replace('.', ',')} sn</span>],
     [t('run.tokens'), (r) => <span className="tabular">{r.input_tokens ?? '—'} / {r.output_tokens ?? '—'}</span>],
     [t('run.cost'), (r) => <span className="tabular">{r.cost_usd ? `$${r.cost_usd}` : '—'}</span>],

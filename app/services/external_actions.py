@@ -43,7 +43,8 @@ def _close(s: Session, a: PendingAction, status: ActionStatus, note: str | None,
     if result is not None:
         a.external = {**a.external, "result": result}
     s.flush()
-    audit.record(s, audit.ACTION_EXTERNAL, "action", a.id, {"status": str(before)}, {"status": str(status), "note": note})
+    audit.record(s, audit.ACTION_EXTERNAL, "action", a.id, {"status": str(before)}, 
+                 {"status": str(status), **({"note": note} if note else {}), **actions.audit_args(a)})
     if status == ActionStatus.EXECUTED:
         actions.announce(s, a)
     if status != ActionStatus.UNKNOWN:
@@ -110,7 +111,8 @@ def resolve(s: Session, action_id: uuid.UUID, outcome: str, who: str) -> Pending
         a.sent_at = None
         a.status, a.decision_note = ActionStatus.APPROVED, None
         s.flush()
-        audit.record(s, audit.ACTION_EXTERNAL, "action", a.id, {"status": "UNKNOWN"}, {"status": "APPROVED", "note": "retry"})
+        audit.record(s, audit.ACTION_EXTERNAL, "action", a.id, {"status": "UNKNOWN"}, 
+                     {"status": "APPROVED", "note": "retry", **actions.audit_args(a)})
         jobs.enqueue(s, "external_action", {"action_id": str(a.id)})
     elif outcome == "done":
         _close(s, a, ActionStatus.EXECUTED, "Karşı sistemden elle doğrulandı.")

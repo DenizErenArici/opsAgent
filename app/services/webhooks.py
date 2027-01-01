@@ -60,13 +60,14 @@ TIMEOUT = 10
 ERROR_MAX = 500
 
 
-def emit(s: Session, event: str, data: dict) -> list[WebhookDelivery]:
+def emit(s: Session, event: str, data: dict, subscribed: str | None = None) -> list[WebhookDelivery]:
     """Olayı etkin ve abone her uç için giden kutusuna yazar + kuyruğa iş koyar. Çağıranın transaction'ında:
-    onay geri alınırsa teslimat da gider; commit çağıranın."""
+    onay geri alınırsa teslimat da gider; commit çağıranın.
+    subscribed: bu olaya abone uçlara gider (ör. geri alma, işlemi duyan uca)."""
     payload = {"type": event, "timestamp": datetime.now(timezone.utc).isoformat(), "data": data}
     out = []
     for ep in s.scalars(select(WebhookEndpoint).where(WebhookEndpoint.active.is_(True)).order_by(WebhookEndpoint.id)):
-        if event not in ep.events:
+        if (subscribed or event) not in ep.events:
             continue
         d = WebhookDelivery(endpoint_id=ep.id, event=event, payload=payload, status=DeliveryStatus.PENDING, attempts=0)
         s.add(d)

@@ -11,6 +11,7 @@ class TicketStatus(StrEnum):
     IN_PROGRESS = "IN_PROGRESS"
     WAITING = "WAITING"  # müşteriden cevap bekleniyor
     RESOLVED = "RESOLVED"
+    WITHDRAWN = "WITHDRAWN"  # müşteri takip sayfasından geri çekti (sadece intake.withdraw yazar)
 
 
 class TicketCategory(StrEnum):
@@ -54,6 +55,7 @@ class RunStatus(StrEnum):
     WAITING_APPROVAL = "WAITING_APPROVAL"
     DONE = "DONE"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"  # çalışan vazgeçti ya da müşteri talebini geri çekti
 
 
 class TicketChannel(StrEnum):
@@ -79,6 +81,8 @@ class ActionStatus(StrEnum):
     EXECUTED = "EXECUTED"
     FAILED = "FAILED"
     UNKNOWN = "UNKNOWN"  # dış sisteme gitti, cevap gelmedi: insan sonuçlandırır
+    CANCELLED = "CANCELLED"  # karar verilmeden görevden vazgeçildi
+    UNDONE = "UNDONE"  # uygulanmıştı, geri alındı
 
 
 class JobStatus(StrEnum):
@@ -110,15 +114,18 @@ TICKET_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
     TicketStatus.IN_PROGRESS: {TicketStatus.WAITING, TicketStatus.RESOLVED},
     TicketStatus.WAITING: {TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED},
     TicketStatus.RESOLVED: set(),
+    TicketStatus.WITHDRAWN: set(),  # hiçbir durumdan gidilmez: çalışan ve ajan yazamaz
 }
 
 ACTION_TRANSITIONS: dict[ActionStatus, set[ActionStatus]] = {
-    ActionStatus.PENDING: {ActionStatus.APPROVED, ActionStatus.REJECTED},
+    ActionStatus.PENDING: {ActionStatus.APPROVED, ActionStatus.REJECTED, ActionStatus.CANCELLED},
     ActionStatus.APPROVED: {ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN},
     ActionStatus.UNKNOWN: {ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED},
     ActionStatus.REJECTED: set(),
-    ActionStatus.EXECUTED: set(),
+    ActionStatus.EXECUTED: {ActionStatus.UNDONE},
     ActionStatus.FAILED: set(),
+    ActionStatus.CANCELLED: set(),
+    ActionStatus.UNDONE: set(),
 }
 
 

@@ -11,19 +11,26 @@
       <p class="w-msg-body">{{ m.body }}</p>
     </article>
     {% endfor %}
-    {% if not messages[1:] | selectattr("us") | list %}
+    {% if not closed and not messages[1:] | selectattr("us") | list %}
     <p class="w-muted">Talebiniz inceleniyor. Cevabımız onaylanınca burada görünür.</p>
     {% endif %}
   </section>
   <section class="w-section">
     {% if closed %}
-    <p class="w-muted">Bu talep kapandı. Yeni bir sorunuz varsa destek formundan yeni talep açın.</p>
+    <p class="w-muted">{{ "Bu talebi geri çektiniz." if ticket.status == "WITHDRAWN" else "Bu talep kapandı." }} Yeni bir sorunuz varsa destek formundan yeni talep açın.</p>
     {% else %}
     <h2>Yanıt ekle</h2>
     <form method="post" action="/t/{{ slug }}/{{ token }}/reply">
       <label>Mesajınız<textarea name="body" required maxlength="5000" rows="4"></textarea></label>
       <button type="submit" class="w-send">Gönder</button>
     </form>
+    {# İki adımlı onay JS'siz: önce açılır, sonra düğme. #}
+    <details class="w-withdraw">
+      <summary>Talebimi geri çek</summary>
+      <p>Talep kapanır ve ekibimiz üzerinde çalışmayı bırakır. Geri alınamaz; gerekirse yeni talep açarsınız.
+        Bir bilgiyi düzeltmek istiyorsanız yukarıdan yanıt yazmanız yeterli.</p>
+      <form method="post" action="/t/{{ slug }}/{{ token }}/withdraw"><button type="submit" class="w-again">Evet, geri çek</button></form>
+    </details>
     {% endif %}
   </section>
 </main>

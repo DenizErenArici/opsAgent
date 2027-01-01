@@ -12,7 +12,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.agent.adapters.base import model_name as _model_name
@@ -27,14 +27,14 @@ from app.agent.tools import build_tools, wants_draft
 from app.agent.untrusted import new_nonce, wrap
 from app.core import ratelimit
 from app.core.config import TODAY
-from app.core.errors import TooManyRequestsError
+from app.core.errors import ConflictError, ForbiddenError, InvalidTransitionError, NotFoundError, TooManyRequestsError
 from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant, set_tenant
 from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType, TenantKind
 from app.models.tables import AgentRun, AgentStep, PendingAction, Tenant, Ticket
 from app.rag.decompose import MAX_PARTS, split_questions
-from app.services import jobs
-from app.services.actions import UNRESOLVED
+from app.services import audit, jobs
+from app.services.actions import UNRESOLVED, audit_args, cancel_pending, lock_run
 
 log = logging.getLogger("opsagent.agent")
 
@@ -45,6 +45,7 @@ OUTCOME = {
     ActionStatus.EXECUTED: "onaylandı ve uygulandı",
     ActionStatus.REJECTED: "reddedildi, gerekçe: {note}",
     ActionStatus.FAILED: "onaylandı ama uygulanamadı: {note}",
+    ActionStatus.UNDONE: "onaylandı, sonra geri alındı",
 }
 
 
@@ -117,6 +118,10 @@ class StepNotSaved(Exception):
     """Adım yazılamadı. Yakalanıp FAILED'a çevrilmez: deneme geri alınır, worker işi yeniden dener."""
 
 
+class RunCancelled(Exception):
+    """Görevden bu arada vazgeçildi. Deneme geri alınır (taslak ve öneri kalmaz), iş yeniden denenmez."""
+
+
 @contextmanager
 def own_tx(s: Session) -> Iterator[Session]:
     """s'nin transaction'ından bağımsız kısa transaction (aynı veritabanı, aynı kiracı)."""
@@ -151,10 +156,15 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
         try:
             cols = masker.mask_obj(_to_step(entry))  # araçlar gerçek değer döndürür; kayda etiket gider
             with own_tx(s) if durable else nullcontext(s) as w:
+                # Her adımda sorulur: vazgeçilen görev en geç sonraki adımda durur.
+                if w.scalar(select(AgentRun.status).where(AgentRun.id == run_id)) == RunStatus.CANCELLED:
+                    raise RunCancelled
                 w.add(AgentStep(run_id=run_id, step_no=no, latency_ms=entry.get("latency_ms"),
                                 model=step_model, input_tokens=entry.get("input_tokens"),
                                 output_tokens=entry.get("output_tokens"), cost_usd=entry.get("cost_usd"), **cols))
                 w.flush()
+        except RunCancelled:
+            raise
         except Exception as e:
             raise StepNotSaved(f"adım {no} yazılamadı") from e
         # Yapılandırılmış log: her satır JSON, run_id ile aranabilir (case §4.5).
@@ -184,13 +194,16 @@ def _execute(s: Session, run: AgentRun, prompt: str, model, max_steps: int, dura
                                     max_steps=max_steps)
         # Adım sınırı, model hatası ya da boş son cevap (güvenlik filtresi vb.) başarısızlıktır.
         failure = failure_of(entries[-1])
-    except StepNotSaved:
+    except (StepNotSaved, RunCancelled):
         raise
     except Exception as e:  # noqa: BLE001 — beklenmeyen hata run'ı FAILED yapar, uygulamayı çökertmez
         log.exception("run %s: beklenmeyen hata", run.id)
         answer, failure = None, "INTERNAL_ERROR"
         save({"type": "error", "error": f"{type(e).__name__}: {e}"})
 
+    # Kilit: sonuç yazılırken gelen "Vazgeç" bekler ve bitmiş görevi görür; önce geldiyse sonuç yazılmaz.
+    if lock_run(s, run_id).status == RunStatus.CANCELLED:
+        raise RunCancelled
     run.answer = masker.mask(answer) if answer else answer
     if questions:
         run.requests = [{"no": i, "text": masker.mask(q), "refs": found.get(q, [])}
@@ -242,7 +255,10 @@ def execute_run(s: Session, run_id: uuid.UUID, model, max_steps: int = MAX_STEPS
     run = s.get(AgentRun, run_id)
     if run is None or run.status != RunStatus.RUNNING:
         return run  # seed ile silinmiş ya da başka bir worker bitirmiş: yapacak iş yok
-    run.model = _model_name(model)  # gerçekten çalışan model
+    # Gerçekten çalışan model. Ayrı transaction: run satırı görev boyunca kilitli kalsaydı "Vazgeç" beklerdi.
+    with own_tx(s) as own:
+        own.execute(update(AgentRun).where(AgentRun.id == run_id).values(model=_model_name(model)))
+    s.expire(run, ["model"])
     prompt = Masker.from_dict(run.pii_map).unmask(run.question)
     return _execute(s, run, prompt, model, max_steps, durable=True)
 
@@ -261,7 +277,7 @@ def recent_runs(s: Session, limit: int = 20,
                 user_id: int | None = None) -> list[tuple[AgentRun, list[PendingAction]]]:
     """Son run'lar ve kararları (karar verilmiş öneriler). user_id: "benim görevlerim".
     İki sorgu: run'lar + hepsinin önerileri (run başına sorgu yok)."""
-    q = select(AgentRun).order_by(AgentRun.created_at.desc()).limit(limit)
+    q = select(AgentRun).where(AgentRun.status != RunStatus.CANCELLED).order_by(AgentRun.created_at.desc()).limit(limit)
     if user_id is not None:
         q = q.where(AgentRun.started_by_user_id == user_id)
     runs = list(s.scalars(q))
@@ -308,7 +324,50 @@ def enqueue_continue(s: Session, run_id: uuid.UUID) -> None:
     """Karar verildi; bekleyen başka öneri yoksa devam turu kuyruğa gider."""
     # Kilit: aynı run'ın iki önerisine aynı anda karar verilirse ikincisi birinciyi bekler ve
     # sayımı güncel görür; yoksa ikisi de "öteki bekliyor" deyip devamı atlayabilir.
-    run = s.scalar(select(AgentRun).where(AgentRun.id == run_id).with_for_update())
+    run = lock_run(s, run_id)
     if run is not None and run.status == RunStatus.WAITING_APPROVAL and not _pending_count(s, run_id):
         run.status = RunStatus.RUNNING  # panel "çalışıyor" gösterip yenilensin
         jobs.enqueue(s, "agent_continue", {"run_id": str(run_id)})
+
+
+def original_question(run: AgentRun) -> str:
+    return Masker.from_dict(run.pii_map).unmask(run.question)
+
+
+def stop(s: Session, run_id: uuid.UUID, blocked: tuple[ActionStatus, ...], note: str = "") -> AgentRun | None:
+    """Süren görevi kapatır: worker sonraki adımda durur, bekleyen öneriler onaylanamaz olur.
+    None: görev bitmiş ya da önerilerinden biri blocked durumunda; hiçbir şey değişmez."""
+    run = lock_run(s, run_id)
+    if run is None or run.status not in (RunStatus.RUNNING, RunStatus.WAITING_APPROVAL) or s.scalar(
+            select(PendingAction.id).where(PendingAction.run_id == run_id, PendingAction.status.in_(blocked)).limit(1)):
+        return None
+    before = str(run.status)
+    cancelled = cancel_pending(s, run_id)
+    run.status, run.finished_at = RunStatus.CANCELLED, datetime.now(timezone.utc)
+    s.flush()
+    audit.record(s, audit.RUN_CANCELLED, "run", run_id, {"status": before},
+                 {"status": "CANCELLED", **({"note": note} if note else {}), "actions": [audit_args(a) for a in cancelled]})
+    return run
+
+
+def cancel_run(s: Session, run_id: uuid.UUID, who: str, *, any_run: bool, note: str = "") -> AgentRun:
+    """Çalışan vazgeçti. any_run: onay yetkisi olan herkesin görevini, diğerleri kendi başlattığını kapatır."""
+    run = get_run(s, run_id)
+    if run is None:
+        raise NotFoundError(f"Run {run_id} bulunamadı")
+    if not any_run and run.started_by != who[:100]:
+        raise ForbiddenError("Sadece kendi başlattığınız görevden vazgeçebilirsiniz.")
+    decided = (ActionStatus.APPROVED, ActionStatus.EXECUTED, ActionStatus.FAILED, ActionStatus.UNKNOWN, ActionStatus.UNDONE)
+    if stopped := stop(s, run_id, blocked=decided, note=note.strip()):
+        return stopped
+    if run.status in (RunStatus.RUNNING, RunStatus.WAITING_APPROVAL):
+        raise ConflictError("Bu görevde onaylanmış işlem var; vazgeçilemez. Uygulanan işlemi fişinden geri alabilirsiniz.")
+    raise InvalidTransitionError("Görev zaten bitmiş")
+
+
+def stop_for_ticket(s: Session, ticket_id: int, note: str) -> None:
+    """Talep geri çekildi: ona bağlı süren görevler durur. Dış sisteme gönderilmekte olana dokunulmaz."""
+    for run_id in s.scalars(select(AgentRun.id).where(
+            AgentRun.target_ticket_id == ticket_id,
+            AgentRun.status.in_((RunStatus.RUNNING, RunStatus.WAITING_APPROVAL))).order_by(AgentRun.id)).all():
+        stop(s, run_id, blocked=(ActionStatus.APPROVED, ActionStatus.UNKNOWN), note=note)

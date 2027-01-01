@@ -49,6 +49,9 @@ textarea { resize: vertical; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .w-back { color: var(--accent); text-decoration: none; }
 .w-back:hover { text-decoration: underline; }
+.w-withdraw { margin-top: 20px; color: var(--ink-2); }
+.w-withdraw summary { cursor: pointer; width: fit-content; }
+.w-withdraw p { margin: 8px 0 12px; }
 article.w-section p { margin: 0 0 12px; }
 #suggest { margin-top: 12px; }
 #suggest .w-muted { margin: 0 0 4px; }

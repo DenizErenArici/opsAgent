@@ -36,12 +36,15 @@ export function Button({ variant, size, className, type = 'button', ...props }:
  * Tetikleyici normal Button; pencerede başlık, sonucu anlatan açıklama, Vazgeç + onay. Odak pencerede kalır,
  * Esc ve Vazgeç kapatır (Base UI AlertDialog: dışarı tıklamak kapatmaz). tone="danger": silme gibi işlemler.
  * Hesap silme gibi ileride gelecek işlemler de bunu kullanır.
+ * noteLabel: isteğe bağlı gerekçe alanı; yazılan metin onConfirm'e gelir.
  */
-export function ConfirmButton({ title, description, confirmLabel, onConfirm, tone = 'default', children, ...trigger }:
+export function ConfirmButton({ title, description, confirmLabel, dismissLabel, noteLabel, onConfirm, tone = 'default', children, ...trigger }:
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & VariantProps<typeof button> & {
-    title: string; description: ReactNode; confirmLabel: string; onConfirm: () => void; tone?: 'default' | 'danger'
+    title: string; description: ReactNode; confirmLabel: string; dismissLabel?: string; noteLabel?: string
+    onConfirm: (note: string) => void; tone?: 'default' | 'danger'
   }) {
   const { t } = useTranslation()
+  const note = useRef<HTMLInputElement>(null)
   return (
     <AlertDialog.Root>
       <AlertDialog.Trigger render={<Button {...trigger} />}>{children}</AlertDialog.Trigger>
@@ -50,9 +53,10 @@ export function ConfirmButton({ title, description, confirmLabel, onConfirm, ton
         <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-card p-5 shadow-[0_12px_32px_rgba(0,0,0,0.12)] outline-none transition-[scale,opacity] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
           <AlertDialog.Title className="text-[15px] font-medium text-ink">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-[13px] leading-5 text-ink-2">{description}</AlertDialog.Description>
+          {noteLabel && <input ref={note} aria-label={noteLabel} placeholder={noteLabel} maxLength={1000} className="control mt-4 w-full" />}
           <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Close render={<Button size="sm" variant="ghost" />}>{t('common.cancel')}</AlertDialog.Close>
-            <AlertDialog.Close render={<Button size="sm" variant={tone === 'danger' ? 'danger' : 'primary'} />} onClick={onConfirm}>
+            <AlertDialog.Close render={<Button size="sm" variant="ghost" />}>{dismissLabel ?? t('common.cancel')}</AlertDialog.Close>
+            <AlertDialog.Close render={<Button size="sm" variant={tone === 'danger' ? 'danger' : 'primary'} />} onClick={() => onConfirm(note.current?.value.trim() ?? '')}>
               {confirmLabel}
             </AlertDialog.Close>
           </div>
@@ -68,6 +72,7 @@ const TONE: Record<string, string> = {
   WAITING: 'bg-ink-3', WAITING_APPROVAL: 'bg-wait', PENDING: 'bg-wait', UNKNOWN: 'bg-wait', DRAFT: 'bg-wait',
   RESOLVED: 'bg-ok', DONE: 'bg-ok', DELIVERED: 'bg-ok', APPROVED: 'bg-ok', EXECUTED: 'bg-ok', PUBLISHED: 'bg-ok', REPLY: 'bg-ok',
   FAILED: 'bg-bad', REJECTED: 'bg-bad', HIGH: 'bg-bad', MEDIUM: 'bg-wait', LOW: 'bg-ink-3',
+  CANCELLED: 'bg-ink-3', WITHDRAWN: 'bg-ink-3', UNDONE: 'bg-ink-3',
 }
 
 export function Badge({ value, group = 'status' }: { value: string; group?: string }) {

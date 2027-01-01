@@ -33,7 +33,7 @@ PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"),
 # Widget (Aşama 5b): müşteriye açık; kimlik yerine widget anahtarı / takip anahtarı + hız sınırı.
 PUBLIC |= {("GET", "/w/{public_key}"), ("POST", "/w/{public_key}/submit"), ("GET", "/w/{slug}/verify/{token}"),
            ("GET", "/t/{slug}/{token}"), ("GET", "/w/{public_key}/suggest"), ("GET", "/w/{public_key}/a/{slug}"),
-           ("POST", "/t/{slug}/{token}/reply")}
+           ("POST", "/t/{slug}/{token}/reply"), ("POST", "/t/{slug}/{token}/withdraw")}
 MIN_ROLE = {
     ("GET", "/api/v1/plans"): V, ("GET", "/api/v1/customers/{customer_id}"): V,
     ("GET", "/api/v1/tickets"): V, ("GET", "/api/v1/tickets/{ticket_id}"): V,
@@ -46,11 +46,14 @@ MIN_ROLE = {
     ("POST", "/api/v1/agent/pending-actions/{action_id}/approve"): AP,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/reject"): AP,
     ("POST", "/api/v1/agent/pending-actions/{action_id}/resolve"): AP,
+    ("POST", "/api/v1/agent/pending-actions/{action_id}/undo"): AP,
+    ("POST", "/api/v1/agent/runs/{run_id}/cancel"): AG,
     ("GET", "/api/v1/agent/runs"): V, ("GET", "/api/v1/me"): V, ("GET", "/api/v1/overview"): V, ("GET", "/api/v1/quality"): V,
     ("GET", "/api/v1/evals/{kind}"): V, ("GET", "/api/v1/evals/reports/{name}"): V,
     ("GET", "/api/v1/evals/reports/{name}/cases/{case_id}/{repeat}"): V, ("GET", "/api/v1/evals/compare"): V, ("GET", "/api/v1/audit"): Role.OWNER, ("GET", "/api/v1/outbox"): Role.OWNER,
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
     ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
+    ("POST", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/discard"): AG,
     ("GET", "/api/v1/tickets/{ticket_id}/drafts/{message_id}/versions"): V,
     **{(m, "/api/v1/webhooks" + p): Role.OWNER for m, p in [
         ("GET", ""), ("POST", ""), ("PATCH", "/{endpoint_id}"), ("DELETE", "/{endpoint_id}"),

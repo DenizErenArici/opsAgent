@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import type { ReactNode } from 'react'
 import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
+import { ToolName } from '../components/ToolName'
 import type { ArticleUse, Funnel, Overview as Data, QueueItem, ToolUse } from '../types'
 import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth } from '../ui'
 
@@ -195,7 +196,12 @@ function FunnelCard({ f, span }: { f: Funnel; span: string }) {
       <span>{t('overview.rejected', { n: f.rejected })}</span>
       {f.pending > 0 && <Dot tone="wait">{t('overview.waitingN', { n: f.pending })}</Dot>}
     </>,
-    f.failed > 0 ? <Dot tone="bad">{t('overview.failedN', { n: f.failed })}</Dot> : <span>{t('overview.allExecuted')}</span>,
+    f.failed + f.undone === 0 ? <span>{t('overview.allExecuted')}</span> : (
+      <>
+        {f.failed > 0 && <Dot tone="bad">{t('overview.failedN', { n: f.failed })}</Dot>}
+        {f.undone > 0 && <span>{t('overview.undoneN', { n: f.undone })}</span>}
+      </>
+    ),
   ]
   return (
     <Card title={t('overview.funnelTitle')} actions={<Mono>{t('overview.funnelSub', { span })}</Mono>}>
@@ -245,7 +251,7 @@ function Tools({ tools, span }: { tools: ToolUse[]; span: string }) {
             <li key={x.name} className="grid grid-cols-[minmax(0,1fr)_48px_72px] items-baseline gap-3 border-t border-line py-2.5">
               <span className="min-w-0">
                 <span className="flex items-center gap-2.5">
-                  <Mono className="truncate text-ink">{x.name}</Mono>
+                  <span className="min-w-0 text-[13px] break-words"><ToolName name={x.name} /></span>
                   {x.errors > 0 && <span className="text-xs text-ink-3"><Dot tone="bad">{t('overview.errorsN', { n: x.errors })}</Dot></span>}
                 </span>
                 <svg aria-hidden viewBox="0 0 100 3" preserveAspectRatio="none" className="mt-2 block h-[3px] w-full">

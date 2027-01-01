@@ -2,25 +2,34 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { GitCompare } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
 import type { Run, RunSummary, Suggestion } from '../types'
 import { Badge, Button, Card, Empty, ErrorText, Loader, Mono, PageHeader, cn, when } from '../ui'
 
+/** Vazgeçilen görevin metni (RunDetail "Vazgeç ve düzenle"): kutu onunla dolu açılır. */
+export interface Redo { text: string; ticketId: number | null }
+
 /** Görev kutusu: boşken placeholder şirketin açık işinden bir öneri gösterir; Tab ya da düğme yazıya çevirir. */
 function Composer() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [text, setText] = useState('')
+  const redo = useLocation().state as Redo | null
+  const [text, setText] = useState(redo?.text ?? '')
   const [at, setAt] = useState(0)
   const box = useRef<HTMLTextAreaElement>(null)
   const list = useQuery({ queryKey: ['suggestions'], queryFn: () => api.get<Suggestion[]>('/agent/suggestions') }).data ?? []
   const hint = list[at % list.length]  // liste boşsa undefined
   const ghost = hint && t(`agent.suggest.${hint.kind}`, { id: hint.ticket_id })
   const start = useMutation({
-    // Öneri değiştirilmeden gönderildiyse görev o talebe bağlanır: yazma araçları başka talebe öneri açamaz.
-    mutationFn: (question: string) => api.post<Run>('/agent/runs', { question, ...(question === ghost && { ticket_id: hint!.ticket_id }) }),
+    // Öneri değiştirilmeden gönderildiyse ya da düzeltilen görev hâlâ aynı talebi anıyorsa görev o talebe
+    // bağlanır: yazma araçları başka talebe öneri açamaz.
+    mutationFn: (question: string) => {
+      const ticket = question === ghost ? hint!.ticket_id
+        : redo?.ticketId && new RegExp(`#${redo.ticketId}\\b`).test(question) ? redo.ticketId : null
+      return api.post<Run>('/agent/runs', { question, ...(ticket && { ticket_id: ticket }) })
+    },
     onSuccess: (run) => navigate(`/agent/runs/${run.id}`),
   })
   const accept = () => { setText(ghost!); box.current?.focus() }
@@ -31,7 +40,7 @@ function Composer() {
         e.preventDefault()
         if (text.trim()) start.mutate(text.trim())
       }}>
-        <textarea ref={box} name="question" rows={2} maxLength={2000} aria-label={t('agent.new')} className="control"
+        <textarea ref={box} autoFocus={!!redo} name="question" rows={2} maxLength={2000} aria-label={t('agent.new')} className="control"
           placeholder={ghost ?? t('agent.placeholder')} value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Tab' && !e.shiftKey && offering) { e.preventDefault(); accept() }
@@ -60,10 +69,11 @@ export default function Agent() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const mine = params.get('mine') === '1'
+  const cancelled = params.get('cancelled') === '1'
   const [picked, setPicked] = useState<string[]>([])
   const runs = useQuery({
-    queryKey: ['runs', mine],
-    queryFn: () => api.get<RunSummary[]>(`/agent/runs?limit=50${mine ? '&mine=true' : ''}`),
+    queryKey: ['runs', mine, cancelled],
+    queryFn: () => api.get<RunSummary[]>(`/agent/runs?limit=50${mine ? '&mine=true' : ''}${cancelled ? '&status=CANCELLED' : ''}`),
     // Listede çalışan görev varsa birkaç saniyede bir yenilenir (canlı durum).
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'RUNNING') ? 3000 : false),
   })
@@ -76,8 +86,9 @@ export default function Agent() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3">
           <div role="group" aria-label={t('agent.filter')} className="inline-flex gap-0.5 rounded-lg bg-raised p-0.5">
-            <button type="button" aria-pressed={!mine} className={seg(!mine)} onClick={() => setParams({})}>{t('agent.all')}</button>
+            <button type="button" aria-pressed={!mine && !cancelled} className={seg(!mine && !cancelled)} onClick={() => setParams({})}>{t('agent.all')}</button>
             <button type="button" aria-pressed={mine} className={seg(mine)} onClick={() => setParams({ mine: '1' })}>{t('agent.mine')}</button>
+            <button type="button" aria-pressed={cancelled} className={seg(cancelled)} onClick={() => setParams({ cancelled: '1' })}>{t('agent.cancelled')}</button>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-ink-3">{t('agent.picked', { n: picked.length })}</span>

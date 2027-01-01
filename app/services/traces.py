@@ -75,6 +75,8 @@ def signals(steps, actions, failure_code: str | None, answer: str = "") -> list[
     for tool, status in actions:
         if status == ActionStatus.REJECTED:
             out_list.append({"kind": "action_rejected", "detail": tool})
+        elif status == ActionStatus.UNDONE:
+            out_list.append({"kind": "action_undone", "detail": tool})
         elif status in APPROVED:
             out_list.append({"kind": "action_approved", "detail": tool})
     return out_list
@@ -136,8 +138,8 @@ def list_runs(s: Session, *, limit: int = 20, user_id: int | None = None, status
     q = select(AgentRun).order_by(AgentRun.created_at.desc(), AgentRun.id.desc()).limit(limit)
     if user_id is not None:
         q = q.where(AgentRun.started_by_user_id == user_id)
-    if status is not None:
-        q = q.where(AgentRun.status == status)
+    # Vazgeçilen görevler sadece o durum istenirse listelenir.
+    q = q.where(AgentRun.status == status if status is not None else AgentRun.status != RunStatus.CANCELLED)
     if model:
         q = q.where(AgentRun.model == model)
     if failure_code:

@@ -7,6 +7,7 @@ from app.api.deps import SessionDep, require
 from app.core.errors import NotFoundError
 from app.models.tables import TicketMessage
 from app.models.enums import MessageKind, Priority, Role, TicketCategory, TicketStatus
+from app.schemas.agent import NoteIn
 from app.schemas.common import ApiResponse, ok
 from app.schemas.audit import AuditOut
 from app.schemas.ticket import (
@@ -81,6 +82,13 @@ def approve_draft(ticket_id: int, message_id: int, payload: DraftApprove, reques
     m = service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
                               body=payload.body, shown_sha=payload.shown_sha)
     return ok(MessageOut.model_validate(m))
+
+
+@router.post("/{ticket_id}/drafts/{message_id}/discard", response_model=ApiResponse[None],
+             dependencies=[Depends(require(Role.AGENT))])
+def discard_draft(ticket_id: int, message_id: int, payload: NoteIn, s: SessionDep):
+    service.discard_draft(s, ticket_id, message_id, payload.note.strip())
+    return ok(None)
 
 
 @router.get("/{ticket_id}/drafts/{message_id}/versions", response_model=ApiResponse[list[AuditOut]])

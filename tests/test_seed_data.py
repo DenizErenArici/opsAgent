@@ -148,7 +148,7 @@ def test_each_ticket_has_one_customer_message_after_open():
 
 def test_all_categories_and_statuses_present():
     assert {t["category"] for t in data.tickets} == set(TicketCategory)
-    assert {t["status"] for t in data.tickets} == set(TicketStatus)
+    assert {t["status"] for t in data.tickets} == set(TicketStatus) - {TicketStatus.WITHDRAWN}  # sadece müşteri yapar
 
 
 def test_message_ids_unique():

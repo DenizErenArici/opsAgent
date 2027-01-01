@@ -149,7 +149,7 @@ describe('Eval izi', () => {
       latency_ms: 500, model: 'qwen3:8b', input_tokens: 10, output_tokens: 2, cost_usd: null }]
     mockApi({ '/me': me('VIEWER'), '/evals/reports/agent-1.json/cases/k01/0': { ...base, trace } })
     renderAt('/quality/traces/agent-1.json/k01/0', '/quality/traces/:report/:case/:repeat', <EvalTrace />)
-    expect(await screen.findByText('search_docs')).toBeInTheDocument()
+    expect(await screen.findByText('(search_docs)')).toBeInTheDocument()
     expect(screen.getByText('Plan sorusu')).toBeInTheDocument()
   })
 })

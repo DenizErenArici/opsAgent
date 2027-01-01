@@ -108,7 +108,8 @@ def test_approve_recorded(db):
     audit.set_actor(db, "onay@example.com")
     actions.approve(db, a.id, decided_by="onay@example.com")
     e = audit.history(db, "action", a.id)[-1]
-    assert (e.action, e.before, e.after["status"]) == (audit.ACTION_APPROVED, {"status": "PENDING"}, "EXECUTED")
+    assert (e.action, e.before, e.after) == (audit.ACTION_APPROVED, {"status": "PENDING"},
+                                              {"status": "EXECUTED", "tool": a.tool_name, "args": a.args})
     # Onaylanan işlemin kendisi de (talep durumu) aynı kişiyle kayıtta.
     assert audit.history(db, "ticket", a.args["ticket_id"])[-1].actor == "onay@example.com"
 
@@ -117,7 +118,8 @@ def test_reject_recorded_with_note(db):
     a = _proposal(db)
     actions.reject(db, a.id, decided_by="onay@example.com", note="gerek yok")
     e = audit.history(db, "action", a.id)[-1]
-    assert (e.action, e.after) == (audit.ACTION_REJECTED, {"status": "REJECTED", "note": "gerek yok"})
+    assert (e.action, e.after) == (audit.ACTION_REJECTED, {"status": "REJECTED", "note": "gerek yok",
+                                                                "tool": a.tool_name, "args": a.args})
 
 
 def test_article_update_recorded(client, db):

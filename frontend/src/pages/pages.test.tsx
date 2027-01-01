@@ -62,9 +62,11 @@ describe('RunDetail', () => {
     const ext = { ...action, tool_name: 'odeme__create_refund', target: 'odeme (odeme.example.com)', field: 'create_refund', old: '', external: true,
       new: 'receipt_no: DKN-42-01', decided_by: 'onay@example.com', decided_at: '2026-12-23T10:01:00Z' }
     mockApi({ '/me': me('APPROVER'), '/agent/runs/r1': (n: number) => run('WAITING_APPROVAL', {
+      external_tools: { odeme__create_refund: { server: 'Ödeme', tool: 'create_refund', description: 'Ödemeyi (ör. DKN-42-01) iade eder.' } },
       pending_actions: [n === 1 ? { ...ext, status: 'APPROVED' } : { ...ext, status: 'EXECUTED', result: 'IADE-0001' }] }) })
     renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
     expect(await screen.findByText('Dış sisteme gönderiliyor…')).toBeInTheDocument()
+    expect(screen.getByText('Yapılacak işlem').nextElementSibling).toHaveTextContent('Ödemeyi iade eder (create_refund)')
     expect(await screen.findByText('IADE-0001', {}, { timeout: 4000 })).toBeInTheDocument()
   })
 
@@ -96,7 +98,7 @@ describe('RunDetail', () => {
       latency_ms: ms, model: 'qwen3:8b', input_tokens: 100, output_tokens: 10, cost_usd: null })
     mockApi({ '/me': me('AGENT'), '/agent/runs/r1': run('DONE', { steps: [step(1, 1000), step(2, 3000)] }) })
     const { container } = renderAt('/agent/runs/r1', '/agent/runs/:id', <RunDetail />)
-    await screen.findByText('arac2')
+    await screen.findByText('(arac2)')
     const bars = [...container.querySelectorAll('rect[data-bar]')]
     expect(bars.map((b) => [b.getAttribute('x'), b.getAttribute('width')])).toEqual([['0', '250'], ['250', '750']])
   })

@@ -13,7 +13,7 @@ export interface Me {
   csrf_token: string | null
 }
 
-export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'RESOLVED'
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING' | 'RESOLVED' | 'WITHDRAWN'
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH'
 
 export type TicketChannel = 'SEED' | 'PANEL' | 'WIDGET'
@@ -90,7 +90,10 @@ export interface CrawlSource {
   pages_removed: number
 }
 
-export type RunStatus = 'RUNNING' | 'WAITING_APPROVAL' | 'DONE' | 'FAILED'
+export type RunStatus = 'RUNNING' | 'WAITING_APPROVAL' | 'DONE' | 'FAILED' | 'CANCELLED'
+
+/** Kim, ne zaman, neden (denetim kaydından). */
+export interface Stamp { by: string; at: string; note: string | null }
 
 export interface Step {
   step_no: number
@@ -110,12 +113,14 @@ export interface Action {
   run_id: string
   tool_name: string
   reason: string
-  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED' | 'UNKNOWN'
+  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'FAILED' | 'UNKNOWN' | 'CANCELLED' | 'UNDONE'
   decided_by: string | null
   decided_at: string | null
   decision_note: string | null
   external?: boolean  // kiracının kendi sisteminde (onaylı MCP aracı)
   result?: string | null
+  undoable?: boolean  // uygulandı ve panel içinden geri alınabilir
+  undone?: Stamp | null
   done_before?: string | null  // aynı dış işlem daha önce uygulanmış
   target: string
   field: string
@@ -137,6 +142,7 @@ export interface Run {
   created_at: string
   finished_at: string | null
   failure_code: string | null
+  cancelled?: Stamp | null
   started_by: string | null
   input_tokens: number | null
   output_tokens: number | null
@@ -206,7 +212,7 @@ export interface QueueItem {
   channel?: 'SEED' | 'PANEL' | 'WIDGET' | null
 }
 
-export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; rejected: number; pending: number }
+export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; undone: number; rejected: number; pending: number }
 
 export interface ToolUse { name: string; calls: number; median_ms: number | null; errors: number }
 
