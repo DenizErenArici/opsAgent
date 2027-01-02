@@ -58,7 +58,7 @@ def _login(anon_client, db, email="temsilci@example.com"):
 def test_panel_request_sets_actor(anon_client, db):
     t = _open_ticket(db)
     csrf = _login(anon_client, db)
-    r = anon_client.post(f"/tickets/{t.id}/update", data={"status": "IN_PROGRESS", "csrf_token": csrf})
+    r = anon_client.patch(f"/api/v1/tickets/{t.id}", json={"status": "IN_PROGRESS"}, headers={"X-CSRF-Token": csrf})
     assert r.status_code == 200
     e = audit.history(db, "ticket", t.id)[-1]
     assert (e.action, e.actor) == (audit.TICKET_UPDATED, "temsilci@example.com")
@@ -79,8 +79,8 @@ def test_failed_transition_leaves_no_audit(db):  # Review Focus 3
 
 
 def test_note_author_from_session(client, db):
-    r = client.post("/tickets/1/notes", data={"author": "Sahte", "body": "kim yazdı"}, headers={"HX-Request": "true"})
-    assert r.status_code == 200
+    r = client.post("/api/v1/tickets/1/messages", json={"kind": "INTERNAL_NOTE", "author": "Sahte", "body": "kim yazdı"})
+    assert r.status_code == 201
     m = db.scalars(select(TicketMessage).where(TicketMessage.body == "kim yazdı")).one()
     assert m.author == "sahip@example.com"
     e = audit.history(db, "message", m.id)[0]
@@ -123,9 +123,9 @@ def test_reject_recorded_with_note(db):
 
 
 def test_article_update_recorded(client, db):
-    r = client.post("/articles/1/edit", data={"title": "Yeni Başlık", "slug": "yeni-baslik", "kind": "HELP",
+    r = client.put("/api/v1/articles/1", json={"title": "Yeni Başlık", "slug": "yeni-baslik", "kind": "HELP",
                                               "status": "PUBLISHED", "body": "Gövde metni " * 10})
-    assert r.status_code in (200, 303)
+    assert r.status_code == 200
     e = audit.history(db, "article", 1)[-1]
     assert e.action == audit.ARTICLE_UPDATED and e.after["title"] == "Yeni Başlık" and e.before["title"] != "Yeni Başlık"
 

@@ -56,3 +56,18 @@ def test_invented_email_blocked():
 def test_customer_email_allowed():  # müşterinin kendi kaydındaki adres
     calls = [("get_customer_plan", {"email": "ayse@ornek.com"})]
     assert unknown_contacts("Faturalarınız ayse@ornek.com adresine gidiyor.", calls) == []
+
+
+@pytest.mark.parametrize("fake", ["destek@defterix.com", "tek@defterix.com.tr", "https://defterix.com",
+                                  "https://defterix.com.tr/yardim-formu", "https://defterix.co"])
+def test_look_alike_of_a_known_address_blocked(fake):
+    assert unknown_contacts(f"Lütfen {fake} adresine yazın.", DOCS) == [fake]
+
+
+def test_site_root_and_trailing_slash_of_a_known_page_allowed():
+    assert unknown_contacts("https://defterix.com.tr ve https://defterix.com.tr/yardim/ sayfalarına bakın.", DOCS) == []
+
+
+def test_address_at_the_end_of_a_line_is_recognised():
+    docs = [("search_docs", {"results": [{"text": "Adres: https://defterix.com.tr/iade\n\nSüre 14 gün."}]})]
+    assert unknown_contacts("https://defterix.com.tr/iade", docs) == []

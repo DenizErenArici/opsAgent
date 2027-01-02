@@ -1,7 +1,7 @@
 """Yüklenen dosyadan (başlık, paragraflar): Word, PDF, Markdown, düz metin, HTML. Çıktı makale gövdesiyle aynı
 biçimde: paragraflar arası boş satır (docs.split buna göre böler).
 
-Dosya güvenilmeyen girdidir: boyut, sayfa ve süre sınırı var; insanın görmeyip ajanın okuyacağı metin (Word'de
+Dosya güvenilmeyen girdidir: boyut, açılmış boyut, öge sayısı, sayfa ve süre sınırı var; resim hiç açılmaz; insanın görmeyip ajanın okuyacağı metin (Word'de
 gizli yazı, HTML'de gizli öğe ve yorum, Markdown yorumu, sıfır genişlikli karakterler) atılır.
 shortcut: beyaz renkli yazı ve PDF'te görünmez katman atılmaz; insan önizlemede ve taslakta görür, sonra yayınlar.
 """
@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import zipfile
 from pathlib import Path, PurePath
 from xml.etree import ElementTree as ET
@@ -20,7 +21,10 @@ from app.rag import html_text
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_XML = 20 * 1024 * 1024  # Word zip'inden açılan tek parça (zip bombası)
+MAX_TAGS = 500_000  # etiket + öznitelik: 20 KB'lık Word dosyası 5 milyon boş ögeye açılıp ~400 MB tutuyordu
 MAX_CHARS = 200_000
+WAIT = 30
+_SLOTS = threading.BoundedSemaphore(2)  # süreç başına aynı anda açılan dosya: bellek en çok iki dosyalık
 PDF_TIMEOUT = 20
 TYPES = {".docx", ".pdf", ".md", ".markdown", ".txt", ".html", ".htm"}
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -41,6 +45,15 @@ class FileTextError(AppError):
 
 def read(name: str, data: bytes) -> tuple[str, str]:
     """(başlık, gövde). Başlık metinde bulunamazsa dosya adından."""
+    if not _SLOTS.acquire(timeout=WAIT):
+        raise FileTextError("Şu an çok dosya okunuyor; biraz sonra yeniden deneyin.")
+    try:
+        return _read(name, data)
+    finally:
+        _SLOTS.release()
+
+
+def _read(name: str, data: bytes) -> tuple[str, str]:
     suffix = PurePath(name).suffix.lower()
     if suffix not in TYPES:
         raise FileTextError("Bu dosya türü desteklenmiyor. Word (.docx), PDF, Markdown, düz metin ya da HTML yükleyin.")
@@ -51,7 +64,10 @@ def read(name: str, data: bytes) -> tuple[str, str]:
     elif suffix == ".pdf":
         title, body = "", _pdf(data)
     elif suffix in (".html", ".htm"):
-        title, body = html_text.extract(_decode(data))
+        text = _decode(data)
+        if text.count("<") + text.count("=") > MAX_TAGS:
+            raise FileTextError("HTML dosyası çok büyük.")
+        title, body = html_text.extract(text)
     else:
         title, body = _plain(_decode(data), markdown=suffix != ".txt")
     body = re.sub(r"\n{3,}", "\n\n", _INVISIBLE.sub("", body)).strip()
@@ -110,7 +126,7 @@ def _pdf(data: bytes) -> str:
 def _part(z: zipfile.ZipFile, name: str) -> ET.Element:
     with z.open(name) as f:
         raw = f.read(MAX_XML + 1)
-    if len(raw) > MAX_XML:
+    if len(raw) > MAX_XML or raw.count(b"<") + raw.count(b"=") > MAX_TAGS:
         raise FileTextError("Word dosyası çok büyük.")
     if b"<!DOCTYPE" in raw or b"\0" in raw[:200]:  # Word DTD yazmaz: varlık bombası denemesi
         raise FileTextError("Word dosyası okunamadı; dosya bozuk olabilir.")

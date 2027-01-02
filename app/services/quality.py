@@ -1,29 +1,20 @@
 """Kalite sayfası (Aşama 3): ajanın ölçümü. Eval raporları eval/reports altında (git dışı,
 python -m eval.agent_eval yazar); token ve maliyet kiracının agent_steps kayıtlarından."""
-import json
-from pathlib import Path
-
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.models.tables import AgentStep
+from app.services import eval_reports
 from app.services.eval_reports import case_set
 from app.services.overview import TZ
 
-REPORTS = Path(__file__).resolve().parents[2] / "eval" / "reports"
 COST_DAYS = 30
 
 
 def _reports() -> list[dict]:
     """Satırlı ajan raporları, en yeni önce. Bozuk dosya atlanır (yarım yazılmış olabilir)."""
-    out = []
-    for p in sorted(REPORTS.glob("agent-*.json"), reverse=True):
-        try:
-            r = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if "metrics" in r:
-            out.append(r | {"name": p.name})
+    out = [r | {"name": p.name} for p in sorted(eval_reports.REPORTS.glob("agent-*.json"), reverse=True)
+           if (r := eval_reports.load(p.name)) and "metrics" in r]
     return sorted(out, key=lambda r: r.get("created_at", ""), reverse=True)
 
 

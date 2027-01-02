@@ -74,3 +74,18 @@ def test_publish_draft(db):
     data = ArticleIn(slug=draft.slug, title=draft.title, body=draft.body,
                      kind=draft.kind, status=ArticleStatus.PUBLISHED)
     assert articles_service.update_article(db, draft.id, data).status == ArticleStatus.PUBLISHED
+
+
+def test_save_from_an_old_page_is_rejected(client, db):
+    from datetime import timedelta
+
+    from app.models.tables import Article
+    a = client.get("/api/v1/articles/1").json()["data"]
+    body = {k: a[k] for k in ("slug", "title", "kind", "status")}
+    ok = client.put("/api/v1/articles/1", json={**body, "body": "Ayşe'nin metni", "seen_updated_at": a["updated_at"]})
+    assert ok.status_code == 200
+    db.get(Article, 1).updated_at += timedelta(seconds=5)  # testte saat transaction içinde sabit
+    db.commit()
+    late = client.put("/api/v1/articles/1", json={**body, "body": "Ali'nin metni", "seen_updated_at": a["updated_at"]})
+    assert late.status_code == 409
+    assert client.get("/api/v1/articles/1").json()["data"]["body"] == "Ayşe'nin metni"

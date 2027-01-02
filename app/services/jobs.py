@@ -2,7 +2,7 @@
 aynı işi asla almaz ve birbirini beklemez (kilitli satırı atlayıp sıradakine geçer)."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, case, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models.enums import JobStatus
@@ -26,6 +26,9 @@ BACKOFF = timedelta(seconds=5)  # 1. hata 5 sn, 2. hata 10 sn sonra yeniden
 # öncelikte, sürekli ajan yükünde 112 indeksleme işi 2 dk boyunca hiç başlamadı (açlık).
 INTERACTIVE = {"agent_run", "agent_continue", "external_action", "severity"}
 AGING = timedelta(seconds=30)
+# Aynı anda en çok bu kadar tarama: bir tarama saatlerce sürebilir; hepsi birden başlarsa ajan işi bekler.
+MAX_CRAWLS = 2
+CRAWL_SLOTS = 727002  # danışma kilidi: iki worker aynı anda sayıp ikisi de yer var sanmasın
 
 
 def enqueue(s: Session, kind: str, payload: dict, run_after: datetime | None = None) -> Job:
@@ -43,17 +46,13 @@ def claim(s: Session, kinds: list[str]) -> Job | None:
     Dönen iş FAILED ise: denemesi bitmiş bayat iş kapatıldı; çalıştırılmaz, çağıran sonucunu işler
     (ör. bağlı run'ı FAILED yapar). None = alınacak iş yok."""
     now = datetime.now(timezone.utc)
-    job = s.scalar(
-        select(Job)
-        .where(Job.kind.in_(kinds), or_(
-            and_(Job.status == JobStatus.QUEUED, Job.run_after <= now),
-            # Worker iş ortasında öldüyse iş RUNNING'de takılı kalmasın.
-            and_(Job.status == JobStatus.RUNNING, Job.locked_at < now - STALE_AFTER),
-        ))
-        .order_by(case((Job.kind.in_(INTERACTIVE), 0), (Job.created_at < now - AGING, 0), else_=1),
-                  Job.id).limit(1)
-        .with_for_update(skip_locked=True)
-    )
+    job = _next(s, kinds, now)
+    if job is not None and job.kind == "crawl" and job.attempts < MAX_ATTEMPTS:
+        s.execute(select(func.pg_advisory_xact_lock(CRAWL_SLOTS)))
+        running = s.scalar(select(func.count()).select_from(Job).where(
+            Job.kind == "crawl", Job.status == JobStatus.RUNNING, Job.locked_at >= now - STALE_AFTER))
+        if running >= MAX_CRAWLS:
+            job = _next(s, [k for k in kinds if k != "crawl"], now)
     if job is None:
         return None
     if job.attempts >= MAX_ATTEMPTS:  # bayat ve hakkı bitmiş: bir daha denenmez
@@ -65,6 +64,20 @@ def claim(s: Session, kinds: list[str]) -> Job | None:
     job.attempts += 1
     s.flush()
     return job
+
+
+def _next(s: Session, kinds: list[str], now: datetime) -> Job | None:
+    return s.scalar(
+        select(Job)
+        .where(Job.kind.in_(kinds), or_(
+            and_(Job.status == JobStatus.QUEUED, Job.run_after <= now),
+            # Worker iş ortasında öldüyse iş RUNNING'de takılı kalmasın.
+            and_(Job.status == JobStatus.RUNNING, Job.locked_at < now - STALE_AFTER),
+        ))
+        .order_by(case((Job.kind.in_(INTERACTIVE), 0), (Job.created_at < now - AGING, 0), else_=1),
+                  Job.id).limit(1)
+        .with_for_update(skip_locked=True)
+    )
 
 
 def beat(s: Session, job_id: int) -> None:

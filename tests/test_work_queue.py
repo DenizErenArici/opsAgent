@@ -122,3 +122,25 @@ def test_other_tenant_is_invisible(as_role, db):
     c = as_role("OWNER")
     assert ("draft", str(draft_id)) not in _board(c)
     assert c.put(f"/api/v1/queue/draft/{draft_id}/claim", json={}).status_code == 404
+
+
+def test_proposals_are_described_without_a_query_each(db):
+    from sqlalchemy import event
+
+    from app.models.tables import Customer
+    run = _run(db, RunStatus.WAITING_APPROVAL)
+    tickets = list(db.scalars(select(Ticket).where(Ticket.status == TicketStatus.OPEN).limit(8)))
+    for t in tickets:
+        db.add(PendingAction(run_id=run.id, tool_name="update_ticket_status", args={"ticket_id": t.id, "status": "RESOLVED"}, reason="x"))
+    for cid in db.scalars(select(Customer.id).limit(8)).all():
+        db.add(PendingAction(run_id=run.id, tool_name="change_customer_plan", args={"customer_id": cid, "plan_code": "PRO"}, reason="x"))
+    db.commit()
+    db.expunge_all()
+    reads = []
+    listen = lambda conn, cur, sql, *a: reads.append(sql) if sql.lstrip().startswith("SELECT") else None  # noqa: E731
+    event.listen(db.bind, "before_cursor_execute", listen)
+    try:
+        rows = work_queue.items(db, runs=False)
+    finally:
+        event.remove(db.bind, "before_cursor_execute", listen)
+    assert sum(r["kind"] == "action" and "→" in r["detail"] for r in rows) == 16 and len(reads) <= 4

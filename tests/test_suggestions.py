@@ -87,3 +87,14 @@ def test_first_message_is_not_a_reply(db, make):
     # WAITING ama ekip hiç cevap yazmamış: "müşteri yanıt verdi" yanlış olur, iş taslaktır.
     t = make(status="WAITING", kinds=["CUSTOMER"])
     assert _got(db) == [("draft", t.id)]
+
+
+@pytest.mark.parametrize("number", ["DKN-1", True, 2**40, None, [1]])
+def test_external_ticket_id_that_is_not_ours_does_not_break_the_box(db, make, number):
+    t = make(priority="HIGH")
+    run = AgentRun(question="q", model="m")
+    db.add(run)
+    db.flush()
+    db.add(PendingAction(run_id=run.id, tool_name="odeme__refund", args={"ticket_id": number}, reason="r", external={"server": "x"}))
+    db.flush()
+    assert _got(db) == [("draft", t.id)]

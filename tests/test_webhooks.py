@@ -222,3 +222,18 @@ def test_dns_failure_retries_not_fails(db, monkeypatch):
     webhooks.deliver(db, {"delivery_id": str(d.id)}, now=NOW)  # gerçek gönderim yolu; ağa çıkmadan çözmede düşer
     assert d.status == DeliveryStatus.PENDING and d.attempts == 1 and "çözülemedi" in d.last_error
     assert d.next_attempt_at == NOW + timedelta(seconds=60) and len(_webhook_jobs(db, d.id)) == 2
+
+
+def test_receiver_response_body_is_not_read(monkeypatch):
+    """Alıcı sonsuz cevap gönderse de sadece durum kodu okunur."""
+    import socket
+
+    from app.core import egress
+
+    def endless():
+        raise AssertionError("gövde okundu")
+        yield b""
+    monkeypatch.setattr(socket, "getaddrinfo", lambda h, p, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", p))])
+    monkeypatch.setattr(egress, "_client", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=endless()))))
+    r = webhooks._post("https://hooks.example.com/", content=b"{}")
+    assert r.status_code == 200 and r.is_closed

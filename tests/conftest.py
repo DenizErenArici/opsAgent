@@ -158,12 +158,10 @@ def _principal_override(db):
 
 @pytest.fixture
 def client(db):
-    from app.api.deps import check_csrf, get_session
+    from app.api.deps import get_session
     from app.main import app
 
     app.dependency_overrides[get_session] = _principal_override(db)
-    # CSRF ayrı test edilir (test_web_security, gerçek oturumla); buradaki testler panel davranışına bakar.
-    app.dependency_overrides[check_csrf] = lambda: None
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

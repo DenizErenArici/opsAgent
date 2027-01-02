@@ -190,3 +190,17 @@ def test_reply_kept_when_agent_quota_full(anon_client, db, mailer, monkeypatch):
     assert _reply(anon_client, path, "Dekontu gönderdim.").status_code == 303
     bodies = db.scalars(select(TicketMessage.body).where(TicketMessage.ticket_id == t.id)).all()
     assert "Dekontu gönderdim." in bodies
+
+
+def test_status_after_customer_reply_does_not_ask_for_a_reply(anon_client, db, mailer):
+    path, ticket = _track(db, mailer)
+    ticket.status = "WAITING"
+    db.add(TicketMessage(ticket_id=ticket.id, kind=MessageKind.REPLY, author="onay@example.com", body="Dekont?",
+                         created_at=NOW + timedelta(minutes=1)))
+    db.commit()
+    assert "Sizden yanıt bekleniyor" in anon_client.get(path).text
+    db.add(TicketMessage(ticket_id=ticket.id, kind=MessageKind.CUSTOMER, author="Ayşe", body="Ekte",
+                         created_at=NOW + timedelta(minutes=2)))
+    db.commit()
+    page = anon_client.get(path).text
+    assert "Yanıtınız alındı" in page and "Sizden yanıt bekleniyor" not in page

@@ -146,3 +146,30 @@ def test_widget_ticket_opening_message_visible_in_panel_and_once_on_tracking(ano
     assert [m.body for m in first] == ["İlk mesaj metni 7c1."] and first[0].author == "Ayşe"
     page = anon_client.get(f"/t/defterix/{raw}").text
     assert page.count("İlk mesaj metni 7c1.") == 1
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_mail_goes_out_after_commit_and_its_failure_keeps_the_ticket(anon_client, db, cfg, mailer, monkeypatch, known):
+    """SMTP hatası müşterinin talebini geri almamalı."""
+    from app.services import auth
+
+    class Down:
+        def send(self, *a, **k):
+            raise OSError("SMTP kapalı")
+    monkeypatch.setattr(auth, "get_mailer", lambda: Down())
+    email = db.scalars(select(Customer).order_by(Customer.id)).first().email if known else "yeni@example.com"
+    before = _subs(db)
+    assert _post(anon_client, cfg.public_key, _form(email, subject="Posta kapalı 5d1")).status_code == 200
+    assert _subs(db) == before + 1
+
+
+def test_verify_link_works_when_mail_is_down(anon_client, db, cfg, mailer, monkeypatch):
+    from app.services import auth
+    _post(anon_client, cfg.public_key, _form("yeni@example.com"))
+    link = re.search(r"https?://[^/\s]+(/w/\S+)", mailer.sent[-1][2]).group(1)
+
+    class Down:
+        def send(self, *a, **k):
+            raise OSError("SMTP kapalı")
+    monkeypatch.setattr(auth, "get_mailer", lambda: Down())
+    assert anon_client.get(link, follow_redirects=False).status_code == 303

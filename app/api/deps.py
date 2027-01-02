@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from app.core.auth import Principal, bind_principal
 from app.core.db import SessionLocal
 from app.core.errors import ForbiddenError
-from app.core.netsec import same_token
 from app.models.enums import ROLE_RANK, Role
 
 
@@ -63,15 +62,3 @@ def forbid_signup(request: Request) -> None:
     sadece bizim örnek şirketlerimiz (SEED) ve demo görür; kayıtla gelen şirket başkasının verisini görmesin."""
     if request.state.principal.tenant_kind == "SIGNUP":
         raise ForbiddenError("Bu şirkette ölçüm koşulmadı.")
-
-
-async def check_csrf(request: Request, s: SessionDep) -> None:
-    """Panelde durum değiştiren istek: form alanı csrf_token ya da başlık X-CSRF-Token (HTMX),
-    oturumun token'ına eşit olmalı. Başka site formu gönderebilir ama bu değeri okuyamaz.
-    Panel router'ının dependency'si; SessionDep'e bağlı: önce kimlik çözülür (principal hazır). API'de
-    aynı kontrol bind_principal'da (çerezli API isteği, sadece başlık; anahtarlı istekte gerekmez)."""
-    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
-        return
-    got = request.headers.get("x-csrf-token") or (await request.form()).get("csrf_token")
-    if not same_token(request.state.principal.csrf_token, got):
-        raise ForbiddenError("Form süresi dolmuş. Sayfayı yenileyip tekrar deneyin.")

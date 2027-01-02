@@ -213,3 +213,19 @@ def test_write_answer_survives_a_failing_disconnect(server, monkeypatch):
         raise httpx2.ReadError("kapanış")
     monkeypatch.setattr(mcp_client, "_open", _bad_close)
     assert mcp_client.send_write(EP, "get_payments", {"customer_id": 5}, key="k") == ("done", "ödemeler 5")
+
+
+async def _endless():
+    while True:
+        yield b"x" * 100_000
+
+
+@pytest.mark.parametrize("response", [
+    lambda: httpx2.Response(200, content=_endless()),
+    lambda: httpx2.Response(200, headers={"content-encoding": "gzip"}, content=__import__("gzip").compress(b"x"))])
+def test_huge_or_compressed_answer_is_refused(response):
+    seen = []
+    inner = httpx2.MockTransport(lambda r: seen.append(r.headers["accept-encoding"]) or response())
+    with pytest.raises(UnsafeUrl):
+        _send(PinnedTransport(inner, resolve=fake_resolve("93.184.216.34")), "https://billing.example.com/mcp")
+    assert seen == ["identity"]

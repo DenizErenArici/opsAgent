@@ -82,8 +82,10 @@ def _fail(d: WebhookDelivery, error: str) -> None:
 
 
 def _post(url: str, *, follow_redirects: bool = False, **kw) -> httpx.Response:
-    """Gerçek gönderim: IP sabitlemeli (egress.safe_request), yönlendirme izlenmez."""
-    return safe_request("POST", url, max_redirects=0, **kw)
+    """Gerçek gönderim: IP sabitlemeli (egress.safe_request), yönlendirme izlenmez, cevabın gövdesi okunmaz."""
+    r = safe_request("POST", url, max_redirects=0, **kw)
+    r.close()
+    return r
 
 
 def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = None) -> None:

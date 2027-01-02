@@ -6,7 +6,7 @@
     "articles": "Makaleler",
     "audit": "Denetim kaydı",
     "logout": "Çıkış",
-    "oldPanel": "Eski panel",
+    "switchCompany": "Şirket değiştir",
     "main": "Ana menü",
     "ops": "Operasyon",
     "knowledge": "Bilgi",
@@ -53,7 +53,8 @@
     "copied": "Kopyalandı",
     "loadFailed": "Yüklenemedi",
     "retry": "Tekrar dene",
-    "more": "Diğer işlemler"
+    "more": "Diğer işlemler",
+    "tooLarge": "Gönderilen veri çok büyük."
   },
   "status": {
     "OPEN": "Açık",

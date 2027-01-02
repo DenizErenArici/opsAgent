@@ -51,20 +51,6 @@ def action_out(s: Session, a: PendingAction) -> ActionOut:
                      created_at=a.created_at, **desc)
 
 
-def _total(values):
-    """Bilinen değerlerin toplamı; hiç bilinen yoksa None (0 değil: 'bedava' ile 'bilinmiyor' ayrı)."""
-    known = [v for v in values if v is not None]
-    return sum(known) if known else None
-
-
-def _cost_total(steps):
-    """Model çağrısı olan (token'ı kayıtlı) bir adımın maliyeti bilinmiyorsa toplam da bilinmiyor:
-    fiyatı tabloda olmayan Gemini adımı + Ollama 0 = "$0" görünmesin (DECISIONS #21)."""
-    if any(st.input_tokens is not None and st.cost_usd is None for st in steps):
-        return None
-    return _total(st.cost_usd for st in steps)
-
-
 def run_out(s: Session, run: AgentRun) -> RunOut:
     pending = s.scalars(select(PendingAction).where(PendingAction.run_id == run.id)
                         .order_by(PendingAction.created_at)).all()
@@ -74,9 +60,9 @@ def run_out(s: Session, run: AgentRun) -> RunOut:
                   started_by=run.started_by, ticket_id=run.target_ticket_id,
                   failure_code=run.failure_code,
                   cancelled=audit.stamp(s, "run", run.id, audit.RUN_CANCELLED) if run.status == RunStatus.CANCELLED else None,
-                  input_tokens=_total(st.input_tokens for st in run.steps),
-                  output_tokens=_total(st.output_tokens for st in run.steps),
-                  cost_usd=_cost_total(run.steps),
+                  input_tokens=traces.total(st.input_tokens for st in run.steps),
+                  output_tokens=traces.total(st.output_tokens for st in run.steps),
+                  cost_usd=traces.cost_total((st.input_tokens, st.cost_usd) for st in run.steps),
                   steps=[StepOut.model_validate(st) for st in run.steps],
                   pending_actions=[action_out(s, a) for a in pending],
                   signals=[Signal(**x) for x in traces.signals(run.steps, [(a.tool_name, a.status) for a in pending],

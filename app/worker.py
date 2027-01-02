@@ -58,6 +58,8 @@ def _fail_run(s: Session, payload: dict, error: str | None) -> None:
     """Ajan işi denemelerini bitirdiyse run "çalışıyor"da takılı kalmasın."""
     if "action_id" in payload:
         external_actions.give_up(s, payload, error)
+    if "source_id" in payload:
+        crawler.give_up(s, payload, error)
     if "run_id" not in payload:
         return
     run = actions.lock_run(s, uuid.UUID(payload["run_id"]))  # bu arada vazgeçildiyse üstüne yazılmasın
@@ -114,6 +116,8 @@ def run_once(scope: Callable[[], AbstractContextManager[Session]] = SessionLocal
 
     with scope() as s:
         job = s.get(Job, job_id, with_for_update=True)
+        if job is None:  # iş sürerken silindi (süresi dolan demo şirketi): yazılacak sonuç yok
+            return True
         if job.status != JobStatus.RUNNING or job.attempts != attempt:
             # Bu deneme MAX_RUNTIME'ı aştı, iş başka worker'a geçti (ya da kapandı): sonucu artık bizim değil.
             logger.warning("iş %s: geç döndü (deneme %d, şimdiki %d); sonuç yazılmadı",
@@ -172,7 +176,12 @@ def serve(concurrency: int, stop: threading.Event) -> list[threading.Thread]:
     def loop():
         while not stop.is_set():
             _maybe_housekeeping()
-            if not run_once():
+            try:
+                busy = run_once()
+            except Exception:  # noqa: BLE001 — iş alınırken/yazılırken veritabanı koptu: iş parçacığı ölmesin
+                logger.exception("worker döngüsü hata verdi; yeniden denenecek")
+                busy = False
+            if not busy:
                 stop.wait(POLL_SECONDS)
 
     threads = [threading.Thread(target=loop, name=f"worker-{i}") for i in range(concurrency)]

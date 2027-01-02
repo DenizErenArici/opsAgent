@@ -1,5 +1,5 @@
 """Kiracı yalıtımı matrisi (Aşama 1a): kiracı 1 (Defterix) oturumu, kiracı 2'nin (Rezervix) kayıtlarına
-hiçbir yoldan ulaşamaz. Her yol: API, ajan aracı, MCP aracı, panel sayfası.
+hiçbir yoldan ulaşamaz. Her yol: API (panel de bunu kullanır), ajan aracı, MCP aracı.
 
 Review Focus 5: başka kiracının kaydı için cevap, var olmayan bir kayıtla AYNI olmalı (id'yi
 değiştirince birebir). "Yetkin yok" (403) demek kaydın var olduğunu sızdırırdı.
@@ -16,10 +16,9 @@ from sqlalchemy import func, select
 
 from app.agent.tools import TOOLS, build_tools
 from app.core.tenancy import set_tenant
-from app.models.enums import ActionStatus, MessageKind
-from app.models.tables import AgentRun, Article, Customer, Job, PendingAction, Ticket, TicketMessage
+from app.models.enums import ActionStatus
+from app.models.tables import AgentRun, Article, Customer, Job, PendingAction, Ticket
 from app.services import docs
-from app.services import tickets as tickets_service
 from seed.rezervix import ID_OFFSET
 
 REZ = ID_OFFSET + 1  # Rezervix'in ilk talebi, müşterisi ve makalesi
@@ -269,91 +268,3 @@ def test_mcp_hides_other_tenant(db, monkeypatch, name, args):
 
     a, b = asyncio.run(call(REZ)), asyncio.run(call(MISSING))
     assert '"error"' in a and _same(a, REZ, b, MISSING)
-
-
-# --- Panel -------------------------------------------------------------------------------------
-
-PANEL = [  # (yöntem, yol, form)
-    ("GET", "/tickets/{id}", None),
-    ("POST", "/tickets/{id}/update", {"status": "RESOLVED", "priority": ""}),
-    ("POST", "/tickets/{id}/notes", {"author": "Elif", "body": "not"}),
-    ("GET", "/articles/{id}", None),
-    ("GET", "/articles/{id}/edit", None),
-    ("POST", "/articles/{id}/edit", {"title": "X", "slug": "x-izolasyon", "kind": "HELP", "status": "DRAFT",
-                                     "body": "Y"}),
-]
-
-
-@pytest.mark.parametrize(("method", "path", "form"), PANEL)
-def test_panel_hides_other_tenant(client, db, method, path, form):
-    a = client.request(method, path.format(id=REZ), data=form)
-    b = client.request(method, path.format(id=MISSING), data=form)
-    assert a.status_code == 404 and _same(a.text, REZ, b.text, MISSING)
-    assert _exists_in_rez(db, path)
-
-
-@pytest.mark.parametrize(("method", "path", "form"), [
-    ("GET", "/agent/runs/{id}", None),
-    ("POST", "/agent/actions/{id}/approve", {}),
-    ("POST", "/agent/actions/{id}/reject", {"note": "gerek yok"}),
-])
-def test_panel_agent_hides_other_tenant(client, db, rez, method, path, form):
-    key = "run" if "runs" in path else "action"
-    missing = uuid.uuid4()
-    a = client.request(method, path.format(id=rez[key]), data=form)
-    b = client.request(method, path.format(id=missing), data=form)
-    assert a.status_code == 404 and _same(a.text, rez[key], b.text, missing)
-    assert _pending_status(db, rez["action"]) == ActionStatus.PENDING
-
-
-PANEL_LISTS = {("GET", "/tickets"), ("GET", "/articles"), ("GET", "/plans"), ("GET", "/agent")}
-PANEL_CREATE = {("POST", "/agent/runs"), ("POST", "/articles/new")}
-PANEL_NO_DATA = {("GET", "/"), ("GET", "/articles/new")}  # yönlendirme ve boş form: kayıt göstermez
-
-
-def test_panel_lists_show_only_own_tenant(client, rez):
-    tickets = client.get("/tickets", params={"q": "randevu"}).text
-    assert f"#{REZ}" not in tickets
-    assert "Temel" not in client.get("/plans").text and "149" not in client.get("/plans").text
-    assert f"/articles/{REZ}" not in client.get("/articles").text
-    assert str(rez["action"]) not in client.get("/agent").text and str(rez["run"]) not in client.get("/agent").text
-
-
-def test_panel_creates_rows_in_own_tenant(client, db):
-    r = client.post("/agent/runs", data={"question": "açık talepleri listele"}, follow_redirects=False)
-    run_id = uuid.UUID(r.headers["location"].rsplit("/", 1)[1])
-    client.post("/articles/new", data={"title": "Panel yeni", "slug": "panel-izolasyon", "kind": "HELP",
-                                       "status": "DRAFT", "body": "Metin"}, follow_redirects=False)
-    article = db.scalar(select(Article).where(Article.slug == "panel-izolasyon"))
-    assert (db.get(AgentRun, run_id).tenant_id, article.tenant_id) == (1, 1)
-
-
-@pytest.mark.parametrize("action", ["edit", "approve"])
-def test_panel_draft_of_other_tenant_hidden(client, db, action):
-    set_tenant(db, 2)
-    draft_id = tickets_service.add_message(db, REZ, kind=MessageKind.DRAFT, author="OpsAgent", body="rez taslağı").id
-    db.commit()
-    set_tenant(db, 1)
-    form = {"body": "ele geçirildi"}
-    a = client.post(f"/tickets/{REZ}/drafts/{draft_id}/{action}", data=form)
-    b = client.post(f"/tickets/{MISSING}/drafts/{MISSING}/{action}", data=form)
-    assert a.status_code == 404 and _same(a.text.replace(str(REZ), "<id>"), draft_id, b.text, MISSING)
-    set_tenant(db, 2)
-    m = db.get(TicketMessage, draft_id)
-    assert (m.kind, m.body) == (MessageKind.DRAFT, "rez taslağı")
-    set_tenant(db, 1)
-
-
-def test_matrix_covers_all_panel_routes():
-    # Panel yolları şemada yok (include_in_schema=False): router'dan okunur. Yeni sayfa matrise girmezse kırmızı.
-    from fastapi.routing import APIRoute
-
-    from app.web.routes import router
-
-    def norm(p):
-        return re.sub(r"\{[^}]+\}", "{id}", re.sub(r"/(approve|reject)$", "/{decision}", p))
-
-    routes = {(m, norm(r.path)) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
-    covered = ({(m, norm(p)) for m, p, _ in PANEL} | {("GET", "/agent/runs/{id}"), ("POST", "/agent/actions/{id}/{id}")}
-               | {("POST", "/tickets/{id}/drafts/{id}/edit"), ("POST", "/tickets/{id}/drafts/{id}/{id}")})  # approve -> {decision}
-    assert routes - covered - PANEL_LISTS - PANEL_CREATE - PANEL_NO_DATA == set()

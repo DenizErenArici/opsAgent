@@ -9,7 +9,7 @@ from app.core.tenancy import set_tenant
 from app.models.enums import ArticleKind, ArticleSource, ArticleStatus, JobStatus
 from app.models.tables import Article, CrawlSource, Job
 from app.schemas.article import ArticleIn
-from app.services import articles, crawler
+from app.services import articles, crawler, jobs
 
 NOW = datetime(2026, 12, 26, 10, 0, tzinfo=timezone.utc)
 BASE = "https://help.example.com"
@@ -194,8 +194,7 @@ def test_http_fetch_size_cap_and_content_type(monkeypatch):
     monkeypatch.setattr(crawler, "safe_request", fake)
     assert crawler.http_fetch("https://help.example.com/big")[:3] == (413, "text/html", "")
     assert crawler.http_fetch("https://help.example.com/ok") == (200, "text/html", "<p>ğ</p>", "https://help.example.com/ok")
-    assert sent["headers"]["user-agent"].startswith("OpsAgentBot") and sent["stream"] is True
-
+    assert sent["headers"]["user-agent"].startswith("OpsAgentBot")
 
 
 # ---------- İnceleme düzeltmeleri (5c code-review) ----------
@@ -309,18 +308,6 @@ def test_crawled_article_status_change_with_crlf_body(db):
     assert a.status == ArticleStatus.DRAFT and "\r" not in a.body
 
 
-def test_jinja_form_readonly_and_status_change_with_crlf(client, db):
-    src = source(db, max_depth=1)
-    run(db, src, linked_site())
-    a = crawled(db)[f"{BASE}/fatura.html"]
-    page_html = client.get(f"/articles/{a.id}/edit").text
-    assert "Yardım merkezinden tarandı" in page_html and page_html.count("readonly") == 3
-    r = client.post(f"/articles/{a.id}/edit", data={"title": a.title, "slug": a.slug, "kind": "HELP", "status": "DRAFT",
-                                                    "body": a.body.replace("\n", "\r\n")}, follow_redirects=False)
-    assert r.status_code == 303
-    assert a.status == ArticleStatus.DRAFT
-
-
 def test_crawl_does_not_lock_source_row(postgres):
     """Denetim (28 Aralık): tarama sürerken sahip ayarları kaydedebilsin. Eskiden tarama kaynak satırını
     transaction sonuna kadar FOR UPDATE ile tutuyordu; kaydetme taramanın bitmesini (2 saate kadar) bekliyordu.
@@ -386,3 +373,26 @@ def test_redirect_that_drops_the_trailing_slash_stays_in_scope(db):
         f"{BASE}/helpdesk": (200, HTML, page("Başka", "kapsam dışı")),
     }))
     assert set(crawled(db)) == {f"{BASE}/help", f"{BASE}/help/a"}
+
+
+def test_abandoned_crawl_shows_error_and_keeps_the_weekly_chain(db):
+    from app import worker
+    src = source(db, interval_days=7)
+    job = jobs.enqueue(db, "crawl", {"source_id": src.id})
+    job.status = JobStatus.FAILED
+    db.flush()
+    worker._fail_run(db, job.payload, "RuntimeError: bellek")
+    assert src.last_status == "FAILED" and "bellek" in src.last_error
+    (nxt,) = jobs_of(db, "crawl")
+    assert nxt.run_after > datetime.now(timezone.utc) + timedelta(days=6)
+
+
+def test_stacked_compression_is_refused(monkeypatch):
+    """İki kat gzip: birkaç yüz bayt yüzlerce MB olur ve ilk parça boyut sınırından önce belleğe açılır."""
+    import gzip
+
+    import httpx
+    body = gzip.compress(gzip.compress(b"a" * 1_000_000))
+    monkeypatch.setattr(crawler, "safe_request", lambda *a, **k: httpx.Response(
+        200, headers={"content-type": "text/html", "content-encoding": "gzip, gzip"}, stream=httpx.ByteStream(body)))
+    assert crawler.http_fetch("https://help.example.com/")[:3] == (413, "text/html", "")

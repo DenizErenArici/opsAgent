@@ -43,15 +43,14 @@ class ForbiddenError(AppError):
 
 
 class AuthRequired(AppError):
-    """Kimlik yok ya da geçersiz. API: 401; panel: giriş sayfasına yönlendirme (location)."""
+    """Kimlik yok ya da geçersiz. API 401 döner; panel giriş sayfasına gider (frontend/src/api.ts)."""
     code = "UNAUTHORIZED"
     status = 401
-    location = "/login"
 
 
 class TenantRequired(AuthRequired):
-    """Oturum var ama şirket seçilmemiş (birden fazla üyelik)."""
-    location = "/select-tenant"
+    """Oturum var ama şirket seçilmemiş (birden fazla üyelik). Panel şirket seçimine gider."""
+    code = "TENANT_REQUIRED"
 
 
 class InvalidInputError(AppError):

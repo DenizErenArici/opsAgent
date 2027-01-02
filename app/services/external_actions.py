@@ -39,6 +39,8 @@ def _sender(s: Session, a: PendingAction) -> Callable[[], tuple[str, str]] | Non
 
 
 def _locked(s: Session, action_id: uuid.UUID) -> PendingAction | None:
+    # Önce run (actions.lock_run'daki sıra): _close sonunda run'ı da kilitler; ters sıra "Vazgeç" ile kilitlenirdi.
+    actions.lock_run(s, s.scalar(select(PendingAction.run_id).where(PendingAction.id == action_id)))
     return s.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update()
                     .execution_options(populate_existing=True))
 
@@ -66,11 +68,11 @@ def execute(s: Session, payload: dict) -> None:
     if a is None or a.status != ActionStatus.APPROVED:
         return
     if a.sent_at is not None:  # önceki deneme gönderirken öldü
-        _close(s, a, ActionStatus.UNKNOWN, INTERRUPTED)
+        _close(s, _locked(s, a.id), ActionStatus.UNKNOWN, INTERRUPTED)
         return
     send = _sender(s, a)
     if send is None:
-        _close(s, a, ActionStatus.FAILED, "Hedef (bağlantı, araç ya da iletme kuralı) onaydan sonra değişmiş; istek gönderilmedi.")
+        _close(s, _locked(s, a.id), ActionStatus.FAILED, "Hedef (bağlantı, araç ya da iletme kuralı) onaydan sonra değişmiş; istek gönderilmedi.")
         return
     # Ayrı transaction: işaret, çağrıdan önce kalıcı olmalı; yoksa ölen worker'ın izi kalmaz.
     with agent_runs.own_tx(s) as own:

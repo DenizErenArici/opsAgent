@@ -12,6 +12,7 @@ from collections import Counter
 
 MAX_PAGES = 200
 MAX_OUT = 1_000_000
+MAX_STREAM = 10_000_000  # açılmış tek akış (bir sayfanın içeriği); pypdf'in varsayılanı 75 MB
 _ITEM = re.compile(r"^([•▪●◦‣·*–-]\s|\d{1,2}[.)]\s)")
 _END = (".", "!", "?", ":", ";", "…")
 
@@ -62,8 +63,10 @@ def paragraphs(pages: list[str]) -> list[str]:
 
 
 def main() -> None:
-    from pypdf import PdfReader
+    from pypdf import PdfReader, overwrite_configuration
     from pypdf.errors import PyPdfError
+    overwrite_configuration(**{f"{f}_maximum_output_length": MAX_STREAM for f in (
+        "zlib", "lzw", "run_length", "ascii85", "brotli", "array_based_stream")})
     try:
         reader = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
         if reader.is_encrypted:

@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { Activity, BookOpen, Bot, ChevronRight, ChevronsUpDown, FileSpreadsheet, Gauge, Globe, Inbox, Languages, LayoutDashboard, ListChecks, LogOut, Mail, MailOpen, Menu as MenuIcon, MessageSquare, PanelsTopLeft, Plug, ScrollText, SunMoon, Tags, Users, Webhook, X } from 'lucide-react'
+import { Activity, BookOpen, Bot, Building2, ChevronRight, ChevronsUpDown, FileSpreadsheet, Gauge, Globe, Inbox, Languages, LayoutDashboard, ListChecks, LogOut, Mail, MailOpen, Menu as MenuIcon, MessageSquare, Plug, ScrollText, SunMoon, Tags, Users, Webhook, X } from 'lucide-react'
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router'
@@ -113,7 +113,7 @@ function Account() {
             <Menu.Popup className={cn(menuPopup, 'w-56')}>
               <Menu.Item className={menuItem} onClick={switchLang}><Languages strokeWidth={1.5} />{t('nav.language')}</Menu.Item>
               <Menu.Item className={menuItem} onClick={nextTheme} closeOnClick={false}><SunMoon strokeWidth={1.5} />{t('nav.theme', { mode: t(`theme.${theme}`) })}</Menu.Item>
-              <Menu.Item className={menuItem} onClick={() => window.location.assign('/tickets')}><PanelsTopLeft strokeWidth={1.5} />{t('nav.oldPanel')}</Menu.Item>
+              <Menu.Item className={menuItem} onClick={() => window.location.assign('/select-tenant')}><Building2 strokeWidth={1.5} />{t('nav.switchCompany')}</Menu.Item>
               <Menu.Separator className="my-1 h-px bg-line" />
               <Menu.Item className={menuItem} onClick={() => logout.current?.requestSubmit()}><LogOut strokeWidth={1.5} />{t('nav.logout')}</Menu.Item>
             </Menu.Popup>

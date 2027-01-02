@@ -15,7 +15,7 @@ from app.core.auth import Principal
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.models.enums import ActionStatus, MessageKind, Priority, RunStatus, TicketStatus
 from app.models.tables import AgentRun, PendingAction, Ticket, TicketMessage, WorkClaim
-from app.services import actions
+from app.services import actions, customers
 
 LIMIT = 100
 FAILED_WINDOW = timedelta(days=7)  # eski başarısız görev iş değil, geçmiş
@@ -53,14 +53,17 @@ def _actions(s: Session, tk: tuple, limit: int) -> list[dict]:
     arg = PendingAction.args["ticket_id"].astext
     number = case((arg.regexp_match(r"^\d{1,18}$"), cast(arg, BigInteger)))
     urgency = case((PendingAction.status == ActionStatus.UNKNOWN, 0), else_=URGENCY)  # dışarıda yapılmış olabilir
-    rows = s.execute(select(PendingAction, urgency, Ticket.id, Ticket.channel, Ticket.priority)
+    # Talep satır olarak gelir: describe() aynı oturumda s.get ile sorgusuz bulur. Müşteri ve planı da toplu okunur.
+    rows = s.execute(select(PendingAction, urgency, Ticket)
                      .join(AgentRun, AgentRun.id == PendingAction.run_id)
                      .outerjoin(Ticket, Ticket.id == func.coalesce(AgentRun.target_ticket_id, number))
                      .where(_open_actions(), *tk).order_by(urgency, PendingAction.created_at).limit(limit)).all()
+    owners = customers.with_plans(s, {a.args["customer_id"] for a, *_ in rows if a.tool_name == "change_customer_plan"})
     out = []
-    for a, urgent, *ticket in rows:
+    for a, urgent, t in rows:
+        ticket = (t.id, t.channel, t.priority) if t else (None, None, None)
         try:
-            d = actions.describe(s, a)
+            d = actions.describe(s, a, owners)
             title, detail = d["target"], f"{d['field']}: " + (f"{d['old']} → {d['new']}" if d["old"] else d["new"])
         except NotFoundError:  # hedef silinmiş olabilir; kuyrukta yine görünsün
             title, detail = a.tool_name, str(a.args)

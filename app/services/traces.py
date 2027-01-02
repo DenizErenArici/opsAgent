@@ -125,9 +125,17 @@ def _flagged():
     )
 
 
-def _total(values):
+def total(values):
+    """Bilinen değerlerin toplamı; hiç bilinen yoksa None (0 değil: 'bedava' ile 'bilinmiyor' ayrı)."""
     vals = [v for v in values if v is not None]
     return sum(vals) if vals else None
+
+
+def cost_total(steps):
+    """steps: [(girdi token'ı, maliyet)]. Model çağrısı olan (token'ı kayıtlı) bir adımın maliyeti bilinmiyorsa
+    toplam da bilinmiyor: fiyatı tabloda olmayan Gemini adımı + Ollama 0 = "$0" görünmesin (DECISIONS #21)."""
+    steps = list(steps)
+    return None if any(tokens is not None and cost is None for tokens, cost in steps) else total(c for _, c in steps)
 
 
 def list_runs(s: Session, *, limit: int = 20, user_id: int | None = None, status: RunStatus | None = None,
@@ -166,10 +174,10 @@ def list_runs(s: Session, *, limit: int = 20, user_id: int | None = None, status
     rows = []
     for r in runs:
         sts, acts = steps[r.id], actions[r.id]
-        cost = _total(st["cost_usd"] for st in sts)
-        rows.append({"run": r, "steps": len(sts), "latency_ms": _total(st["latency_ms"] for st in sts),
-                     "input_tokens": _total(st["input_tokens"] for st in sts),
-                     "output_tokens": _total(st["output_tokens"] for st in sts),
+        cost = cost_total((st["input_tokens"], st["cost_usd"]) for st in sts)
+        rows.append({"run": r, "steps": len(sts), "latency_ms": total(st["latency_ms"] for st in sts),
+                     "input_tokens": total(st["input_tokens"] for st in sts),
+                     "output_tokens": total(st["output_tokens"] for st in sts),
                      "cost_usd": Decimal(cost) if cost is not None else None,
                      "signals": signals(sts, [(a.tool_name, a.status) for a in acts], r.failure_code, r.answer or ""),
                      "decided": [a for a in acts if a.decided_by is not None]})

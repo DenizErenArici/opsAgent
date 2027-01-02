@@ -322,3 +322,46 @@ def test_failed_job_marks_run_of_its_own_tenant(db, scope, monkeypatch):
     set_tenant(db, 2)
     db.expire_all()
     assert db.get(AgentRun, _uuid.UUID(str(run_id))).status == RunStatus.FAILED
+
+
+def test_worker_thread_survives_a_database_error(monkeypatch):
+    import threading
+    calls = []
+    stop = threading.Event()
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("bağlantı koptu")
+        stop.set()
+        return True
+
+    monkeypatch.setattr(worker, "_maybe_housekeeping", lambda: None)
+    monkeypatch.setattr(worker, "run_once", flaky)
+    monkeypatch.setattr(worker, "POLL_SECONDS", 0.01)
+    (th,) = worker.serve(1, stop)
+    th.join(timeout=3)
+    stop.set()
+    assert len(calls) == 2
+
+
+def test_job_deleted_while_running_is_ignored(db, scope, monkeypatch):
+    def vanish(s, p):  # süresi dolan demo şirketi silinirken işi de silinir
+        s.execute(delete(Job).where(Job.kind == TEST_KIND))
+    monkeypatch.setattr(worker, "HANDLERS", {TEST_KIND: vanish})
+    jobs.enqueue(db, TEST_KIND, {})
+    db.commit()
+    assert worker.run_once(scope) is True
+
+
+def test_crawls_leave_worker_slots_for_other_jobs(db):
+    kinds = ["crawl", TEST_KIND]
+    crawls = [jobs.enqueue(db, "crawl", {"source_id": i}) for i in range(jobs.MAX_CRAWLS + 1)]
+    for c in crawls:  # en eski işler onlar: sıra onlarda
+        c.created_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    other = jobs.enqueue(db, TEST_KIND, {})
+    got = [jobs.claim(db, kinds) for _ in range(jobs.MAX_CRAWLS + 1)]
+    assert [j.id for j in got] == [c.id for c in crawls[:jobs.MAX_CRAWLS]] + [other.id]
+    assert jobs.claim(db, kinds) is None
+    jobs.finish(db, crawls[0])
+    assert jobs.claim(db, kinds).id == crawls[-1].id

@@ -47,12 +47,14 @@ _TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 
 def http_fetch(url: str) -> tuple[int, str, str, str]:
     """(durum, içerik türü, metin, son adres). Boyut sınırı akış sırasında (aşan 413), süre sınırı da (aşan 408)."""
-    r = safe_request("GET", url, headers={"user-agent": UA}, stream=True, timeout=TIMEOUT)
+    r = safe_request("GET", url, headers={"user-agent": UA}, timeout=TIMEOUT)
     final = r.extensions.get("final_url", url)
     try:
         ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
         if r.status_code != 200:
             return r.status_code, ctype, "", final
+        if "," in r.headers.get("content-encoding", ""):  # iki kat sıkıştırma: ilk parça sınırdan önce GB'lara açılır
+            return 413, ctype, "", final
         buf, until = bytearray(), time.monotonic() + PAGE_DEADLINE
         for chunk in r.iter_bytes():
             buf += chunk
@@ -229,6 +231,17 @@ def crawl(s: Session, payload: dict, *, fetch=None, sleep=time.sleep, now: datet
     src.pages_seen, src.pages_changed, src.pages_removed = len(seen), changed, removed
     _schedule(s, src, now + timedelta(days=src.interval_days))
     s.flush()
+
+
+def give_up(s: Session, payload: dict, error: str | None) -> None:
+    """Kuyruk taramayı bıraktı (worker çağırır): panel hatayı görsün, haftalık zincir kopmasın."""
+    src = s.get(CrawlSource, payload["source_id"])
+    if src is None or not src.active:
+        return
+    now = datetime.now(timezone.utc)
+    src.last_finished_at, src.last_status = now, "FAILED"
+    src.last_error = (error or "Tarama yarıda kesildi.")[:ERROR_MAX]
+    _schedule(s, src, now + timedelta(days=src.interval_days))
 
 
 def _waiting(s: Session, src: CrawlSource, *, due_only: bool = False):

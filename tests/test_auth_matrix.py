@@ -13,7 +13,6 @@ from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
-from app.web.routes import router as web_router
 from app.web.widget_routes import router as widget_router
 from app.web.spa import router as spa_router
 
@@ -25,7 +24,7 @@ def _routes(router, prefix=""):
 
 
 ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox, notifications, work_queue)))
-          | _routes(mail_rules.inbox_router, "/api/v1") | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
+          | _routes(mail_rules.inbox_router, "/api/v1") | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"),
           ("GET", "/signup"), ("POST", "/signup"), ("POST", "/signup/verify"),
@@ -76,15 +75,6 @@ MIN_ROLE = {
     ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
     ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/crawl"): Role.OWNER, ("PUT", "/api/v1/crawl"): Role.OWNER,
     ("POST", "/api/v1/crawl/run"): Role.OWNER, ("GET", "/api/v1/export/{kind}.csv"): Role.OWNER,
-    ("GET", "/plans"): V, ("GET", "/tickets"): V, ("GET", "/tickets/{ticket_id}"): V,
-    ("POST", "/tickets/{ticket_id}/update"): AG, ("POST", "/tickets/{ticket_id}/notes"): AG,
-    ("POST", "/tickets/{ticket_id}/drafts/{message_id}/edit"): AG,
-    ("POST", "/tickets/{ticket_id}/drafts/{message_id}/approve"): AP,
-    ("GET", "/articles"): V, ("GET", "/articles/new"): V, ("GET", "/articles/{article_id}"): V,
-    ("GET", "/articles/{article_id}/edit"): V,
-    ("POST", "/articles/new"): AG, ("POST", "/articles/{article_id}/edit"): AG,
-    ("GET", "/agent"): V, ("POST", "/agent/runs"): AG, ("GET", "/agent/runs/{run_id}"): V,
-    ("POST", "/agent/actions/{action_id}/{decision}"): AP,
     # Oturum ister ama rol değil (şirket seçimi, çıkış): her üye.
     ("GET", "/select-tenant"): V, ("POST", "/select-tenant"): V, ("POST", "/logout"): V,
 }
@@ -113,8 +103,8 @@ def test_route_list_is_complete():
     # API yolları openapi'de de var: modül listesi eksik kalırsa burada yakalanır.
     api = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
     assert api == {r for r in ROUTES if r[1].startswith("/api/")}
-    # Panel router'ları şemada yok; uygulamaya dörtten fazla router eklenirse (api, auth, web, spa) matris eksik kalır.
-    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 5  # + widget (5b)
+    # Panel router'ları şemada yok; uygulamaya yeni router eklenirse (api, auth, spa, widget) matris eksik kalır.
+    assert sum(type(r).__name__ == "_IncludedRouter" for r in app.routes) == 4
 
 
 @pytest.mark.parametrize(("method", "path"), sorted(set(MIN_ROLE)))

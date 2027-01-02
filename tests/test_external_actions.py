@@ -390,3 +390,33 @@ def test_receipt_keeps_old_value_after_approval(db, run):
     a = actions.propose(db, run.id, "update_ticket_status", {"ticket_id": t.id, "status": "IN_PROGRESS"}, "gerekçe")
     actions.approve(db, a.id, "onay@example.com")
     assert actions.describe(db, a)["old"] == "OPEN"
+
+
+@pytest.mark.parametrize("path", ["gonderildi", "yarida", "hedef", "birakildi", "elle"])
+def test_run_is_locked_before_the_action(db, srv, run, sends, path):
+    """Kilit sırası run -> işlem (actions.lock_run). Ters sırada "Vazgeç" ile karşılıklı beklerlerdi."""
+    from sqlalchemy import event
+    a = _approved(db, run)
+    if path in ("yarida", "elle"):
+        a.sent_at = datetime.now(timezone.utc)
+    if path == "elle":
+        a.status = ActionStatus.UNKNOWN
+    if path == "hedef":
+        srv.active = False
+    db.flush()
+    locks = []
+
+    def listen(conn, cur, sql, *rest):
+        if "FOR " in sql or sql.startswith("UPDATE pending_actions SET status"):
+            locks.append("run" if "FROM agent_runs" in sql else "action")
+    event.listen(db.bind, "before_cursor_execute", listen)
+    try:
+        if path == "birakildi":
+            external_actions.give_up(db, {"action_id": str(a.id)}, "x")
+        elif path == "elle":
+            external_actions.resolve(db, a.id, "done", "onay@example.com")
+        else:
+            external_actions.execute(db, {"action_id": str(a.id)})
+    finally:
+        event.remove(db.bind, "before_cursor_execute", listen)
+    assert locks[0] == "run" and "action" in locks

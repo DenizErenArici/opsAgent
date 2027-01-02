@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, setCsrf } from './api'
+import i18n from './i18n'
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
@@ -39,5 +40,20 @@ describe('api', () => {
     await expect(api.get('/me')).rejects.toBeInstanceOf(ApiError)
     expect(assign).toHaveBeenCalledWith('/login')
     vi.unstubAllGlobals()
+  })
+
+  it('oturum var ama şirket yoksa şirket seçimine yönlendirir', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      reply(401, { success: false, error: { code: 'TENANT_REQUIRED', message: 'Şirket seçin' } }))
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    await expect(api.get('/me')).rejects.toBeInstanceOf(ApiError)
+    expect(assign).toHaveBeenCalledWith('/select-tenant')
+    vi.unstubAllGlobals()
+  })
+
+  it('sunucunun düz metin 413 cevabını okunur mesaja çevirir', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response('Content Too Large', { status: 413 })))
+    await expect(api.post('/x', {})).rejects.toMatchObject({ status: 413, message: i18n.t('common.tooLarge') })
   })
 })

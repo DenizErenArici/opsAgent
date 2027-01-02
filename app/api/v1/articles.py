@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import SessionDep, require
 from app.models.enums import ArticleKind, ArticleStatus, Role
-from app.schemas.article import ArticleIn, ArticleOut
+from app.schemas.article import ArticleIn, ArticleOut, ArticleUpdate
 from app.schemas.common import ApiResponse, ok
 from app.services import articles as service
 
@@ -27,8 +27,8 @@ def create_article(payload: ArticleIn, s: SessionDep):
 
 
 @router.put("/{article_id}", response_model=ApiResponse[ArticleOut], dependencies=[Depends(require(Role.AGENT))])
-def update_article(article_id: int, payload: ArticleIn, s: SessionDep):
-    return ok(ArticleOut.model_validate(service.update_article(s, article_id, payload)))
+def update_article(article_id: int, payload: ArticleUpdate, s: SessionDep):
+    return ok(ArticleOut.model_validate(service.update_article(s, article_id, payload, seen=payload.seen_updated_at)))
 
 
 @router.delete("/{article_id}", response_model=ApiResponse[None], dependencies=[Depends(require(Role.APPROVER))])

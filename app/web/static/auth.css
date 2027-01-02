@@ -35,6 +35,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .form-side { display: flex; flex-direction: column; gap: 24px; padding: 28px 32px; background: var(--card); }
 @media (min-width: 880px) { .form-side { border-right: 1px solid var(--line); } }
+.form-side.solo { min-height: 100vh; border: 0; }  /* hata sayfası: yanında tanıtım sütunu yok */
 .brand { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink-3); text-decoration: none; }
 .brand b { font-weight: 500; font-size: 14px; color: var(--ink); }
 .form-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 0; }

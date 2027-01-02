@@ -103,7 +103,6 @@ def test_cancelled_runs_hidden_unless_asked(client, db):
     db.commit()
     ids = lambda **kw: [r["run"].id for r in traces.list_runs(db, **kw)]  # noqa: E731
     assert a.run_id not in ids() and a.run_id in ids(status=RunStatus.CANCELLED)
-    assert a.run_id not in [r.id for r, _ in agent_runs.recent_runs(db)]
     after = overview.overview(db)
     assert after["runs"] == before["runs"] - 1 and after["funnel"]["proposed"] == before["funnel"]["proposed"] - 1
     assert after["approval_wait_minutes"] == before["approval_wait_minutes"]  # vazgeçmek karar süresi değil

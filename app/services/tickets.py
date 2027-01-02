@@ -52,7 +52,7 @@ def get_ticket(s: Session, ticket_id: int) -> Ticket:
     return ticket
 
 
-def _get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
+def get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
     # key_share (FOR NO KEY UPDATE): iki güncelleme birbirini bekler, ama bu talebe taslak yazan ve hâlâ
     # çalışan ajanın FK kilidini beklemez (yoksa müşteri talebini geri çekerken model cevabını beklerdi).
     ticket = s.get(Ticket, ticket_id, with_for_update={"key_share": True} if lock else None, populate_existing=lock)
@@ -62,7 +62,7 @@ def _get_plain(s: Session, ticket_id: int, lock: bool = False) -> Ticket:
 
 
 def lock_ticket(s: Session, ticket_id: int) -> Ticket:
-    return _get_plain(s, ticket_id, lock=True)
+    return get_plain(s, ticket_id, lock=True)
 
 
 def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = None,
@@ -76,7 +76,7 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
     """
     # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
     # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
-    ticket = _get_plain(s, ticket_id, lock=True)
+    ticket = get_plain(s, ticket_id, lock=True)
     # Kilit aynı ana rastlayanı sıraya koyar; eski sayfadan dakikalar sonra gelen değişikliği bu kontrol yakalar.
     wanted = {"status": status, "priority": priority, "category": category}
     stale = [LABELS[f] for f, v in (seen or {}).items()
@@ -114,7 +114,7 @@ def add_message(s: Session, ticket_id: int, *, kind: MessageKind, author: str,
                 body: str, review: dict | None = None) -> TicketMessage:
     if kind not in WRITABLE_KINDS:
         raise ValueError(f"{kind} türünde mesaj eklenemez")
-    _get_plain(s, ticket_id)
+    get_plain(s, ticket_id)
     message = TicketMessage(ticket_id=ticket_id, kind=kind, author=author, body=body, review=review)
     s.add(message)
     s.flush()  # id ve created_at veritabanından gelsin
@@ -237,16 +237,3 @@ def remove_note(s: Session, message_id: int, note: str = "") -> bool:
 def draft_versions(s: Session, message_id: int) -> list:
     return [e for e in audit.history(s, "message", message_id)
             if e.action in (audit.MESSAGE_ADDED, audit.DRAFT_EDITED)]
-
-
-def message_history(s: Session, ticket: Ticket) -> dict[int, list]:
-    """Talep sayfası için: taslak/cevap mesajı -> denetim kayıtları (tek sorgu)."""
-    ids = [str(m.id) for m in ticket.messages if m.kind in (MessageKind.DRAFT, MessageKind.REPLY)]
-    if not ids:
-        return {}
-    rows = s.scalars(select(AuditEvent).where(AuditEvent.target_type == "message", AuditEvent.target_id.in_(ids))
-                     .order_by(AuditEvent.at, AuditEvent.id))
-    out: dict[int, list] = {}
-    for e in rows:
-        out.setdefault(int(e.target_id), []).append(e)
-    return out

@@ -1,9 +1,9 @@
 """Müşteriye açık widget sayfaları (Aşama 5b, spec §6.2). Giriş yok: kiracı widget anahtarından bulunur,
-sonra oturum o kiracıya bağlanır (RLS). Panel şablonları (base.html) kullanılmaz: müşteri panel menüsünü görmez."""
+sonra oturum o kiracıya bağlanır (RLS). Kendi iskeletleri var (widget_base.html)."""
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -100,13 +100,13 @@ class SubmitBody(BaseModel):
 
 
 @router.post("/w/{public_key}/submit")
-def submit(public_key: str, body: SubmitBody, request: Request, s: PublicSessionDep):
+def submit(public_key: str, body: SubmitBody, request: Request, s: PublicSessionDep, tasks: BackgroundTasks):
     _check_origin(request)
     _, tenant = _widget(s, public_key)
     intake.submit(s, intake.SubmissionIn(
         email=body.email, contact_name=body.contact_name, company_name=body.company_name, subject=body.subject,
         body=body.body, category=body.category, honeypot=body.website, stamp=body.stamp),
-        ip=client_ip(request), tenant_slug=tenant.slug, now=datetime.now(timezone.utc))
+        ip=client_ip(request), tenant_slug=tenant.slug, now=datetime.now(timezone.utc), later=tasks)
     return ok({"message": intake.RECEIVED})
 
 
@@ -137,9 +137,9 @@ def _private(response):
 
 
 @router.get("/w/{slug}/verify/{token}")
-def verify(slug: str, token: str, request: Request, s: PublicSessionDep):
+def verify(slug: str, token: str, request: Request, s: PublicSessionDep, tasks: BackgroundTasks):
     tenant = _tenant(s, slug)
-    track = intake.verify(s, token, tenant_slug=tenant.slug, now=datetime.now(timezone.utc))
+    track = intake.verify(s, token, tenant_slug=tenant.slug, now=datetime.now(timezone.utc), later=tasks)
     if track is None:
         # Hata fırlatmıyoruz: süresi dolan gönderimin EXPIRED durumu commit edilsin.
         return _private(render_message(request, 404, INVALID_LINK))
@@ -160,8 +160,11 @@ def track(slug: str, token: str, request: Request, s: PublicSessionDep):
     # İlerleme çizgisi: 1 Alındı, 2 İnceleniyor, 3 Cevaplandı. Cevaptan sonra müşteri yazdıysa yeniden 2.
     answered = [m["us"] for m in messages]
     step = 3 if answered[-1:] == [True] else 2 if any(answered) or ticket.status != "OPEN" else 1
+    # Müşteri yazdı, ekip henüz bakmadı: talep WAITING kalır ama sıra müşteride değil.
+    replied = ticket.status == "WAITING" and answered[-1:] == [False]
     return _private(templates.TemplateResponse(request, "track.html", {
-        "ticket": ticket, "status": STATUS_TEXT.get(ticket.status, ticket.status), "messages": messages,
+        "ticket": ticket, "messages": messages,
+        "status": "Yanıtınız alındı" if replied else STATUS_TEXT.get(ticket.status, ticket.status),
         "lang": "tr", "slug": slug, "token": token, "closed": closed, "step": step}))
 
 

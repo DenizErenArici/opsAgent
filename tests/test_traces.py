@@ -187,3 +187,14 @@ def test_api_list_and_detail_include_signals(client, db):
     detail = client.get(f"/api/v1/agent/runs/{run.id}").json()["data"]
     assert detail["signals"][0]["kind"] == "failure"
     assert detail["sources"] == [{"ref": "A §1", "cited": False, "stale": False}]
+
+
+def test_list_and_detail_agree_when_a_price_is_unknown(client, db):
+    run = AgentRun(question="q", model="m", status=RunStatus.DONE)
+    db.add(run)
+    db.flush()
+    for no, cost in enumerate((Decimal("0.01"), None), start=1):
+        db.add(AgentStep(run_id=run.id, step_no=no, type=StepType.TOOL_CALL, input_tokens=10, cost_usd=cost))
+    db.flush()
+    (row,) = [r for r in client.get("/api/v1/agent/runs").json()["data"] if r["id"] == str(run.id)]
+    assert row["cost_usd"] is None and client.get(f"/api/v1/agent/runs/{run.id}").json()["data"]["cost_usd"] is None

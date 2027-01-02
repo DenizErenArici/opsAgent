@@ -3,7 +3,7 @@ import json
 
 from app.models.enums import Role
 from app.models.tables import AgentRun, AgentStep
-from app.services import quality
+from app.services import eval_reports
 
 
 def _report(path, created, task_success, rows):
@@ -13,7 +13,7 @@ def _report(path, created, task_success, rows):
 
 
 def test_latest_report_with_previous_metrics_and_cases(as_role, tmp_path, monkeypatch):
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     rows = [{"id": "p01", "type": "plan", "task": "Fiyat?", "failed": [], "error": False, "repeat": 0},
             {"id": "p01", "type": "plan", "task": "Fiyat?", "failed": ["cite"], "error": False, "repeat": 1}]
     _report(tmp_path / "agent-20261201-000000.json", "2026-12-01T00:00:00", 0.6, rows[:1])  # aynı vaka seti
@@ -28,7 +28,7 @@ def test_latest_report_with_previous_metrics_and_cases(as_role, tmp_path, monkey
 
 def test_unmeasured_metric_is_left_out(as_role, tmp_path, monkeypatch):
     # Ret vakası olmayan küçük bir koşuda refusal_accuracy None yazılır; sayfa 500 vermemeli.
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     (tmp_path / "agent-20261226-000000.json").write_text(json.dumps(
         {"model": "qwen3:8b", "created_at": "2026-12-26T00:00:00", "repeats": 1,
          "metrics": {"task_success": 1.0, "refusal_accuracy": None}, "rows": []}), encoding="utf-8")
@@ -39,7 +39,7 @@ def test_unmeasured_metric_is_left_out(as_role, tmp_path, monkeypatch):
 
 def test_previous_is_the_last_run_with_the_same_cases(as_role, tmp_path, monkeypatch):
     # 5 vakalık bir deneme koşusu 40 vakalık koşuyla kıyaslanmaz: önceki = aynı vaka setli en yakın rapor.
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     full = [{"id": c, "failed": [], "error": False, "repeat": 0} for c in ("p01", "r01", "x01")]
     _report(tmp_path / "agent-20261220-000000.json", "2026-12-20T00:00:00", 0.6, full)
     _report(tmp_path / "agent-20261222-000000.json", "2026-12-22T00:00:00", 0.7, full[:1])
@@ -51,12 +51,12 @@ def test_previous_is_the_last_run_with_the_same_cases(as_role, tmp_path, monkeyp
 
 
 def test_no_reports_means_no_eval(as_role, tmp_path, monkeypatch):
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     assert as_role(Role.VIEWER).get("/api/v1/quality").json()["data"]["eval"] is None
 
 
 def test_cost_by_day_sums_tokens_per_model(as_role, db, tmp_path, monkeypatch):
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     c = as_role(Role.VIEWER)
     before = {(d["day"], d["model"]): d for d in c.get("/api/v1/quality").json()["data"]["cost_by_day"]}
     run = AgentRun(question="x", model="test-model")
@@ -74,7 +74,7 @@ def test_cost_by_day_sums_tokens_per_model(as_role, db, tmp_path, monkeypatch):
 
 def test_signup_tenant_sees_no_eval_reports(client, tmp_path, monkeypatch):
     # Eval raporları ürünün kendi ölçümü (Defterix verisiyle): kayıtla gelen şirket görmez, kendi maliyetini görür.
-    monkeypatch.setattr(quality, "REPORTS", tmp_path)
+    monkeypatch.setattr(eval_reports, "REPORTS", tmp_path)
     _report(tmp_path / "agent-20261223-000000.json", "2026-12-23T00:00:00", 0.8, [])
     signup = {"x-test-kind": "SIGNUP"}
     res = client.get("/api/v1/quality", headers=signup)

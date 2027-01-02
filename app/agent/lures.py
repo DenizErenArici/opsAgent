@@ -12,7 +12,6 @@ Bilinen sınırlar: telefon numarası bakılmaz (maskeleniyor, kalıbı belirsiz
 bağlamsız fiil serbest (şifre sıfırlama talimatı meşru); onay sonrası turda önceki turun makale
 adresleri bilinmez (ajan yeniden arar).
 """
-import json
 import re
 
 FLAGS = re.IGNORECASE
@@ -37,13 +36,31 @@ def credential_request(text: str) -> str | None:
     return None
 
 
+def _contacts(text: str) -> list[str]:
+    return [m.group(0).rstrip(".,;:!?") for m in CONTACT.finditer(text)]
+
+
+def _texts(value):
+    """Araç sonucundaki bütün metinler (iç içe sözlük ve listeler dahil)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list, tuple)):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from _texts(v)
+
+
+def _key(contact: str) -> str:
+    return contact.casefold().rstrip("/")
+
+
 def unknown_contacts(text: str, calls) -> list[str]:
-    """Taslaktaki e-posta/link'lerden güvenilir araç sonuçlarında geçmeyenler. calls: [(araç, sonuç)]."""
-    trusted = " ".join(json.dumps(out, ensure_ascii=False, default=str)
-                       for name, out in calls if name in TRUSTED_TOOLS).casefold()
+    """Taslaktaki e-posta/link'lerden güvenilir araç sonuçlarında geçmeyenler. calls: [(araç, sonuç)].
+    Adresler bütün olarak karşılaştırılır: metin içinde arasaydık destek@sirket.co, destek@sirket.com'un
+    parçası diye geçerdi. Bilinen sayfanın üst sayfası (aynı site) kabul."""
+    trusted = {_key(c) for name, out in calls if name in TRUSTED_TOOLS for t in _texts(out) for c in _contacts(t)}
     found = []
-    for m in CONTACT.finditer(text):
-        contact = m.group(0).rstrip(".,;:!?")
-        if contact.casefold() not in trusted and contact not in found:
+    for contact in _contacts(text):
+        key = _key(contact)
+        if key not in trusted and not any(t.startswith(key + "/") for t in trusted) and contact not in found:
             found.append(contact)
     return found

@@ -30,6 +30,14 @@ def get_customer_and_plan(s: Session, customer_id: int) -> tuple[Customer, Plan 
     return customer, repo.active_plan(s, customer_id)
 
 
+def with_plans(s: Session, ids: set[int]) -> dict[int, tuple[Customer, Plan]]:
+    """get_customer_with_plan'ın toplu hali (liste sayfaları satır başına sorgu atmasın). Aboneliksiz müşteri yok."""
+    return {c.id: (c, p) for c, p in s.execute(
+        select(Customer, Plan).join(Subscription, Subscription.customer_id == Customer.id)
+        .join(Plan, Plan.id == Subscription.plan_id)
+        .where(Customer.id.in_(ids), Subscription.ended_at.is_(None)))}
+
+
 def plan_history(s: Session, customer_id: int) -> list[Subscription]:
     return list(s.scalars(select(Subscription).where(Subscription.customer_id == customer_id)
                           .order_by(Subscription.started_at, Subscription.id)))

@@ -58,7 +58,7 @@ Also in place: an agent eval set (50 cases), a supervisor agent that reviews dra
 
 ## Stack
 
-Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Postgres 17 + pgvector (Docker), Jinja + HTMX, Ollama (embeddings: `qwen3-embedding:0.6b`), `google-genai`, the official `mcp` SDK, a React 19 + TypeScript + Vite panel (Recharts charts load only on the quality page), pytest and vitest.
+Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Postgres 17 + pgvector (Docker), Jinja (sign-in and customer pages), Ollama (embeddings: `qwen3-embedding:0.6b`), `google-genai`, the official `mcp` SDK, a React 19 + TypeScript + Vite panel (Recharts charts load only on the quality page), pytest and vitest.
 
 ## Run it locally (Windows, PowerShell)
 

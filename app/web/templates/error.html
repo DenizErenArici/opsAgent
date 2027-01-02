@@ -1,9 +1,23 @@
-{% extends "base.html" %}
-{% block title %}{{ status }}{% endblock %}
-{% block content %}
-  <section class="empty">
-    <h1>{{ "Sayfa bulunamadı" if status == 404 else "Bir hata oluştu" }}</h1>
-    <p>{{ message }}</p>
-    <p><a href="/tickets">Taleplere dön</a></p>
-  </section>
-{% endblock %}
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ status }} · OpsAgent</title>
+  <link rel="stylesheet" href="{{ static_url('auth.css') }}">
+</head>
+<body>
+<main class="form-side solo">
+  <a class="brand" href="/"><b>OpsAgent</b> destek operasyonları</a>
+  <div class="form-wrap">
+    <div class="form">
+      <div>
+        <h1>{{ "Sayfa bulunamadı" if status == 404 else "Bir hata oluştu" }}</h1>
+        <p class="lede">{{ message }}</p>
+      </div>
+      <a class="btn" href="/app">Panele git</a>
+    </div>
+  </div>
+</main>
+</body>
+</html>

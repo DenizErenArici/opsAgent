@@ -32,8 +32,9 @@ def suggestions(s: Session) -> list[dict]:
     """Kural başına en acil, sonra en eski talep. Ajanın üzerinde çalıştığı ya da onay bekleyen talep atlanır."""
     busy = set(s.scalars(select(AgentRun.target_ticket_id).where(
         AgentRun.target_ticket_id.is_not(None), AgentRun.status.in_((RunStatus.RUNNING, RunStatus.WAITING_APPROVAL)))))
-    busy |= {a["ticket_id"] for a in s.scalars(select(PendingAction.args).where(
-        PendingAction.status == ActionStatus.PENDING)) if "ticket_id" in a}
+    # Dış aracın argümanı da "ticket_id" adını taşıyabilir: metin ya da sütuna sığmayan sayı bizim numaramız değil.
+    busy |= {n for a in s.scalars(select(PendingAction.args).where(PendingAction.status == ActionStatus.PENDING))
+             if type(n := a.get("ticket_id")) is int and 0 < n < 2**31}
     out = []
     for kind, where in RULES:
         row = s.execute(select(Ticket.id, Ticket.priority).where(*where, Ticket.id.not_in(busy))

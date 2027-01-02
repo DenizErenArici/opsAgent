@@ -6,7 +6,7 @@
     "articles": "Articles",
     "audit": "Audit log",
     "logout": "Log out",
-    "oldPanel": "Classic panel",
+    "switchCompany": "Switch company",
     "main": "Main menu",
     "ops": "Operations",
     "knowledge": "Knowledge",
@@ -53,7 +53,8 @@
     "copied": "Copied",
     "loadFailed": "Could not load",
     "retry": "Try again",
-    "more": "More actions"
+    "more": "More actions",
+    "tooLarge": "The data you sent is too large."
   },
   "status": {
     "OPEN": "Open",

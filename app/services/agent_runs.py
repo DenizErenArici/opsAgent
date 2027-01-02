@@ -273,23 +273,6 @@ def get_run(s: Session, run_id: uuid.UUID) -> AgentRun | None:
     return s.get(AgentRun, run_id)
 
 
-def recent_runs(s: Session, limit: int = 20,
-                user_id: int | None = None) -> list[tuple[AgentRun, list[PendingAction]]]:
-    """Son run'lar ve kararları (karar verilmiş öneriler). user_id: "benim görevlerim".
-    İki sorgu: run'lar + hepsinin önerileri (run başına sorgu yok)."""
-    q = select(AgentRun).where(AgentRun.status != RunStatus.CANCELLED).order_by(AgentRun.created_at.desc()).limit(limit)
-    if user_id is not None:
-        q = q.where(AgentRun.started_by_user_id == user_id)
-    runs = list(s.scalars(q))
-    decided: dict = {r.id: [] for r in runs}
-    if runs:
-        for a in s.scalars(select(PendingAction).where(PendingAction.run_id.in_(decided),
-                                                       PendingAction.decided_by.is_not(None))
-                           .order_by(PendingAction.decided_at)):
-            decided[a.run_id].append(a)
-    return [(r, decided[r.id]) for r in runs]
-
-
 def _outcome_line(a: PendingAction) -> str:
     outcome = OUTCOME.get(a.status, str(a.status)).format(note=a.decision_note)
     if a.external is None:

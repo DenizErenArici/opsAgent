@@ -12,16 +12,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models.tables import Customer, Plan, Subscription
 from app.services import audit
-from app.services import customers as customers_service
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 10_000
+MAX_INT = 2**31 - 1  # Plan.invoice_limit / user_limit sütunu INTEGER
+MAX_PRICE = 10**8  # Plan.monthly_price sütunu NUMERIC(10, 2)
 PLAN_COLS = ["code", "name", "monthly_price", "invoice_limit", "user_limit", "perks"]
 CUSTOMER_COLS = ["email", "company_name", "contact_name", "phone", "plan_code"]
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -47,6 +48,8 @@ def _rows(data: bytes, cols: list[str], optional: set[str] = frozenset()) -> lis
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise AppError("Dosya UTF-8 olmalı (Excel'de 'CSV UTF-8' olarak kaydedin).") from None
+    if "\0" in text:  # Postgres metin sütununa NUL yazamaz
+        raise AppError("Dosyada geçersiz karakter var; düz CSV metni olarak kaydedin.")
     first = text.split("\n", 1)[0]
     reader = csv.DictReader(io.StringIO(text), delimiter=";" if first.count(";") > first.count(",") else ",")
     head = [h.strip() for h in reader.fieldnames or []]
@@ -88,8 +91,8 @@ def _limit(row: dict, col: str) -> int | None:
     v = row[col]
     if not v:
         return None  # boş = sınırsız
-    if not v.isdigit():
-        raise RowError(f"{col} pozitif tam sayı ya da boş (sınırsız) olmalı")
+    if not v.isdecimal() or int(v) > MAX_INT:  # isdigit değil: "²" de rakam sayılır ama int() çeviremez
+        raise RowError(f"{col} en çok {MAX_INT} olan pozitif tam sayı ya da boş (sınırsız) olmalı")
     return int(v)
 
 
@@ -98,8 +101,9 @@ def _price(v: str) -> Decimal:
         d = Decimal(v.replace(",", "."))  # Excel Türkçe: 999,50
     except InvalidOperation:
         raise RowError("monthly_price sayı olmalı") from None
-    if d < 0 or d.as_tuple().exponent < -2:
-        raise RowError("monthly_price en fazla 2 ondalıklı, negatif olmayan sayı olmalı")
+    # Önce is_finite: Decimal "NaN" ve "Infinity" metnini de kabul eder, sonraki karşılaştırmalar patlar.
+    if not d.is_finite() or not 0 <= d < MAX_PRICE or d.as_tuple().exponent < -2:
+        raise RowError(f"monthly_price en fazla 2 ondalıklı, 0 ile {MAX_PRICE} arasında sayı olmalı")
     return d
 
 
@@ -154,13 +158,18 @@ def import_plans(s: Session, data: bytes, *, dry_run: bool) -> ImportResult:
 def import_customers(s: Session, data: bytes, *, dry_run: bool, changed_by: str) -> ImportResult:
     plans = {p.code: p for p in s.scalars(select(Plan))}
     rows = _rows(data, CUSTOMER_COLS, optional={"phone"})
+    # Satır başına sorgu yok: kiracının tüm müşterileri tek sorguda. Dış birleşim: widget'tan gelen
+    # aboneliksiz müşteri de "var" sayılır (plan kodu None); yoksa aynı e-posta ikinci kez eklenir.
+    current = {c.email.lower(): (c, code) for c, code in s.execute(_with_plan(select(Customer, Plan.code)))}
 
     def parse(row):
         email = _text(row, "email", 200).lower()
         if "@" not in email:
             raise RowError("email geçersiz")
-        code = _text(row, "plan_code", 32)
-        if code not in plans:
+        # Boş plan sadece zaten plansız müşteride geçerli: dışa aktarılan dosya olduğu gibi geri yüklenebilsin.
+        planless = email in current and current[email][1] is None
+        code = _text(row, "plan_code", 32, required=not planless)
+        if code is not None and code not in plans:
             raise RowError(f"plan_code {code} bu şirkette yok (geçerli: {', '.join(sorted(plans))})")
         v = {"company_name": _text(row, "company_name", 200), "contact_name": _text(row, "contact_name", 100)}
         if "phone" in row:  # sütun yoksa telefon olduğu gibi kalır
@@ -169,10 +178,6 @@ def import_customers(s: Session, data: bytes, *, dry_run: bool, changed_by: str)
 
     parsed, errors = _collect(rows, parse)
     result = ImportResult(errors=errors)
-    # Satır başına sorgu yok: kiracının tüm müşterileri ve aktif planları tek sorguda.
-    current = {c.email.lower(): (c, code) for c, code in s.execute(
-        select(Customer, Plan.code).join(Subscription, (Subscription.customer_id == Customer.id)
-                                         & Subscription.ended_at.is_(None)).join(Plan, Plan.id == Subscription.plan_id))}
     writes = []
     for email, (v, code) in parsed:
         hit = current.get(email)
@@ -193,18 +198,34 @@ def import_customers(s: Session, data: bytes, *, dry_run: bool, changed_by: str)
     s.flush()
     s.add_all([Subscription(customer_id=c.id, plan_id=plans[code].id, started_at=now, changed_by=changed_by,
                             change_reason=REASON) for c, code in new])
+    moved = []
     for email, hit, v, code in writes:
         if hit is None:
             continue
         c, old = hit
         for k, val in v.items():
             setattr(c, k, val)
-        if old != code:  # plan geçmişi korunur: eski abonelik kapanır (customers.change_plan)
-            customers_service.change_plan(s, c.id, code, changed_by=changed_by, reason=REASON)
+        if old != code:
+            moved.append((c.id, old, code))
+    # customers.change_plan'ın toplu hali (satır başına çağrı 3.000 satırda 39 sn sürdü): eski abonelik kapanır,
+    # yenisi açılır, her müşteri için denetim satırı yazılır.
+    s.execute(update(Subscription).where(Subscription.customer_id.in_([cid for cid, _, _ in moved]),
+                                         Subscription.ended_at.is_(None)).values(ended_at=now))
+    s.add_all([Subscription(customer_id=cid, plan_id=plans[code].id, started_at=now, changed_by=changed_by,
+                            change_reason=REASON) for cid, _, code in moved])
     s.flush()
+    for cid, old, code in moved:
+        audit.record(s, audit.CUSTOMER_PLAN_CHANGED, "customer", cid, {"plan": old}, {"plan": code, "reason": REASON})
     audit.record(s, audit.IMPORT_CUSTOMERS, "import", "customers", None,
                  {"created": result.created, "updated": result.updated})
     return result
+
+
+def _with_plan(q):
+    """Müşteri + aktif plan; planı olmayan müşteri de gelir."""
+    return (q.select_from(Customer)
+            .outerjoin(Subscription, (Subscription.customer_id == Customer.id) & Subscription.ended_at.is_(None))
+            .outerjoin(Plan, Plan.id == Subscription.plan_id))
 
 
 def _lines(head: list[str], rows) -> Iterator[str]:
@@ -226,7 +247,6 @@ def export_plans(s: Session) -> Iterator[str]:
 
 
 def export_customers(s: Session) -> Iterator[str]:
-    rows = s.execute(select(Customer.email, Customer.company_name, Customer.contact_name, Customer.phone, Plan.code)
-                     .join(Subscription, (Subscription.customer_id == Customer.id) & Subscription.ended_at.is_(None))
-                     .join(Plan, Plan.id == Subscription.plan_id).order_by(Customer.id)).all()
+    rows = s.execute(_with_plan(select(Customer.email, Customer.company_name, Customer.contact_name, Customer.phone,
+                                       Plan.code)).order_by(Customer.id)).all()
     return _lines(CUSTOMER_COLS, rows)

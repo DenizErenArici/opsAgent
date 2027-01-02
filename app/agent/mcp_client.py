@@ -23,6 +23,7 @@ from app.core import egress
 from app.core.errors import AppError
 
 MAX_TEXT = 4000   # modele giden dış çıktı üst sınırı
+MAX_BYTES = 5_000_000  # tek HTTP cevabı; sıkıştırılmış cevap kabul edilmez (küçük gelip GB'lara açılabilir)
 MAX_PAGES = 10    # araç listesi sayfalaması: kötü sunucu sonsuz imleç vermesin
 
 
@@ -35,6 +36,22 @@ class Endpoint:
 class McpUnavailable(AppError):
     code = "MCP_UNAVAILABLE"
     status = 502
+
+
+class _Capped(httpx2.AsyncByteStream):
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __aiter__(self):
+        total = 0
+        async for chunk in self.inner:
+            total += len(chunk)
+            if total > MAX_BYTES:
+                raise egress.UnsafeUrl("Sunucunun cevabı çok büyük.")
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self.inner.aclose()
 
 
 class PinnedTransport(httpx2.AsyncBaseTransport):
@@ -50,7 +67,13 @@ class PinnedTransport(httpx2.AsyncBaseTransport):
         request.url = request.url.copy_with(host=ip)
         request.headers["connection"] = "close"  # havuz anahtarı IP: başka adın TLS bağlantısı paylaşılmasın
         request.extensions = {**request.extensions, "sni_hostname": name}
-        return await self.inner.handle_async_request(request)  # host başlığı istemcinin koyduğu asıl ad
+        request.headers["accept-encoding"] = "identity"
+        response = await self.inner.handle_async_request(request)  # host başlığı istemcinin koyduğu asıl ad
+        if response.headers.get("content-encoding", "identity") != "identity":
+            await response.aclose()
+            raise egress.UnsafeUrl("Sunucu sıkıştırılmış cevap gönderdi; sıkıştırmayı kapatın.")
+        response.stream = _Capped(response.stream)
+        return response
 
     async def aclose(self) -> None:
         await self.inner.aclose()

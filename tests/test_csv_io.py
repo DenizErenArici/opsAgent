@@ -165,3 +165,68 @@ def test_new_customer_gets_one_active_subscription(db):
     cid = db.scalar(select(Customer.id).where(Customer.email == "tek@example.com"))
     assert db.scalar(select(func.count()).select_from(Subscription)
                      .where(Subscription.customer_id == cid, Subscription.ended_at.is_(None))) == 1
+
+
+def _planless(db) -> Customer:
+    """Widget'tan gelen tanınmayan kişi: aboneliği olmayan müşteri."""
+    c = Customer(company_name="Widget Ltd", contact_name="Ayşe", email="widget@example.com")
+    db.add(c)
+    db.flush()
+    return c
+
+
+def test_customer_without_plan_round_trips_and_can_get_one(db):
+    c = _planless(db)
+    data = "".join(csv_io.export_customers(db))
+    assert "widget@example.com;Widget Ltd;Ayşe;;\r\n" in data
+    r = csv_io.import_customers(db, data.encode(), dry_run=True, changed_by="x")
+    assert (r.created, r.updated, r.errors) == (0, 0, [])
+    r = csv_io.import_customers(db, _csv(CUST_HEAD + "widget@example.com,Widget Ltd,Ayşe,,PRO\n"), dry_run=False, changed_by="x")
+    assert (r.created, r.updated) == (0, 1)
+    assert customers_service.get_customer_with_plan(db, c.id)[1].code == "PRO"
+
+
+def test_empty_plan_is_an_error_when_the_customer_has_one(db):
+    data = _csv(CUST_HEAD + f"{db.get(Customer, 1).email},A,Ali,,\nyeni@example.com,B,Bora,,\n")
+    r = csv_io.import_customers(db, data, dry_run=True, changed_by="x")
+    assert [n for n, m in r.errors if "plan_code" in m] == [2, 3]
+
+
+@pytest.mark.parametrize(("price", "limit"), [("NaN", ""), ("Infinity", ""), ("-1", ""), ("100000000", ""), ("1e400", ""),
+                                              ("1", "²"), ("1", "2147483648"), ("1", "-5")])
+def test_odd_numbers_are_row_errors(db, price, limit):
+    r = csv_io.import_plans(db, _csv(PLAN_HEAD + f"GOLD,Altın,{price},{limit},,x\n"), dry_run=True)
+    assert [n for n, _ in r.errors] == [2]
+
+
+def test_largest_accepted_numbers_are_saved(db):
+    r = csv_io.import_plans(db, _csv(PLAN_HEAD + "GOLD,Altın,99999999.99,2147483647,,x\n"), dry_run=False)
+    assert r.errors == [] and r.created == 1
+
+
+def test_nul_character_is_a_clear_error(db):
+    with pytest.raises(AppError, match="geçersiz karakter"):
+        csv_io.import_plans(db, _csv(PLAN_HEAD + "GOLD,Al\0tın,1,,,x\n"), dry_run=True)
+
+
+def test_plan_changes_do_not_query_per_row(db):
+    from sqlalchemy import event
+    codes = dict(db.execute(select(Customer.email, Plan.code).join(Subscription, Subscription.customer_id == Customer.id)
+                            .join(Plan, Plan.id == Subscription.plan_id).where(Subscription.ended_at.is_(None)).limit(20)).all())
+    data = _csv(CUST_HEAD + "".join(f"{e},Şirket,Kişi,,{'PRO' if c != 'PRO' else 'STARTER'}\n" for e, c in codes.items()))
+    reads = []
+    listen = lambda conn, cur, sql, *a: reads.append(sql) if sql.lstrip().startswith("SELECT") else None  # noqa: E731
+    event.listen(db.bind, "before_cursor_execute", listen)
+    try:
+        r = csv_io.import_customers(db, data, dry_run=False, changed_by="x")
+    finally:
+        event.remove(db.bind, "before_cursor_execute", listen)
+    assert r.updated == 20 and len(reads) <= 4
+
+
+def test_import_runs_outside_the_event_loop():
+    """async olsaydı uzun içe aktarma bütün sunucuyu durdururdu."""
+    import inspect
+
+    from app.api.v1 import data_io
+    assert not inspect.iscoroutinefunction(data_io.import_csv)

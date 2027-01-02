@@ -18,14 +18,14 @@ export default function ArticleEdit() {
   return <Loader q={q}>{(a) => <Form initial={a} id={a.id} />}</Loader>
 }
 
-function Form({ initial, id }: { initial: typeof EMPTY & Pick<Article, 'source' | 'source_url'>; id?: number }) {
+function Form({ initial, id }: { initial: typeof EMPTY & Partial<Pick<Article, 'source' | 'source_url' | 'updated_at'>>; id?: number }) {
   const { t } = useTranslation()
   const me = useMe().data
   const qc = useQueryClient()
   const navigate = useNavigate()
   // Kaydetme makalenin arama parçalarını da yeniler (indeksleme kuyrukta, app/services/docs.py).
   const save = useMutation({
-    mutationFn: (body: typeof EMPTY) => (id ? api.put<Article>(`/articles/${id}`, body) : api.post<Article>('/articles', body)),
+    mutationFn: (body: typeof EMPTY) => (id ? api.put<Article>(`/articles/${id}`, { ...body, seen_updated_at: initial.updated_at }) : api.post<Article>('/articles', body)),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['articles'] }); navigate('/articles') },
   })
   const del = useDeleteArticle(() => navigate('/articles'))

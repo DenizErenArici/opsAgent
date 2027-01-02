@@ -7,7 +7,6 @@ dependencies = [
     "fastapi==0.165.0",
     "uvicorn[standard]==0.54.0",
     "pydantic==2.14.4",
-    "pydantic-settings==2.16.3",
     "sqlalchemy==2.0.58",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.9",
@@ -22,7 +21,9 @@ dependencies = [
     "httpx==0.28.1",
     # MCP sunucusu (app/mcp_server.py): resmi SDK; protokolü elle yazmak yerine (kullanıcı onayı, 11 Aralık).
     "mcp==2.3.0",
-    # Yüklenen PDF makalelerden metin (app/rag/pdf_text.py): saf Python, py-pdf, BSD-3 (kullanıcı onayı, 2 Ocak).
+    # Dış araç argümanları kiracının şemasına uyuyor mu (app/agent/tools, app/services/external_actions.py).
+    "jsonschema==4.26.0",
+    # Yüklenen PDF makalelerden metin (app/rag/file_text.py): saf Python, py-pdf, BSD-3 (kullanıcı onayı, 2 Ocak).
     "pypdf==7.4.2",
 ]
 

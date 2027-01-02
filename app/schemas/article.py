@@ -14,6 +14,11 @@ class ArticleIn(BaseModel):
     status: ArticleStatus
 
 
+class ArticleUpdate(ArticleIn):
+    # Editör açıldığında makalenin updated_at değeri: bu arada değişen makale eski sayfadan ezilmesin.
+    seen_updated_at: datetime | None = None
+
+
 class ArticleOut(ArticleIn):
     model_config = ConfigDict(from_attributes=True)
 

@@ -14,6 +14,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,7 @@ from app.models.enums import MessageKind, Priority, SubmissionStatus, TicketCate
 from app.models.tables import Customer, Ticket, TicketMessage, WidgetSubmission
 from app.services import agent_runs, audit, dedupe, jobs, outbox
 from app.services import tickets as tickets_service
+from app.services.auth import sha256_hex
 
 log = logging.getLogger(__name__)
 
@@ -52,10 +54,6 @@ def _hmac(message: str) -> str:
     if not config.SECRET_KEY:
         raise RuntimeError("SECRET_KEY yok: widget imzası ve IP özeti üretilemez.")
     return hmac.new(config.SECRET_KEY.encode(), message.encode(), hashlib.sha256).hexdigest()
-
-
-def sha256_hex(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def form_stamp(now: datetime) -> str:
@@ -113,8 +111,10 @@ def _is_bot(d: SubmissionIn, now: datetime) -> bool:
     return bool((d.honeypot or "").strip()) or age is None or age < MIN_FILL_SECONDS
 
 
-def submit(s: Session, data: SubmissionIn, *, ip: str, tenant_slug: str, now: datetime) -> None:
-    """Hiçbir şey döndürmez: çağıran her durumda RECEIVED gösterir. Bot işaretinde sessizce çıkar."""
+def submit(s: Session, data: SubmissionIn, *, ip: str, tenant_slug: str, now: datetime,
+           later: BackgroundTasks | None = None) -> None:
+    """Hiçbir şey döndürmez: çağıran her durumda RECEIVED gösterir. Bot işaretinde sessizce çıkar.
+    later: e-posta kayıttan sonra gider; SMTP hatası müşterinin talebini geri almasın."""
     if _is_bot(data, now):
         return
     d = _validate(data)
@@ -133,13 +133,13 @@ def submit(s: Session, data: SubmissionIn, *, ip: str, tenant_slug: str, now: da
     audit.record(s, audit.WIDGET_SUBMITTED, "widget_submission", sub.id,
                  after={"subject": d.subject, "known": customer is not None})
     if customer is not None:
-        accept(s, sub, tenant_slug=tenant_slug, customer=customer)
+        accept(s, sub, tenant_slug=tenant_slug, customer=customer, later=later)
         return
     raw, sub.token_hash = new_token()
     outbox.send_mail(s, d.email, "Talebinizi doğrulayın",
                       "Destek talebinizi başlatmak için 24 saat içinde bu bağlantıyı açın:\n"
                       f"{config.BASE_URL}/w/{tenant_slug}/verify/{raw}\n\n"
-                      "Bu talebi siz göndermediyseniz e-postayı yok sayın.")
+                      "Bu talebi siz göndermediyseniz e-postayı yok sayın.", later=later)
 
 
 def _customer(s: Session, email: str) -> Customer | None:
@@ -148,7 +148,7 @@ def _customer(s: Session, email: str) -> Customer | None:
 
 
 def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
-           customer: Customer | None = None) -> tuple[Ticket, str]:
+           customer: Customer | None = None, later: BackgroundTasks | None = None) -> tuple[Ticket, str]:
     """Talebi açar, ajanı kuyruğa verir, takip bağlantısını e-postalar. Hepsi çağıranın transaction'ında.
     Tanınmayan kişi (doğrulamadan sonra) aboneliksiz müşteri olarak açılır. Dönen: (talep, ham takip anahtarı)."""
     customer = customer or _customer(s, sub.email)
@@ -159,7 +159,7 @@ def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
     else:
         dup = dedupe.find_duplicate(s, customer.id, dedupe.ticket_text(sub.subject, sub.body))
         if dup is not None:
-            return _merge(s, sub, dup, tenant_slug=tenant_slug)
+            return _merge(s, sub, dup, tenant_slug=tenant_slug, later=later)
     raw, access_hash = new_token()
     ticket = Ticket(customer_id=customer.id, subject=sub.subject, body=sub.body, category=sub.category,
                     priority=Priority.MEDIUM, channel=TicketChannel.WIDGET, access_hash=access_hash)
@@ -176,14 +176,14 @@ def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
         log.warning("ajan kotası dolu: widget talebi #%s ajansız açıldı", ticket.id)
     sub.status, sub.ticket_id = SubmissionStatus.ACCEPTED, ticket.id
     s.flush()
-    # shortcut: e-posta commit'ten önce gider; commit düşerse müşteri çalışmayan bağlantı alır (nadir).
     outbox.send_mail(s, sub.email, f"Talebiniz alındı (#{ticket.id})",
                       f"Talebinizi ve cevaplarımızı bu bağlantıdan takip edebilirsiniz:\n"
-                      f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.")
+                      f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.", later=later)
     return ticket, raw
 
 
-def _merge(s: Session, sub: WidgetSubmission, ticket: Ticket, *, tenant_slug: str) -> tuple[Ticket, str]:
+def _merge(s: Session, sub: WidgetSubmission, ticket: Ticket, *, tenant_slug: str,
+           later: BackgroundTasks | None) -> tuple[Ticket, str]:
     """Benzer açık talep var: metin ona müşteri mesajı olarak eklenir, ajan yeniden çalışmaz.
     Takip anahtarı yenilenir (eski bağlantı geçersiz). Form cevabı yine aynı: birleştirme formda görünmez."""
     add_customer_message(s, ticket.id, sub.contact_name, sub.body)
@@ -193,7 +193,7 @@ def _merge(s: Session, sub: WidgetSubmission, ticket: Ticket, *, tenant_slug: st
     s.flush()
     outbox.send_mail(s, sub.email, f"Mevcut talebiniz güncellendi (#{ticket.id})",
                       "Yeni mesajınız açık talebinize eklendi. Takip bağlantınız:\n"
-                      f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.")
+                      f"{track_url(tenant_slug, raw)}\n\nBağlantıyı kimseyle paylaşmayın.", later=later)
     return ticket, raw
 
 
@@ -212,7 +212,8 @@ def add_customer_message(s: Session, ticket_id: int, author: str, body: str) -> 
     return m
 
 
-def verify(s: Session, raw_token: str, *, tenant_slug: str, now: datetime) -> str | None:
+def verify(s: Session, raw_token: str, *, tenant_slug: str, now: datetime,
+           later: BackgroundTasks | None = None) -> str | None:
     """Tanınmayan e-postanın doğrulama bağlantısı. Geçerliyse talep açılır; dönen = takip anahtarı.
     Geçersiz, kullanılmış ya da süresi dolmuş anahtarda None (süresi dolanın durumu EXPIRED olur).
     Doğrulama anahtarı tek kullanımlık: kullanılınca silinir; takip anahtarı ayrıdır (accept üretir)."""
@@ -228,7 +229,7 @@ def verify(s: Session, raw_token: str, *, tenant_slug: str, now: datetime) -> st
         return None
     sub.verified_at = now
     audit.set_actor(s, ACTOR)
-    _, track = accept(s, sub, tenant_slug=tenant_slug)
+    _, track = accept(s, sub, tenant_slug=tenant_slug, later=later)
     return track
 
 

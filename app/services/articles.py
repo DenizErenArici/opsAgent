@@ -1,4 +1,6 @@
 """Yardım merkezi makaleleri. Yayındakiler RAG'in kaynağıdır (case §3.3)."""
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
@@ -45,8 +47,11 @@ def create_article(s: Session, data: ArticleIn) -> Article:
     return article
 
 
-def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
-    article = get_article(s, article_id)
+def update_article(s: Session, article_id: int, data: ArticleIn, *, seen: datetime | None = None) -> Article:
+    """seen: editörün açtığı sürüm (updated_at); makale o zamandan beri değiştiyse ret (409)."""
+    article = get_article(s, article_id, lock=True)  # kilit: aynı anda iki kayıt ikisi de eski sürümü görmesin
+    if seen is not None and seen != article.updated_at:
+        raise ConflictError("Siz düzenlerken başkası bu makaleyi değiştirdi. Metninizi kopyalayıp sayfayı yenileyin.")
     if article.source == ArticleSource.CRAWL:
         # Form satır sonlarını CRLF gönderir; karşılaştırma ve kayıt saklanan metinle (\n) yapılır.
         data = data.model_copy(update={"body": data.body.replace("\r\n", "\n")})
@@ -56,7 +61,7 @@ def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
         raise ConflictError("Taranan makale düzenlenemez; yalnızca yayından kaldırılabilir.")
     _ensure_slug_free(s, data.slug, own_id=article_id)
     before = _snapshot(article)
-    for field, value in data.model_dump().items():
+    for field, value in data.model_dump(include=set(ArticleIn.model_fields)).items():
         setattr(article, field, value)
     s.flush()
     s.refresh(article)

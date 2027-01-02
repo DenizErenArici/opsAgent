@@ -306,8 +306,9 @@ def _field_labels(s: Session, ext: dict, args: dict) -> dict[str, str]:
     return out
 
 
-def describe(s: Session, action: PendingAction) -> dict:
-    """Onay kutusu için: neyi, hangi alanda, eski -> yeni değer. Karardan sonra o anki fiş gösterilir."""
+def describe(s: Session, action: PendingAction, customers: dict | None = None) -> dict:
+    """Onay kutusu için: neyi, hangi alanda, eski -> yeni değer. Karardan sonra o anki fiş gösterilir.
+    customers: liste sayfası müşterileri toplu okuduysa (customers.with_plans)."""
     if action.receipt is not None:
         return action.receipt
     a = action.args
@@ -319,16 +320,16 @@ def describe(s: Session, action: PendingAction) -> dict:
                 "new": "\n".join(f"{labels[k]}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
                                  for k, v in a.items())}
     if action.tool_name == "update_ticket_status":
-        t = tickets_service.get_ticket(s, a["ticket_id"])
+        t = tickets_service.get_plain(s, a["ticket_id"])
         return {"target": f"Talep #{t.id}", "field": "Durum", "old": str(t.status), "new": a["status"]}
     if action.tool_name == "update_ticket_triage":
-        t = tickets_service.get_ticket(s, a["ticket_id"])
+        t = tickets_service.get_plain(s, a["ticket_id"])
         fields = [f for f in TRIAGE if f in a]
         return {"target": f"Talep #{t.id}", "field": ", ".join(TRIAGE[f] for f in fields),
                 "old": ", ".join(str(getattr(t, f)) for f in fields), "new": ", ".join(a[f] for f in fields)}
     if action.tool_name == "add_internal_note":
-        t = tickets_service.get_ticket(s, a["ticket_id"])
+        t = tickets_service.get_plain(s, a["ticket_id"])
         return {"target": f"Talep #{t.id}", "field": "İç not", "old": "", "new": a["body"]}
-    c, plan = customers_service.get_customer_with_plan(s, a["customer_id"])
+    c, plan = (customers or {}).get(a["customer_id"]) or customers_service.get_customer_with_plan(s, a["customer_id"])
     return {"target": f"Müşteri #{c.id} {c.company_name}", "field": "Plan", "old": plan.code,
             "new": a["plan_code"]}

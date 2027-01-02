@@ -74,7 +74,7 @@ def test_failure_codes(db):
     assert agent_runs.start_run(db, "x", loop_forever, max_steps=2).failure_code == "MAX_STEPS"
 
 
-def test_run_out_totals_and_panel(db, client):
+def test_run_out_totals(db):
     from app.api.v1.agent import run_out
     run = agent_runs.start_run(db, "x", MockModel([
         ModelReply(tool_calls=[ToolCall("list_plans", {})], input_tokens=1000, output_tokens=100,
@@ -82,13 +82,6 @@ def test_run_out_totals_and_panel(db, client):
         ModelReply(text="tamam", input_tokens=1200, output_tokens=50, cost_usd=Decimal("0.000485"))]))
     out = run_out(db, run)
     assert (out.input_tokens, out.output_tokens, out.cost_usd) == (2200, 150, Decimal("0.001035"))
-    html = client.get(f"/agent/runs/{run.id}").text
-    assert "2200 / 150 token" in html and "$0.001035" in html
-
-
-def test_failure_code_shown_in_panel(db, client):
-    run = agent_runs.start_run(db, "x", MockModel([ModelReply(text="")]))
-    assert "EMPTY_ANSWER" in client.get(f"/agent/runs/{run.id}").text
 
 
 def test_unknown_cost_is_not_shown_as_zero(db):
@@ -107,13 +100,11 @@ def test_money_is_plain_text_in_json():
 
 
 def test_total_is_unknown_if_a_priced_model_step_has_no_cost():
-    from types import SimpleNamespace as NS
-
-    from app.api.v1.agent import _cost_total
+    from app.services.traces import cost_total
     # Gemini adımı (token var, fiyat tabloda yok) + Ollama adımı (0): toplam "$0" değil bilinmiyor.
-    steps = [NS(input_tokens=100, cost_usd=None), NS(input_tokens=50, cost_usd=Decimal(0))]
-    assert _cost_total(steps) is None
+    steps = [(100, None), (50, Decimal(0))]
+    assert cost_total(steps) is None
     # Araç adımı (model çağrısı yok, token yok) toplamı bozmaz.
-    steps = [NS(input_tokens=100, cost_usd=Decimal("0.001")), NS(input_tokens=None, cost_usd=None)]
-    assert _cost_total(steps) == Decimal("0.001")
-    assert _cost_total([NS(input_tokens=None, cost_usd=None)]) is None
+    steps = [(100, Decimal("0.001")), (None, None)]
+    assert cost_total(steps) == Decimal("0.001")
+    assert cost_total([(None, None)]) is None

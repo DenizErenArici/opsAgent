@@ -186,3 +186,52 @@ def test_api_preview_save_and_limits(client, as_role):
     assert d["saved"] is True and client.get(f"/api/v1/articles/{d['files'][0]['article_id']}").json()["data"]["status"] == "DRAFT"
     assert client.post(url, files=[files[0]] * 11).status_code == 422
     assert as_role(Role.APPROVER).post(url, files=files).status_code == 403
+
+
+# ---------- Küçük dosya, büyük bellek (sıkıştırma bombası) ----------
+
+@pytest.mark.parametrize("name", ["foto.jpg", "foto.png", "foto.pdf", "foto.docx", "foto.txt"])
+def test_image_is_never_opened_whatever_its_name(name):
+    jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\x00" * 200
+    with pytest.raises(file_text.FileTextError):
+        file_text.read(name, jpeg)
+
+
+@pytest.mark.parametrize("unit", ["<w:p/>", '<w:p a="" b="" c="" d=""/>'])
+def test_docx_with_too_many_elements_is_not_parsed(unit, monkeypatch):
+    data = _docx(unit * 600_000)
+    assert len(data) < 100_000  # küçük dosya
+    monkeypatch.setattr(file_text.ET, "fromstring", lambda raw: pytest.fail("ayrıştırıldı"))
+    with pytest.raises(file_text.FileTextError, match="çok büyük"):
+        file_text.read("a.docx", data)
+
+
+def test_pdf_page_that_expands_too_much_is_stopped():
+    with pytest.raises(file_text.FileTextError, match="okunamadı"):
+        file_text.read("a.pdf", _flate_pdf(b"BT (" + b"a" * 12_000_000 + b") Tj ET"))
+    assert file_text.read("a.pdf", _flate_pdf(b"BT /F1 12 Tf 72 740 Td (Iade suresi 14 gundur.) Tj ET"))[1] == "Iade suresi 14 gundur."
+
+
+def _flate_pdf(ops: bytes) -> bytes:
+    import zlib
+    c = zlib.compress(ops, 9)
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Filter /FlateDecode /Length %d >>\nstream\n" % len(c) + c + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % n for n in offsets)
+    return out + xref + b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % len(out)
+
+
+def test_only_two_files_are_opened_at_once(monkeypatch):
+    monkeypatch.setattr(file_text, "WAIT", 0.01)
+    with file_text._SLOTS, file_text._SLOTS:
+        with pytest.raises(file_text.FileTextError, match="çok dosya"):
+            file_text.read("a.txt", b"metin")
+    with pytest.raises(file_text.FileTextError):
+        file_text.read("a.xyz", b"")  # hata yuvayı geri verir
+    assert file_text.read("a.txt", b"metin")[1] == "metin"

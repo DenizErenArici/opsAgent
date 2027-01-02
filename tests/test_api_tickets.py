@@ -191,7 +191,6 @@ def test_search_q_with_nul_does_not_crash(client):
     # Bulgu 6: NUL karakteri Postgres'te hata verir; arama çökmemeli.
     r = client.get("/api/v1/tickets", params={"q": "ödeme\x00"})
     assert r.status_code == 200
-    assert client.get("/tickets", params={"q": "ödeme\x00"}).status_code == 200
 
 
 def test_search_uses_trigram_index(db):

@@ -118,7 +118,7 @@ def test_redirect_followed_and_limited():
         n = len(hops)
         return httpx.Response(301, headers={"location": f"/p{n}"}) if n < 3 else httpx.Response(200, text="son")
     r = safe_request("GET", "https://help.example.com/", resolve=fake_resolve("93.184.216.34"), client=mock_client(handler))
-    assert r.text == "son" and hops == ["/", "/p1", "/p2"] and r.extensions["final_url"] == "https://help.example.com/p2"
+    assert r.read() == b"son" and hops == ["/", "/p1", "/p2"] and r.extensions["final_url"] == "https://help.example.com/p2"
 
     loop = mock_client(lambda req: httpx.Response(302, headers={"location": "/x"}))
     with pytest.raises(UnsafeUrl, match="yönlendirme"):

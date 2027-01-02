@@ -87,8 +87,9 @@ _client = httpx.Client(timeout=10, follow_redirects=False)
 
 
 def safe_request(method: str, url: str, *, resolve=None, client: httpx.Client | None = None,
-                 max_redirects: int = 5, headers: dict | None = None, stream: bool = False, **kw) -> httpx.Response:
-    """max_redirects=0: yönlendirme yanıtı olduğu gibi döner (webhook). stream=True: çağıran kapatır.
+                 max_redirects: int = 5, headers: dict | None = None, **kw) -> httpx.Response:
+    """max_redirects=0: yönlendirme yanıtı olduğu gibi döner (webhook). Gövde okunmadan döner (karşı taraf
+    sonsuz cevap gönderebilir): çağıran sınırlı okur ve kapatır.
     Yanıtın extensions["final_url"] değeri son adrestir (alan adıyla)."""
     client = client or _client
     for hop in range(max_redirects + 1):
@@ -102,7 +103,7 @@ def safe_request(method: str, url: str, *, resolve=None, client: httpx.Client | 
                                    # alan adı bu TLS bağlantısını (başka SNI, sertifikası kontrol edilmemiş) kullanırdı.
                                    headers={**(headers or {}), "host": parts.netloc, "connection": "close"},
                                    extensions={"sni_hostname": parts.hostname}, **kw)
-        r = client.send(req, stream=stream)
+        r = client.send(req, stream=True)
         r.extensions["final_url"] = url  # yönlendirme sonrası asıl adres (istek IP'ye gitti)
         if max_redirects == 0 or r.status_code not in REDIRECTS or "location" not in r.headers:
             return r

@@ -6,8 +6,6 @@ from app.models.enums import MessageKind
 from app.models.tables import TicketMessage
 from app.services import audit, tickets
 
-HX = {"HX-Request": "true"}
-
 
 def _agent_draft(db, ticket_id=1, body="Merhaba, iade 14 gün içinde yapılır."):
     audit.set_actor(db, "OpsAgent")
@@ -74,35 +72,6 @@ def test_draft_of_other_ticket_not_found(db):
         tickets.edit_draft(db, 2, m.id, "başka talep")
 
 
-def test_panel_edit_and_approve(as_role, db):
-    m = _agent_draft(db)
-    r = as_role("AGENT").post(f"/tickets/1/drafts/{m.id}/edit", data={"body": "Düzenlenmiş taslak"}, headers=HX)
-    assert r.status_code == 200 and "Düzenlenmiş taslak" in r.text and "Sürüm 2" in r.text
-    assert as_role("AGENT").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX).status_code == 403
-    r = as_role("APPROVER").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX)
-    assert r.status_code == 200 and "Onaylayan" in r.text and "onay@example.com" in r.text
-    r = as_role("APPROVER").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX)
-    assert r.status_code == 200 and "zaten onaylandı" in r.text
-
-
-def test_panel_empty_edit_shows_error(as_role, db):
-    m = _agent_draft(db)
-    r = as_role("AGENT").post(f"/tickets/1/drafts/{m.id}/edit", data={"body": "   "}, headers=HX)
-    assert r.status_code == 200 and "boş olamaz" in r.text
-    assert len(tickets.draft_versions(db, m.id)) == 1
-
-
-def test_detail_shows_versions_and_hides_buttons_for_viewer(as_role, db):
-    m = _agent_draft(db)
-    audit.set_actor(db, "temsilci@example.com")
-    tickets.edit_draft(db, 1, m.id, "İkinci sürüm")
-    page = as_role("VIEWER").get("/tickets/1").text
-    assert "Sürüm 2" in page and "temsilci@example.com" in page
-    assert f"/drafts/{m.id}/edit" not in page and f"/drafts/{m.id}/approve" not in page
-    page = as_role("APPROVER").get("/tickets/1").text
-    assert f"/drafts/{m.id}/edit" in page and f"/drafts/{m.id}/approve" in page
-
-
 def _sha(text):
     import hashlib
     return hashlib.sha256(text.encode()).hexdigest()
@@ -130,16 +99,7 @@ def test_approve_refused_when_draft_changed_since_shown(db):  # final review I-1
     assert audit.DRAFT_APPROVED not in [e.action for e in audit.history(db, "message", m.id)]
 
 
-def test_panel_approve_posts_text_and_version(as_role, db):
-    m = _agent_draft(db)
-    page = as_role("APPROVER").get("/tickets/1").text
-    assert f'name="shown_sha" value="{_sha(m.body)}"' in page
-    r = as_role("APPROVER").post(f"/tickets/1/drafts/{m.id}/approve", headers=HX,
-                                 data={"body": "Onaylayanın düzeltmesi", "shown_sha": _sha(m.body)})
-    assert r.status_code == 200 and "Onaylayanın düzeltmesi" in r.text and "Onaylayan" in r.text
-
-
-def test_draft_length_limited_in_service(db):  # panel formu API şemasını atlıyor; sınır serviste
+def test_draft_length_limited_in_service(db):  # sınır serviste: API şemasını atlayan çağıran da takılır
     from app.core.errors import AppError
     m = _agent_draft(db)
     long = "a" * (tickets.DRAFT_MAX + 1)
@@ -150,14 +110,6 @@ def test_draft_length_limited_in_service(db):  # panel formu API şemasını atl
     assert db.get(TicketMessage, m.id).kind == MessageKind.DRAFT
 
 
-def test_panel_long_draft_edit_shows_error(as_role, db):
-    m = _agent_draft(db)
-    c = as_role("AGENT")
-    r = c.post(f"/tickets/1/drafts/{m.id}/edit", data={"body": "a" * 5000}, headers=HX)
-    assert r.status_code == 200 and "en fazla" in r.text
-    assert len(tickets.draft_versions(db, m.id)) == 1
-
-
 def test_draft_review_roundtrip(as_role, db):  # Aşama 4: denetleyici kararı taslakla saklanır
     review = {"status": "OBJECTED", "issues": [{"quote": "q", "kind": "unsupported", "why": "w"}], "model": "m"}
     m = tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="Merhaba", review=review)
@@ -166,14 +118,6 @@ def test_draft_review_roundtrip(as_role, db):  # Aşama 4: denetleyici kararı t
     msgs = {x["id"]: x for x in as_role("VIEWER").get("/api/v1/tickets/1").json()["data"]["messages"]}
     assert msgs[m.id]["review"]["status"] == "OBJECTED"
     assert msgs[plain.id]["review"] is None
-
-
-def test_ticket_page_shows_review(as_role, db):  # eski Jinja paneli de kararı gösterir
-    review = {"status": "OBJECTED", "issues": [{"quote": "500 TL", "kind": "unsupported", "why": "kanıtta yok"}], "model": "m"}
-    tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="Merhaba 500 TL", review=review)
-    db.flush()
-    html = as_role("VIEWER").get("/tickets/1").text
-    assert "Denetleyici: itiraz etti" in html and "kanıtta yok" in html
 
 
 @pytest.mark.parametrize("via", ["edit", "approve"])

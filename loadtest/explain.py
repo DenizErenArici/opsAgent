@@ -16,7 +16,7 @@ from app.core.db import engine, tenant_session, tenant_session_by_slug
 from app.core.tenancy import current_tenant
 from app.models.enums import TicketStatus
 from app.models.tables import AgentRun, Ticket
-from app.services import agent_runs, audit, customers, docs, jobs, tickets
+from app.services import audit, customers, docs, jobs, tickets, traces
 from seed.facts import NOW
 
 VECTOR = re.compile(r"'\[[^\]]{200,}\]'::vector")
@@ -48,8 +48,8 @@ CASES = {
     "doküman arama (vektör)": lambda s, i: docs.search(s, "iade süresi kaç gün"),
     # 1c: denetim kaydı ve görev geçmişi
     "talep geçmişi (denetim)": lambda s, i: audit.history(s, "ticket", i["ticket"]),
-    "son görevler + kararlar": lambda s, i: agent_runs.recent_runs(s),
-    "benim görevlerim": lambda s, i: agent_runs.recent_runs(s, user_id=i["user"]),
+    "son görevler + kararlar": lambda s, i: traces.list_runs(s),
+    "benim görevlerim": lambda s, i: traces.list_runs(s, user_id=i["user"]),
 }
 
 

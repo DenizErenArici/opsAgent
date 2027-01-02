@@ -125,7 +125,7 @@ def _subject(t: Ticket) -> str:
 
 
 def describe(s: Session, a: PendingAction) -> dict:
-    t = tickets_service.get_ticket(s, a.args["ticket_id"])
+    t = tickets_service.get_plain(s, a.args["ticket_id"])
     cc = f"CC: {', '.join(a.external['cc'])}\n" if a.external["cc"] else ""
     return {"target": ", ".join(a.external["to"]), "field": "Mail iletme", "old": "",
             "new": f"Kural: {a.args['rule']}\n{cc}Konu: {_subject(t)}\n\n{a.args['note']}\n\n"

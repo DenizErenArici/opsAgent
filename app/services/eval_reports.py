@@ -28,7 +28,7 @@ ROW_FIELDS = ("id", "type", "task", "repeat", "failed", "error", "status", "fail
 _cache: dict[str, tuple[float, dict | None]] = {}
 
 
-def _load(name: str) -> dict | None:
+def load(name: str) -> dict | None:
     """Kalıba uymayan ad, olmayan ya da bozuk dosya: None."""
     if not NAME.match(name):
         return None
@@ -89,7 +89,7 @@ def _meta(name: str, d: dict) -> dict:
 
 
 def _get(name: str) -> dict:
-    d = _load(name)
+    d = load(name)
     if d is None:
         raise NotFoundError("Rapor bulunamadı.")
     return d
@@ -98,7 +98,7 @@ def _get(name: str) -> dict:
 def list_reports(kind: str) -> list[dict]:
     out = []
     for p in REPORTS.glob(f"{kind}-*.json"):
-        if (d := _load(p.name)) is not None:
+        if (d := load(p.name)) is not None:
             out.append(_meta(p.name, d))
     return sorted(out, key=lambda m: (m["created_at"], m["name"]), reverse=True)
 

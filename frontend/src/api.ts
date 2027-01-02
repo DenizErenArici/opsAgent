@@ -1,5 +1,7 @@
 // API istemcisi: aynı köken, oturum çerezi. Yazma isteklerine X-CSRF-Token (değer /api/v1/me'den;
 // backend: app/core/auth.py::bind_principal). 401 = oturum yok/bitti → sunucunun giriş sayfası.
+import i18n from 'i18next'
+
 export class ApiError extends Error {
   status: number
   code?: string
@@ -27,7 +29,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   })
   const json = await res.json().catch(() => null)
-  if (res.status === 401) window.location.assign('/login')
+  // Çıkarıldığı şirketin oturumu: başka şirketi varsa onu seçer, yeniden giriş yapmaz.
+  if (res.status === 401) window.location.assign(json?.error?.code === 'TENANT_REQUIRED' ? '/select-tenant' : '/login')
+  if (res.status === 413 && !json) throw new ApiError(413, i18n.t('common.tooLarge'))  // sunucu gövdeyi okumadan düz metin döner
   if (!res.ok || !json?.success) {
     throw new ApiError(res.status, json?.error?.message ?? json?.detail?.[0]?.msg ?? `HTTP ${res.status}`, json?.error?.code)
   }

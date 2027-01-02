@@ -46,9 +46,10 @@ class ArticleImportOut(BaseModel):
     saved: bool
 
 
-# async değil: dosya okuma işlemci ister, olay döngüsünü tutmasın (FastAPI iş parçacığında koşturur).
-# /import/{kind} yolundan önce tanımlı olmalı.
-@router.post("/import/articles", response_model=ApiResponse[ArticleImportOut])
+# İki içe aktarma da async değil: işlemci ve veritabanı beklemesi olay döngüsünü tutar, bütün siteyi durdururdu
+# (FastAPI düz fonksiyonu iş parçacığında koşturur). Bu yol /import/{kind} yolundan önce tanımlı olmalı.
+@router.post("/import/articles", response_model=ApiResponse[ArticleImportOut],
+             max_body_size=article_import.MAX_FILES * file_text.MAX_BYTES + 1024 * 1024)
 def import_articles(files: list[UploadFile], request: Request, s: SessionDep, dry_run: bool = True):
     if len(files) > article_import.MAX_FILES:
         raise InvalidInputError(f"Tek seferde en çok {article_import.MAX_FILES} dosya yüklenir.")
@@ -63,9 +64,9 @@ def import_articles(files: list[UploadFile], request: Request, s: SessionDep, dr
 
 
 @router.post("/import/{kind}", response_model=ApiResponse[ImportOut])
-async def import_csv(kind: Literal["plans", "customers"], file: UploadFile, request: Request, s: SessionDep,
-                     dry_run: bool = True):
-    data = await file.read(csv_io.MAX_BYTES + 1)  # sınırdan fazlası okunmaz
+def import_csv(kind: Literal["plans", "customers"], file: UploadFile, request: Request, s: SessionDep,
+               dry_run: bool = True):
+    data = file.file.read(csv_io.MAX_BYTES + 1)  # sınırdan fazlası okunmaz
     if kind == "plans":
         r = csv_io.import_plans(s, data, dry_run=dry_run)
     else:

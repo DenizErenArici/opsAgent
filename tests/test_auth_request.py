@@ -28,11 +28,6 @@ def key_for(as_owner):
     return make
 
 
-def test_panel_without_session_redirects(anon_client):
-    r = anon_client.get("/tickets", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"
-
-
 def test_api_without_key_401(anon_client):
     r = anon_client.get("/api/v1/tickets")
     assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHORIZED"
@@ -67,39 +62,34 @@ def test_api_bad_key_does_not_fall_back_to_cookie(anon_client, db):
     assert r.status_code == 401
 
 
-def test_panel_with_session_works(anon_client, db):
-    anon_client.cookies.update(_session_cookie(db))
-    assert anon_client.get("/tickets").status_code == 200
-
-
-def test_expired_session_htmx_redirects(anon_client, db):  # Review Focus 3
+def test_expired_session_401(anon_client, db):  # Review Focus 3
     anon_client.cookies.update(_session_cookie(db))
     db.execute(text("UPDATE auth_sessions SET expires_at = now() - interval '1 second'"))
-    r = anon_client.get("/tickets", headers={"HX-Request": "true"}, follow_redirects=False)
-    assert r.headers["HX-Redirect"] == "/login" and "<form" not in r.text
+    r = anon_client.get("/api/v1/tickets")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHORIZED"
 
 
 def test_removed_membership_rejected_next_request(anon_client, db, as_owner):  # Review Focus 4
     anon_client.cookies.update(_session_cookie(db))
-    assert anon_client.get("/tickets").status_code == 200
+    assert anon_client.get("/api/v1/tickets").status_code == 200
     with as_owner() as s:
         s.execute(text("DELETE FROM memberships WHERE user_id = (SELECT id FROM users "
                        "WHERE email = 'temsilci@example.com')"))
-    r = anon_client.get("/tickets", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"
+    r = anon_client.get("/api/v1/tickets")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHORIZED"
 
 
 def test_session_without_tenant_goes_to_select(anon_client, db):
     anon_client.cookies.update(_session_cookie(db, "danisman@example.com"))  # iki şirket: seçim yok
-    r = anon_client.get("/tickets", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/select-tenant"
+    r = anon_client.get("/api/v1/tickets")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "TENANT_REQUIRED"  # panel şirket seçimine gider
 
 
 def test_viewer_cannot_write(as_role):
     c = as_role(Role.VIEWER)
     assert c.get("/api/v1/tickets/1").status_code == 200
     assert c.patch("/api/v1/tickets/1", json={"priority": "LOW"}).status_code == 403
-    assert c.post("/tickets/1/notes", data={"body": "not"}).status_code == 403
+    assert c.post("/api/v1/tickets/1/messages", json={"kind": "INTERNAL_NOTE", "body": "not"}).status_code == 403
 
 
 def test_agent_cannot_approve(as_role, db, drain):
@@ -132,8 +122,8 @@ def test_removed_from_current_tenant_goes_to_select(anon_client, db, as_owner):
     token, session = auth.create_session(db, user, "127.0.0.1", "pytest")
     session.tenant_id = 1
     anon_client.cookies.set(COOKIE, token)
-    assert anon_client.get("/tickets").status_code == 200
+    assert anon_client.get("/api/v1/tickets").status_code == 200
     with as_owner() as s:
         s.execute(text("DELETE FROM memberships WHERE tenant_id = 1 AND user_id = :u"), {"u": user.id})
-    r = anon_client.get("/tickets", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/select-tenant"
+    r = anon_client.get("/api/v1/tickets")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "TENANT_REQUIRED"
