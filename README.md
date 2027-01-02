@@ -54,11 +54,24 @@ Support staff search tickets and read help articles. They can also ask the agent
 - **Load test.** A traffic generator, `EXPLAIN` helpers and a latency report.
 - **Traces and eval dashboard.** Every agent run opens as a step-by-step trace: each model call and tool call with its input, output, tokens, cost and latency, the sources the agent searched and which of them it cited. Live runs get warning signals (a rejected draft and why, a supervisor objection, an injection suspicion, a tool error, a draft without sources); these are hints for a person to look at, not a correctness score, since live runs have no expected answer. Eval runs store their trace in the report file, so a failed eval case opens the same way, next to its checks. The quality page plots each metric across reports, marks reports where the prompt or tool definitions changed (`prompt_sha`), and compares two reports case by case (which cases broke, which got fixed). Any page prints to PDF through the browser.
 
-Also in place: an agent eval set (50 cases), a supervisor agent that reviews drafts, an append-only audit log and a React panel. Planned: CI, deployment, a human work queue and more channels (email, WhatsApp, Slack).
+Also in place: an agent eval set (50 cases), a supervisor agent that reviews drafts, an append-only audit log and a React panel. Planned: public deployment, usage quotas and billing, a real mailbox connection, and more channels (WhatsApp, Slack).
 
 ## Stack
 
 Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Postgres 17 + pgvector (Docker), Jinja (sign-in and customer pages), Ollama (embeddings: `qwen3-embedding:0.6b`), `google-genai`, the official `mcp` SDK, a React 19 + TypeScript + Vite panel (Recharts charts load only on the quality page), pytest and vitest.
+
+## Run everything with Docker
+
+Needs Docker Desktop, and [Ollama](https://ollama.com) on the same computer for the search index (`ollama pull qwen3-embedding:0.6b`). Copy `.env.example` to `.env`, fill in the two passwords and `SECRET_KEY` (see the table below), then:
+
+```powershell
+docker compose --profile app up -d --build
+docker compose logs -f web    # sign-in codes are printed here
+```
+
+Open http://127.0.0.1:8010. The first start creates the schema and loads the sample data; later starts leave existing data alone. Without Ollama, set `EMBEDDER=fake` in `.env` before the first start: the app runs, but search then matches words, not meaning. In Docker, the sample billing and help-center servers and the local eval reports are not available. Ports are published on `127.0.0.1` only.
+
+To develop, run only the database in Docker and the app from a terminal, as below.
 
 ## Run it locally (Windows, PowerShell)
 
@@ -127,7 +140,7 @@ python -m app.worker --concurrency 4
 To try the agent:
 
 1. Open **Ajan**.
-2. Enter a task, for example `Talep 12 durumunu çözüldü yap` ("set ticket 12 to resolved").
+2. Enter a task, for example `Talep 3 durumunu çözüldü yap` ("set ticket 3 to resolved").
 3. Approve the proposal as `onay@` or `sahip@`.
 
 **5. API (optional).** The API uses keys, not cookies. Swagger is at http://127.0.0.1:8010/docs.

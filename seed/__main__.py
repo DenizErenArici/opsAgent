@@ -1,4 +1,4 @@
-"""Tek komutla seed: python -m seed [--seed N] [--profile small|large|saas|demo-template]
+"""Tek komutla seed: python -m seed [--seed N] [--profile small|large|saas|demo-template] [--if-empty]
 
 İki örnek kiracıyı (Defterix: profil boyutunda, Rezervix: küçük) boşaltıp yeniden doldurur ve
 eval/data/poisoned.json'u yazar. saas = large + 998 klon kiracı (≈1M talep, Aşama 1c ölçümü).
@@ -20,6 +20,14 @@ from .load import TenantSeed, clone_tenants, load, poison_file_for, write_poison
 from .rezervix import REZERVIX_MEMBERS, REZERVIX_TENANT, generate_rezervix
 
 
+def needed(s: Session, profile: str) -> bool:
+    """--if-empty: seed tabloları boşaltır; docker compose her açılışta çalıştırınca var olan veri silinmesin.
+    Kiracı satırına bakılmaz: migration boş veritabanına da Defterix'i ekler."""
+    if profile == "demo-template":
+        return not s.scalar(text("SELECT EXISTS (SELECT 1 FROM tenants WHERE kind = 'TEMPLATE')"))
+    return not s.scalar(text("SELECT EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM customers)"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Örnek kiracıların (Defterix, Rezervix) sentetik verisini yükler.")
     parser.add_argument("--seed", type=int, default=SEED)
@@ -27,7 +35,13 @@ def main() -> None:
                         help="small: geliştirme/test; large: ölçek ölçümü (10k müşteri, 100k talep); "
                              "saas: large + 998 klon kiracı (~1M talep); demo-template: sadece demo şablonu")
     parser.add_argument("--tenants", type=int, default=1000, help="saas: toplam kiracı sayısı")
+    parser.add_argument("--if-empty", action="store_true", help="veri varsa hiçbir şey yapma (docker compose)")
     args = parser.parse_args()
+    if args.if_empty:
+        with Session(require_owner_engine()) as session:
+            if not needed(session, args.profile):
+                print(f"Veri var, seed atlandı ({args.profile}).")
+                return
     if args.profile == "demo-template":
         _demo_template(args.seed)
         return

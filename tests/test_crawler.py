@@ -11,7 +11,7 @@ from app.models.tables import Article, CrawlSource, Job
 from app.schemas.article import ArticleIn
 from app.services import articles, crawler, jobs
 
-NOW = datetime(2026, 12, 26, 10, 0, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)  # sabit tarih olmaz: "7 gün sonra" bir gün geçmişe düşer, test kendiliğinden kırılır
 BASE = "https://help.example.com"
 HTML = "text/html"
 

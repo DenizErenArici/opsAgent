@@ -1,0 +1,16 @@
+# İzin listesi: .env, models/ (1,2 GB) ve kişisel notlar imaja kazara giremesin.
+*
+!alembic.ini
+!requirements.lock.txt
+!app
+!eval
+!frontend
+!migrations
+!seed
+!skills
+eval/reports
+eval/data/external
+frontend/dist
+frontend/node_modules
+**/__pycache__
+**/*.local

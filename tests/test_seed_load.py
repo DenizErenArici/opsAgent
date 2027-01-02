@@ -42,6 +42,19 @@ def test_load_counts(session):
                                   "memberships": 5}
 
 
+def test_if_empty_never_touches_existing_data(session):
+    """docker compose her açılışta seed'i çağırır: veri varken çalışırsa kullanıcının verisi silinirdi."""
+    from seed.__main__ import needed
+    session.execute(text("TRUNCATE users, customers CASCADE"))
+    assert needed(session, "small")  # migration'ın eklediği Defterix satırı "veri var" sayılmaz
+    load(session, DEFTERIX)
+    assert not needed(session, "small")
+    session.execute(text("DELETE FROM tenants WHERE kind = 'TEMPLATE'"))
+    assert needed(session, "demo-template")
+    session.execute(text("INSERT INTO tenants (slug, name, description, kind) VALUES ('t', 'T', '', 'TEMPLATE')"))
+    assert not needed(session, "demo-template")
+
+
 def test_load_twice_same_counts(session):
     # İkinci çalıştırma unique hatası vermemeli: önce tablolar boşaltılır.
     assert load(session, DEFTERIX) == load(session, DEFTERIX)

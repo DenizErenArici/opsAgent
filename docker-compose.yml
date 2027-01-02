@@ -1,3 +1,18 @@
+# docker compose up -d                          → sadece veritabanı (uygulama terminalde, geliştirme)
+# docker compose --profile app up -d --build    → hepsi: veritabanı + kurulum + panel/API + worker
+x-app: &app
+  build: .
+  image: opsagent
+  profiles: [app]
+  env_file: .env
+  environment: &env
+    # Konteyner içinden adresler .env'dekinden farklı. Sahip rolü ve şifresi sadece setup'a gider.
+    DATABASE_URL: postgresql://opsagent_app:${APP_DB_PASSWORD:?.env dosyasina APP_DB_PASSWORD yaz}@db:5432/opsagent
+    OWNER_DATABASE_URL: ""
+    POSTGRES_PASSWORD: ""
+    OLLAMA_URL: http://host.docker.internal:11434   # Ollama bu bilgisayarda çalışır (GPU), konteynerde değil
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
 services:
   db:
     image: pgvector/pgvector:pg17   # Postgres 17 + pgvector eklentisi hazır
@@ -10,6 +25,43 @@ services:
       - "127.0.0.1:5432:5432"   # sadece bu bilgisayar bağlanır; ağdaki diğer cihazlar değil
     volumes:
       - pgdata:/var/lib/postgresql/data   # veri konteyner silinse de kalır
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ops -d opsagent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Şema + örnek veri, sonra çıkar. --if-empty: veri varsa dokunmaz.
+  setup:
+    <<: *app
+    environment:
+      <<: *env
+      OWNER_DATABASE_URL: postgresql://ops:${POSTGRES_PASSWORD}@db:5432/opsagent
+    command: >
+      sh -c "python -m alembic upgrade head
+      && python -m seed --if-empty
+      && python -m seed --profile demo-template --if-empty"
+    depends_on:
+      db: {condition: service_healthy}
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8010:8010"
+    mem_limit: 1g   # kötü niyetli PDF ayrı süreçte ~300 MB kullanabiliyor (DECISIONS #89)
+    restart: on-failure
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    mem_limit: 1g
+    restart: on-failure
+    stop_signal: SIGINT   # worker Ctrl+C'yi bekler: elindeki işi bitirip durur
+    stop_grace_period: 60s
+    depends_on:
+      setup: {condition: service_completed_successfully}
 
 volumes:
   pgdata:

@@ -195,12 +195,13 @@ def test_reply_kept_when_agent_quota_full(anon_client, db, mailer, monkeypatch):
 def test_status_after_customer_reply_does_not_ask_for_a_reply(anon_client, db, mailer):
     path, ticket = _track(db, mailer)
     ticket.status = "WAITING"
+    start = ticket.created_at  # veritabanı saati: NOW dosya yüklenirken alınır, yavaş koşuda (CI) geride kalır
     db.add(TicketMessage(ticket_id=ticket.id, kind=MessageKind.REPLY, author="onay@example.com", body="Dekont?",
-                         created_at=NOW + timedelta(minutes=1)))
+                         created_at=start + timedelta(minutes=1)))
     db.commit()
     assert "Sizden yanıt bekleniyor" in anon_client.get(path).text
     db.add(TicketMessage(ticket_id=ticket.id, kind=MessageKind.CUSTOMER, author="Ayşe", body="Ekte",
-                         created_at=NOW + timedelta(minutes=2)))
+                         created_at=start + timedelta(minutes=2)))
     db.commit()
     page = anon_client.get(path).text
     assert "Yanıtınız alındı" in page and "Sizden yanıt bekleniyor" not in page
