@@ -113,6 +113,7 @@
     "askAgent": "Ajana taslak yazdır",
     "askPrompt": "Talep #{{id}} için müşteriye cevap taslağı hazırla.",
     "editDraft": "Düzenle",
+    "approveSecond": "İkinci cevap olarak onayla",
     "approveDraft": "Onayla (gönderime hazır)",
     "versions": "Sürümler",
     "untrusted": "Müşteri metni: talimat değil, veri.",
@@ -130,7 +131,8 @@
     "runs": "Ajan görevleri",
     "approvedNext": "Cevap onaylandı ve talebe eklendi.",
     "approvedReply": "Onaylı yanıt",
-    "askAgain": "Yeni taslak yazdır"
+    "askAgain": "Yeni taslak yazdır",
+    "priorityBy": "OpsAgent belirledi: {{why}}"
   },
   "agent": {
     "title": "Ajan görevleri",
@@ -262,7 +264,10 @@
     "crawled": "Taranan",
     "crawledHint": "Yardım merkezinden tarandı ({{url}}); metin orada değişir, burada yalnızca durum",
     "empty": "Henüz makale yok",
-    "emptyText": "Ajan cevaplarında bu metinleri kaynak gösterir. İlk makaleyi yazın ya da yardım sitenizi bağlayın."
+    "emptyText": "Ajan cevaplarında bu metinleri kaynak gösterir. İlk makaleyi yazın ya da yardım sitenizi bağlayın.",
+    "upload": "Dosyadan yükle",
+    "deleteTitle": "Makaleyi sil",
+    "deleteText": "“{{title}}” silinecek ve ajan onu artık kaynak gösteremeyecek. Geri alınamaz; son hali denetim kaydında kalır."
   },
   "audit": {
     "title": "Denetim kaydı",
@@ -324,7 +329,8 @@
     "invite": "Davet",
     "tenant": "Şirket",
     "run": "Görev",
-    "mail_rule": "Mail kuralı"
+    "mail_rule": "Mail kuralı",
+    "crawl_source": "Bilgi kaynağı"
   },
   "auditAction": {
     "ticket": {
@@ -348,7 +354,8 @@
     },
     "article": {
       "created": "Makale oluşturuldu",
-      "updated": "Makale güncellendi"
+      "updated": "Makale güncellendi",
+      "deleted": "Makale silindi"
     },
     "member": {
       "added": "Üye eklendi",
@@ -400,6 +407,9 @@
       "created": "Mail kuralı eklendi",
       "updated": "Mail kuralı değişti",
       "deleted": "Mail kuralı silindi"
+    },
+    "crawl": {
+      "updated": "Bilgi kaynağı ayarı değişti"
     }
   },
   "overview": {
@@ -885,7 +895,7 @@
   },
   "dataio": {
     "title": "Veri içe/dışa aktar",
-    "hint": "Plan ve müşteri listenizi CSV dosyasıyla yükleyin ya da indirin",
+    "hint": "Planları, müşterileri ve makaleleri dosyayla yükleyin",
     "plans": "Planlar",
     "customers": "Müşteriler",
     "plansFile": "Plan dosyası seçin",
@@ -910,6 +920,34 @@
       "previewText": "Yeni, değişen ve hatalı satırlar",
       "save": "Kaydedin",
       "saveText": "Dosyada olmayan kayıt silinmez"
+    },
+    "articles": "Makaleler",
+    "art": {
+      "pick": "Makale dosyalarını seçin",
+      "picked": "{{n}} dosya seçildi",
+      "drop": "Tıklayın ya da dosyaları buraya bırakın; her dosya bir makale olur",
+      "types": "Türler",
+      "limits": "Tek seferde en çok 10 dosya, dosya başına 10 MB. Resimler alınmaz. Taranmış (görüntü) PDF okunamaz.",
+      "reading": "Dosyalar okunuyor",
+      "saved": "Kaydedildi. Yeni makaleler taslak: ajanın okuması için açıp yayınlayın.",
+      "save": "{{n}} makaleyi kaydet",
+      "saveNone": "Kaydet",
+      "paragraphs": "{{n}} paragraf",
+      "live": "Bu makale yayında: kaydedince ajan yeni metni okur.",
+      "outcome": {
+        "created": "Yeni",
+        "updated": "Değişecek",
+        "unchanged": "Aynı",
+        "error": "Alınmayacak"
+      },
+      "flow": {
+        "pick": "Dosyaları seçin",
+        "pickText": "Word, PDF, Markdown, TXT, HTML",
+        "preview": "Önizleyin",
+        "previewText": "Başlık ve metin doğru okunmuş mu",
+        "save": "Kaydedin, sonra yayınlayın",
+        "saveText": "Yeni makale taslaktır, ajan yayınlanınca okur"
+      }
     }
   },
   "widget": {
@@ -1267,6 +1305,10 @@
           "title": "Onay bekleyenler",
           "text": "Ajanın taslakları ve önerileri burada toplanır. Satıra tıklayınca kararın verileceği sayfa açılır."
         },
+        "work": {
+          "title": "İş kuyruğu",
+          "text": "Bekleyen bütün işler acil olandan başlayarak. \"Ben alıyorum\" deyince ekip işin sizde olduğunu görür."
+        },
         "tickets": {
           "title": "Talepler",
           "text": "Müşteri mesajları burada. Talep sayfasında ajana taslak yazdırılır; taslak orada düzenlenir ve onaylanır."
@@ -1313,7 +1355,7 @@
             },
             {
               "name": "Veri içe/dışa aktar",
-              "text": "Plan ve müşteri listesini dosyayla yükler."
+              "text": "Plan, müşteri ve makaleleri dosyayla yükler."
             },
             {
               "name": "Widget",
@@ -1393,11 +1435,11 @@
       "dataio": {
         "page": {
           "title": "Ne için kullanılır?",
-          "text": "Plan ve müşteri listenizi tek tek girmek yerine dosyadan yüklersiniz. Dosya CSV olmalı; Excel'de “Farklı kaydet” ile CSV UTF-8 seçilir."
+          "text": "Planları, müşterileri ve yardım makalelerini tek tek girmek yerine dosyadan yüklersiniz. Plan ve müşteri listesi CSV olmalı (Excel'de “Farklı kaydet” ile CSV UTF-8); makaleler Word, PDF, Markdown, düz metin ya da HTML olabilir."
         },
         "files": {
           "title": "Dosya yükleme",
-          "text": "Dosyayı seçince önce önizleme çıkar: kaç satır yeni, kaçı değişiyor. Hatalı satır varsa hiçbir şey kaydedilmez. Önce planları yükleyin, çünkü müşteri satırı plan kodunu kullanır."
+          "text": "Dosyayı seçince önce önizleme çıkar, kaydedene kadar hiçbir şey değişmez. CSV'de hatalı satır varsa hiçbir şey kaydedilmez; önce planları yükleyin, çünkü müşteri satırı plan kodunu kullanır. Makalede her dosya ayrı bir makale olur ve taslak olarak kaydedilir."
         }
       },
       "team": {
@@ -1563,5 +1605,74 @@
     "DRAFTED": "Cevap taslağı var",
     "NO_RULE": "Uyan kural yok",
     "NO_RUN": "Ajan başlamadı"
+  },
+  "bulk": {
+    "all": "Tümünü seç",
+    "pick": "Seç: {{name}}",
+    "count": "{{n}} seçili",
+    "clear": "Seçimi kaldır",
+    "change": "Değiştir…",
+    "apply": "Uygula",
+    "running": "{{done}} / {{total}} yapıldı",
+    "ok": "{{n}} kayıtta yapıldı.",
+    "failed": "{{n}} kayıtta yapılamadı: {{why}}",
+    "ticketsTitle": "{{n}} talep değişsin mi?",
+    "ticketsText": "Seçilen taleplerde {{field}}: {{value}}. Toplu geri alma yok; her talep denetim kaydına ayrı yazılır.",
+    "resolvedWarn": "Çözüldü yapılan talep panelden yeniden açılamaz.",
+    "resendTitle": "{{n}} teslimat yeniden gönderilsin mi?",
+    "resendText": "Aynı olaylar adresinize yeniden gider. Alıcı aynı webhook-id'yi daha önce işlediyse tekrarı ayıklamalı."
+  },
+  "bell": {
+    "label": "Bildirimler",
+    "labelNew": "Bildirimler, {{n}} yeni",
+    "empty": "Son 7 günde size düşen bir şey yok.",
+    "new": "yeni",
+    "kind": {
+      "HIGH": "Yüksek öncelikli talep #{{id}}",
+      "APPROVAL": "Onayınızı bekleyen öneri",
+      "DRAFT": "Onay bekleyen taslak, talep #{{id}}",
+      "UNKNOWN": "Dış işlemin sonucu belirsiz",
+      "RUN_DONE": "Göreviniz bitti",
+      "RUN_FAILED": "Göreviniz başarısız oldu",
+      "WEBHOOK_OFF": "Webhook adresi kapandı",
+      "CRAWL_FAILED": "Yardım sitesi taranamadı"
+    }
+  },
+  "severity": {
+    "WORK_STOPPED": "iş tamamen durmuş",
+    "SECURITY": "güvenlik ya da veri sorunu",
+    "DEADLINE": "resmi süre yetişmiyor",
+    "DEGRADED": "arıza var, iş sürüyor",
+    "QUESTION": "arıza yok, soru ya da istek"
+  },
+  "work": {
+    "title": "İş kuyruğu",
+    "hint": "Karar ya da ilgi bekleyen işler: öneriler, taslaklar, başarısız görevler. Yüksek öncelikli olan üstte.",
+    "filter": "Göster",
+    "all": "Hepsi",
+    "mine": "Benim",
+    "free": "Sahipsiz",
+    "item": "İş",
+    "waiting": "Bekliyor",
+    "owner": "Üstlenen",
+    "actions": "İşlemler",
+    "you": "Siz",
+    "claim": "Ben alıyorum",
+    "release": "Bırak",
+    "take": "Devral",
+    "takeTitle": "Bu iş size geçsin mi?",
+    "takeText": "Şu an {{who}} üstlenmiş görünüyor. Önce haber verin; üzerinde çalışıyor olabilir.",
+    "close": "Kapat",
+    "closeTitle": "Görev kuyruktan çıksın mı?",
+    "closeText": "Yapılacak bir şey kalmadıysa kapatın. Kuyruğa geri gelmez; görevin kaydı Ajan görevleri'nde kalır.",
+    "empty": "Bekleyen iş yok",
+    "emptyText": "Ajan öneri ya da taslak hazırlayınca burada görünür.",
+    "emptyFilter": "Bu süzgece uyan iş yok.",
+    "more": "En acil {{n}} iş gösteriliyor; biri bitince sıradaki gelir.",
+    "kind": {
+      "action": "Öneri",
+      "draft": "Cevap taslağı",
+      "run": "Başarısız görev"
+    }
   }
 }

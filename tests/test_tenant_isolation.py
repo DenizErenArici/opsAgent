@@ -80,6 +80,7 @@ API_BY_ID = [  # (yöntem, yol, gövde): Rezervix id'si ile var olmayan id aynı
     ("POST", "/api/v1/tickets/{id}/drafts/{id}/discard", {}),
     ("GET", "/api/v1/tickets/{id}/drafts/{id}/versions", None),
     ("GET", "/api/v1/articles/{id}", None),
+    ("DELETE", "/api/v1/articles/{id}", None),
     ("PUT", "/api/v1/articles/{id}", {"slug": "izolasyon", "title": "X", "body": "Y", "kind": "HELP",
                                       "status": "DRAFT"}),
 ]
@@ -103,7 +104,8 @@ API_WEBHOOKS = {("GET", "/api/v1/webhooks"), ("POST", "/api/v1/webhooks"), ("PAT
                 ("POST", "/api/v1/webhooks/{id}/test"), ("GET", "/api/v1/webhooks/{id}/deliveries"),
                 ("POST", "/api/v1/webhooks/deliveries/{id}/resend")}
 # CSV: dışa aktarma test_csv_io.py::test_export_shows_only_own_tenant; içe aktarma kendi kiracısına yazar (RLS WITH CHECK).
-API_DATA = {("POST", "/api/v1/import/{id}"), ("GET", "/api/v1/export/{id}.csv")}
+# Dosyadan makale: test_article_import.py::test_same_title_in_other_tenant_is_untouched.
+API_DATA = {("POST", "/api/v1/import/articles"), ("POST", "/api/v1/import/{id}"), ("GET", "/api/v1/export/{id}.csv")}
 # Widget ayarı oturumun kiracısına filtreli: test_widget_api.py::test_config_is_per_tenant.
 API_WIDGET = {("GET", "/api/v1/widget"), ("PUT", "/api/v1/widget"), ("POST", "/api/v1/widget/rotate-key")}
 # Tarama kaynağı RLS'li (crawl_sources): test_crawl_api.py::test_source_is_per_tenant,
@@ -123,6 +125,11 @@ API_TEAM = {("GET", "/api/v1/team"), ("POST", "/api/v1/team/invites"), ("DELETE"
             ("PATCH", "/api/v1/team/members/{id}"), ("DELETE", "/api/v1/team/members/{id}")}
 # Demo giden kutusu RLS'li (demo_outbox): test_outbox.py::test_outbox_isolated_between_tenants.
 API_OUTBOX = {("GET", "/api/v1/outbox")}
+# Zil kiracı tablolarından toplanır (RLS): test_notifications.py::test_other_tenant_is_invisible.
+API_NOTIFICATIONS = {("GET", "/api/v1/notifications"), ("POST", "/api/v1/notifications/seen")}
+# İş kuyruğu kiracı tablolarından toplanır, work_claims RLS'li: test_work_queue.py::test_other_tenant_is_invisible.
+API_QUEUE = {("GET", "/api/v1/queue"), ("PUT", "/api/v1/queue/{id}/{id}/claim"), ("DELETE", "/api/v1/queue/{id}/{id}/claim"),
+             ("POST", "/api/v1/queue/run/{id}/close")}
 # Eval raporları kiracı verisi değil (sentetik, eval/reports dosyaları); şirket ayrımı yok, okuma herkese.
 API_EVALS = {("GET", "/api/v1/evals/{id}"), ("GET", "/api/v1/evals/reports/{id}"),
              ("GET", "/api/v1/evals/reports/{id}/cases/{id}/{id}"), ("GET", "/api/v1/evals/compare")}
@@ -188,7 +195,7 @@ def test_matrix_covers_all_api_routes():
     routes = {(m.upper(), re.sub(r"\{[^}]+\}", "{id}", p)) for p, ops in app.openapi()["paths"].items() for m in ops}
     covered = ({(m, p) for m, p, _ in API_BY_ID} | {(m, p) for m, p, _, _ in API_BY_UUID}
                | API_LISTS | API_CREATE | API_WEBHOOKS | API_DATA | API_WIDGET | API_CRAWL | API_EVALS | API_MCP
-               | API_TEAM | API_OUTBOX | API_MAIL)
+               | API_TEAM | API_OUTBOX | API_NOTIFICATIONS | API_QUEUE | API_MAIL)
     assert routes - covered == set()
 
 

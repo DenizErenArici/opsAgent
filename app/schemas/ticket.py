@@ -7,10 +7,19 @@ from app.models.enums import MessageKind, Priority, TicketCategory, TicketChanne
 from app.models.tables import Ticket
 
 
+class TicketSeen(BaseModel):
+    """Panelin ekranda gösterdiği değerler: bu arada değişen alan eski sayfadan ezilmesin."""
+    status: TicketStatus | None = None
+    priority: Priority | None = None
+    category: TicketCategory | None = None
+
+
 class TicketUpdate(BaseModel):
     status: TicketStatus | None = None
     priority: Priority | None = None
     category: TicketCategory | None = None
+
+    seen: TicketSeen | None = None
 
     @model_validator(mode="after")
     def at_least_one(self):
@@ -45,6 +54,7 @@ class MessageOut(BaseModel):
 
 class DraftEdit(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
+    shown_sha: str | None = Field(None, max_length=64)  # düzenlemeye başlanan sürüm
 
     @field_validator("body")
     @classmethod
@@ -58,6 +68,7 @@ class DraftApprove(BaseModel):
     # Onaylayan gördüğünü onaylar: gösterilen sürümün SHA-256 özeti (değiştiyse 409) ve varsa düzelttiği metin.
     body: str | None = Field(None, max_length=4000)
     shown_sha: str | None = Field(None, max_length=64)
+    second: bool = False  # talebe bu arada başka cevap onaylandıysa yine de onayla
 
 
 class TicketListItem(BaseModel):
@@ -89,9 +100,10 @@ class TicketDetail(TicketListItem):
     body: str  # güvenilmeyen veri: panelde düz metin olarak gösterilir
     customer: TicketCustomer
     messages: list[MessageOut]
+    priority_reason: str | None = None  # önceliği model koyduysa sebebi (services/severity.py)
 
     @classmethod
-    def build(cls, t: Ticket, plan_code: str | None) -> "TicketDetail":
+    def build(cls, t: Ticket, plan_code: str | None, priority_reason: str | None = None) -> "TicketDetail":
         base = TicketListItem.from_ticket(t).model_dump()
         return cls(
             **base,
@@ -99,4 +111,5 @@ class TicketDetail(TicketListItem):
             customer=TicketCustomer(id=t.customer.id, company_name=t.customer.company_name,
                                     contact_name=t.customer.contact_name, plan_code=plan_code),
             messages=[MessageOut.model_validate(m) for m in t.messages],
+            priority_reason=priority_reason,
         )

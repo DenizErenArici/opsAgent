@@ -10,7 +10,9 @@ import httpx
 from app.core.config import ollama_options
 
 
-def yes_probability(client: httpx.Client, url: str, model: str, system: str, user: str) -> float:
+def choice_probabilities(client: httpx.Client, url: str, model: str, system: str, user: str,
+                         choices: str | list[str]) -> dict[str, float]:
+    """Tek token'lık cevapta her seçeneğin olasılığı (toplam 1). Hiçbiri yoksa (cevap vermedi) hepsi 0."""
     r = client.post(f"{url}/api/chat", json={
         "model": model, "stream": False, "think": False,
         "logprobs": True, "top_logprobs": 10,  # yes ve no'nun ikisi de görünsün diye geniş
@@ -19,7 +21,11 @@ def yes_probability(client: httpx.Client, url: str, model: str, system: str, use
     r.raise_for_status()
     top = r.json()["logprobs"][0]["top_logprobs"]
 
-    def p(word):  # "yes", "Yes", " yes" aynı cevap
-        return sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == word)
-    yes, no = p("yes"), p("no")
-    return yes / (yes + no) if yes + no else 0.0  # ikisi de yoksa: cevap vermedi, en alta
+    # Büyük/küçük harf ve boşluk farkı ("Yes", " yes") aynı cevap.
+    p = {c: sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == c.lower()) for c in choices}
+    total = sum(p.values())
+    return {c: v / total if total else 0.0 for c, v in p.items()}
+
+
+def yes_probability(client: httpx.Client, url: str, model: str, system: str, user: str) -> float:
+    return choice_probabilities(client, url, model, system, user, ["yes", "no"])["yes"]

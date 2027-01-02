@@ -31,6 +31,11 @@ class ConflictError(AppError):
     status = 409
 
 
+class AlreadyRepliedError(ConflictError):
+    """Onaylanan taslak yazıldıktan sonra talebe başka cevap onaylanmış. Panel bu koda göre "yine de onayla" gösterir."""
+    code = "ALREADY_REPLIED"
+
+
 class ForbiddenError(AppError):
     """Kimlik var ama izin yok: CSRF token tutmadı ya da rol yetmiyor."""
     code = "FORBIDDEN"

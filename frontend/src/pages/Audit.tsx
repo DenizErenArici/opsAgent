@@ -9,7 +9,7 @@ import type { AuditEvent } from '../types'
 import { Button, Card, Empty, ErrorText, Mono, PageHeader, Skeleton, when } from '../ui'
 
 const PAGE = 50
-const TYPES = ['ticket', 'message', 'action', 'article', 'user', 'api_key', 'customer']
+const TYPES = ['ticket', 'message', 'action', 'article', 'user', 'api_key', 'customer', 'invite', 'run', 'import', 'crawl_source', 'mail_rule', 'webhook', 'widget', 'mcp_server']
 const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
 
 // Sadece şirket sahibi (sunucu 403 verir; menü de gizler). Sayfalama before_id ile (cursor).

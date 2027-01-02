@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { Activity, BookOpen, Bot, ChevronRight, ChevronsUpDown, FileSpreadsheet, Gauge, Globe, Inbox, Languages, LayoutDashboard, LogOut, Mail, MailOpen, Menu as MenuIcon, MessageSquare, PanelsTopLeft, Plug, ScrollText, SunMoon, Tags, Users, Webhook, X } from 'lucide-react'
+import { Activity, BookOpen, Bot, ChevronRight, ChevronsUpDown, FileSpreadsheet, Gauge, Globe, Inbox, Languages, LayoutDashboard, ListChecks, LogOut, Mail, MailOpen, Menu as MenuIcon, MessageSquare, PanelsTopLeft, Plug, ScrollText, SunMoon, Tags, Users, Webhook, X } from 'lucide-react'
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router'
@@ -23,6 +23,7 @@ import RunCompare from './pages/RunCompare'
 import RunDetail from './pages/RunDetail'
 import TicketDetail from './pages/TicketDetail'
 import Tickets from './pages/Tickets'
+import WorkQueue from './pages/WorkQueue'
 import Webhooks from './pages/Webhooks'
 import WebhookDeliveries from './pages/WebhookDeliveries'
 import WidgetInstall from './pages/WidgetInstall'
@@ -30,6 +31,7 @@ import MailInbox from './pages/MailInbox'
 import MailRules from './pages/MailRules'
 import McpSettings from './pages/McpSettings'
 import TeamSettings from './pages/TeamSettings'
+import { Bell } from './components/Bell'
 import { LogoMark } from './Logo'
 
 // Grafik kütüphanesi (Recharts, ~127 KB gz) sadece Kalite sayfasında: o sayfa açılınca iner.
@@ -137,18 +139,25 @@ export default function App() {
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr] print:block">
       <div className="no-print sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-card px-4 lg:hidden">
         <p className="flex items-center gap-2 font-semibold"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
-        <Button variant="ghost" className="w-9 px-0" aria-label={t('nav.main')} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          {menu ? <X strokeWidth={1.5} /> : <MenuIcon strokeWidth={1.5} />}
-        </Button>
+        <div className="flex items-center gap-1">
+          <Bell />
+          <Button variant="ghost" className="w-9 px-0" aria-label={t('nav.main')} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            {menu ? <X strokeWidth={1.5} /> : <MenuIcon strokeWidth={1.5} />}
+          </Button>
+        </div>
       </div>
       <aside className={cn('no-print flex flex-col border-b border-line bg-card px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0', !menu && 'max-lg:hidden')}>
-        <div className="mb-6 px-2.5">
-          <p className="flex items-center gap-2 text-base leading-5 font-semibold max-lg:hidden"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
-          <p className="truncate text-xs text-ink-3 lg:mt-1">{me?.tenant_name ?? ' '}</p>
+        <div className="mb-6 flex items-start justify-between gap-2 pl-2.5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-base leading-5 font-semibold max-lg:hidden"><LogoMark className="size-5 text-accent-ink" />OpsAgent</p>
+            <p className="truncate text-xs text-ink-3 lg:mt-1">{me?.tenant_name ?? ' '}</p>
+          </div>
+          <div className="-mt-1 max-lg:hidden"><Bell /></div>
         </div>
         <nav aria-label={t('nav.main')} className="flex-1 lg:-mx-3 lg:min-h-0 lg:overflow-y-auto lg:px-3">
           <Group label={t('nav.ops')}>
             <Item to="/overview" icon={LayoutDashboard} label={t('nav.overview')} />
+            <Item to="/work" icon={ListChecks} label={t('work.title')} />
             <Item to="/tickets" icon={Inbox} label={t('nav.tickets')} />
             {owner ? <Module base="/mail" icon={Mail} label={t('nav.mail')} items={[['/mail', t('nav.mailInbox')], ['/mail/rules', t('nav.mailRules')]]} />
               : <Item to="/mail" icon={Mail} label={t('nav.mailInbox')} />}
@@ -182,6 +191,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
             <Route path="/overview" element={<Overview />} />
+            <Route path="/work" element={<WorkQueue />} />
             <Route path="/tickets" element={<Tickets />} />
             <Route path="/tickets/:id" element={<TicketDetail />} />
             <Route path="/agent" element={<Agent />} />

@@ -15,8 +15,8 @@ def list_articles(s: Session, *, status: ArticleStatus | None,
     return list(s.scalars(stmt))
 
 
-def get(s: Session, article_id: int) -> Article | None:
-    return s.get(Article, article_id)
+def get(s: Session, article_id: int, *, lock: bool = False) -> Article | None:
+    return s.get(Article, article_id, with_for_update=lock, populate_existing=lock)
 
 
 def get_by_slug(s: Session, slug: str) -> Article | None:

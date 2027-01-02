@@ -2,10 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, FileUp } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { Tour } from '../components/Tour'
 import type { ImportResult } from '../types'
+import ArticleImport from './ArticleImport'
 import { Button, Card, ErrorText, Flow, Mono, PageHeader, Segmented, Spinner, Tag } from '../ui'
 
 const COLS = {
@@ -13,22 +14,25 @@ const COLS = {
   customers: ['email', 'company_name', 'contact_name', 'phone', 'plan_code'],
 } as const
 type Kind = keyof typeof COLS
+const TABS = ['plans', 'customers', 'articles'] as const
 
 // Sadece sahip. Dosya seçilince önizleme (dry_run), sonra aynı dosya kaydedilir; dışa aktarma düz bağlantı (çerez oturumu).
 export default function DataIO() {
   const { t } = useTranslation()
-  const [kind, setKind] = useState<Kind>('plans')
+  const [params, setParams] = useSearchParams()  // sekme adreste: Makaleler sayfasından doğrudan açılır
+  const kind = TABS.find((k) => k === params.get('tab')) ?? 'plans'
+  const flow = kind === 'articles' ? 'dataio.art.flow' : 'dataio.flow'
   return (
     <>
       <PageHeader title={t('dataio.title')} meta={t('dataio.hint')} actions={<Tour name="dataio" ready={true} />} />
-      <Flow steps={(['pick', 'preview', 'save'] as const).map((k) => ({ title: t(`dataio.flow.${k}`), text: t(`dataio.flow.${k}Text`) }))} />
+      <Flow steps={(['pick', 'preview', 'save'] as const).map((k) => ({ title: t(`${flow}.${k}`), text: t(`${flow}.${k}Text`) }))} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Segmented label={t('dataio.title')} value={kind} onChange={setKind} options={(['plans', 'customers'] as const).map((k) => ({ value: k, label: t(`dataio.${k}`) }))} />
-        <a href={`/api/v1/export/${kind}.csv`} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-accent-ink hover:bg-raised">
+        <Segmented label={t('dataio.title')} value={kind} onChange={(k) => setParams(k === 'plans' ? {} : { tab: k }, { replace: true })} options={TABS.map((k) => ({ value: k, label: t(`dataio.${k}`) }))} />
+        {kind !== 'articles' && <a href={`/api/v1/export/${kind}.csv`} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-accent-ink hover:bg-raised">
           <Download className="size-4" strokeWidth={1.5} aria-hidden />{t(`dataio.${kind}Export`)}
-        </a>
+        </a>}
       </div>
-      <Section key={kind} kind={kind} />
+      {kind === 'articles' ? <ArticleImport /> : <Section key={kind} kind={kind} />}
     </>
   )
 }

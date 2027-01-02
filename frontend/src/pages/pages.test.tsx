@@ -163,12 +163,13 @@ describe('Agent görev kutusu', () => {
 describe('TicketDetail', () => {
   it('denetleyicinin itirazını alıntısıyla gösterir', async () => {
     const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'PAYMENT', priority: 'HIGH',
-      status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
+      channel: 'MAIL', status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'Ödedim ama kısıtlı', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
       messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Ödemeniz gecikmiş.', body_sha: 'abc', created_at: '2026-12-23T10:01:00Z',
         review: { status: 'OBJECTED', model: 'qwen3:8b', issues: [{ quote: 'Ödemeniz gecikmiş', kind: 'unsupported', why: 'kanıtta gecikme yok' }] } }] }
     mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket })
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
     expect(await screen.findByText('Denetleyici itiraz etti')).toBeInTheDocument()
+    expect(screen.getByText('E-posta').querySelector('svg')).toBeInTheDocument()  // talebin kanalı başlıkta
     expect(screen.getByText('kanıtta gecikme yok', { exact: false })).toBeInTheDocument()
   })
   it('taslağı gösterilen sürümün özetiyle onaylar', async () => {
@@ -201,7 +202,20 @@ describe('TicketDetail', () => {
     renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
     await userEvent.selectOptions(await screen.findByLabelText('Kategori'), 'PAYMENT')
     await userEvent.click(screen.getByRole('button', { name: 'Güncelle' }))
-    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'OPEN', priority: 'HIGH', category: 'PAYMENT' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ category: 'PAYMENT', seen: { status: 'OPEN', priority: 'HIGH', category: 'OTHER' } }))
+  })
+
+  it('talebe bu arada başka cevap onaylandıysa uyarır, ikinci tıklama bilerek onaylar', async () => {
+    const ticket = { id: 5, customer_id: 1, company_name: 'Eval Ltd', subject: 'Kısıtlama', category: 'OTHER', priority: 'HIGH',
+      status: 'OPEN', created_at: '2026-12-23T10:00:00Z', body: 'x', customer: { id: 1, company_name: 'Eval Ltd', contact_name: 'Ayşe', plan_code: 'PRO' },
+      messages: [{ id: 9, kind: 'DRAFT', author: 'OpsAgent', body: 'Dekont?', body_sha: 'abc', created_at: '2026-12-23T10:01:00Z' }] }
+    const calls = mockApi({ '/me': me('APPROVER'), '/tickets/5': ticket,
+      'POST /tickets/5/drafts/9/approve': (n: number) => (n === 1 ? new ApiFail(409, 'Talebe başka bir cevap onaylandı.', 'ALREADY_REPLIED') : {}) })
+    renderAt('/tickets/5', '/tickets/:id', <TicketDetail />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Onayla (gönderime hazır)' }))
+    expect(await screen.findByText(/başka bir cevap onaylandı/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'İkinci cevap olarak onayla' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ shown_sha: 'abc' }, { shown_sha: 'abc', second: true }]))
   })
 
   it('sürümlerde bir öncekine göre eklenen ve silinen kelimeleri işaretler', async () => {
@@ -434,6 +448,22 @@ describe('Webhooks', () => {
 })
 
 describe('DataIO', () => {
+  it('makale dosyaları: önizleme, okunamayan dosya ötekini engellemez, yayındaki makale uyarısı, kaydet', async () => {
+    const file = (o: object) => ({ name: 'iade.docx', outcome: 'created', title: 'İade', paragraphs: 3, excerpt: '14 gün içinde', published: false, article_id: null, message: '', ...o })
+    const files = [file({}), file({ name: 'plan.pdf', outcome: 'updated', title: 'Planlar', published: true, article_id: 7 }),
+      file({ name: 'tarama.pdf', outcome: 'error', title: '', excerpt: '', message: 'Bu PDF’te okunacak metin yok' })]
+    const calls = mockApi({ '/me': me('OWNER'), 'POST /import/articles': (n: number) => ({ files, saved: n > 1 }) })
+    renderAt('/settings/data?tab=articles', '/settings/data', <DataIO />)
+    expect(screen.queryByRole('link', { name: /dışa aktar/ })).toBeNull()
+    await userEvent.upload(await screen.findByLabelText('Makale dosyalarını seçin'), [new File(['a'], 'iade.docx'), new File(['b'], 'plan.pdf'), new File(['c'], 'tarama.pdf')])
+    expect(await screen.findByText('Bu PDF’te okunacak metin yok')).toBeInTheDocument()
+    expect(screen.getByText('Bu makale yayında: kaydedince ajan yeni metni okur.')).toBeInTheDocument()
+    expect((calls.at(-1)!.body as FormData).getAll('files')).toHaveLength(3)
+    await userEvent.click(screen.getByRole('button', { name: '2 makaleyi kaydet' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('taslak')
+    expect(screen.getByRole('link', { name: 'Planlar' })).toHaveAttribute('href', '/articles/7/edit')
+    expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes('import')).map((u) => u.split('=')[1])).toEqual(['true', 'false'])
+  })
   it('csv önizleme sayıları ve hatalar gösterir, kaydet düğmesi hata varken kapalı', async () => {
     const calls = mockApi({ '/me': me('OWNER'), 'POST /import/customers': { created: 2, updated: 1, unchanged: 7, saved: false,
       errors: [{ row: 3, message: 'plan_code GOLD bu şirkette yok' }] } })
@@ -502,6 +532,7 @@ describe('Tickets', () => {
     renderAt('/tickets', '/tickets', <Tickets />)
     expect(await screen.findByText('Konu 1')).toBeInTheDocument()
     expect(screen.getAllByText('Form')).toHaveLength(1)
+    expect(screen.getByText('Form').querySelector('svg')).toBeInTheDocument()
   })
 })
 
@@ -547,6 +578,38 @@ describe('Taranan makale', () => {
     expect(await screen.findByText(/help.example.com\/fatura.html/)).toBeInTheDocument()
     expect(screen.getByDisplayValue('metin')).toHaveAttribute('readonly')
     expect(screen.getByDisplayValue('Fatura')).toHaveAttribute('readonly')
+  })
+})
+
+describe('Makale silme', () => {
+  const own = { id: 8, slug: 'iade', title: 'İade', body: 'metin', kind: 'HELP', status: 'DRAFT', updated_at: '2026-12-26T10:00:00Z', source: 'MANUAL', source_url: null }
+  const crawled = { ...own, id: 9, slug: 'fatura', title: 'Fatura', source: 'CRAWL', source_url: 'https://help.example.com/f' }
+
+  it('listede onay sorar, sayfaya gitmez; taranan makalede menü yok', async () => {
+    const calls = mockApi({ '/me': me('APPROVER'), '/articles': [own, crawled], 'DELETE /articles/8': null })
+    renderAt('/articles', '/articles', <Articles />)
+    expect(await screen.findAllByRole('button', { name: 'Diğer işlemler' })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sil' }))
+    expect(await screen.findByText(/“İade” silinecek.*Geri alınamaz/)).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Sil' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+    expect(screen.getByText('Fatura')).toBeInTheDocument()
+  })
+
+  it('temsilci silemez, onaylayan makale sayfasından siler', async () => {
+    mockApi({ '/me': me('AGENT'), '/articles/8': own })
+    const { unmount } = renderAt('/articles/8/edit', '/articles/:id/edit', <ArticleEdit />)
+    expect(await screen.findByRole('button', { name: 'Kaydet' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sil' })).toBeNull()
+    unmount()
+    const calls = mockApi({ '/me': me('APPROVER'), '/articles/8': own, 'DELETE /articles/8': null })
+    renderAt('/articles/8/edit', '/articles/:id/edit', <ArticleEdit />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Sil' }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Sil' })).at(-1)!)
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   })
 })
 

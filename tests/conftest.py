@@ -28,6 +28,7 @@ os.environ["SUPERVISOR_MODEL"] = "mock"  # .env'de ollama/gemini olsa da testler
 os.environ["SKILLS_DIR"] = os.path.join(os.path.dirname(__file__), "_no_skills")  # skills/ git dışı: testler ona bağlı olmasın
 os.environ["ALLOWED_HOSTS"] = "127.0.0.1,localhost,testserver"  # TestClient host'u; üretim kodunda yok
 os.environ["RERANK_MODEL"] = ""  # .env'de açık olsa da testler Ollama'ya gitmez
+os.environ["SEVERITY_MODEL"] = ""
 os.environ["INJECTION_MODEL"] = ""  # injection sınıflandırıcı da aynı sebeple kapalı
 os.environ["NAME_NER_MODEL"] = ""  # ad bulucu model katmanı kapalı (kural katmanı açık)
 os.environ["ANSWERABLE_MIN"] = ""  # kapı testlerde açıkça monkeypatch ile açılır

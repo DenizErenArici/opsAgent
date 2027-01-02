@@ -21,6 +21,7 @@ class QueueItem(BaseModel):
     detail: str
     created_at: datetime
     channel: str | None = None  # talebin geldiği kanal (SEED/PANEL/WIDGET); talepsiz öneride yok
+    priority: str | None = None
 
 
 class Funnel(BaseModel):

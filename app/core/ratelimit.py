@@ -23,6 +23,7 @@ VERIFY_PER_EMAIL = (10, timedelta(hours=1))
 FORM_PER_IP = (5, timedelta(hours=1))
 FORM_PER_EMAIL = (10, timedelta(days=1))
 SUGGEST_PER_IP = (60, timedelta(hours=1))
+IMPORT_FILES_PER_TENANT = (200, timedelta(hours=1))  # dosya okumak işlemci ister (önizleme + kayıt ayrı sayılır)
 AGENT_RUNS_PER_TENANT = (config.AGENT_RUNS_PER_HOUR, timedelta(hours=1))
 
 

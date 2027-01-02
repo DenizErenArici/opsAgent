@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { DemoNote } from '../components/DemoNote'
+import { BulkBar, SelectAll, SelectRow, useBulk, useSelection } from '../components/Selection'
 import type { WebhookDelivery, WebhookEndpoint } from '../types'
-import { Badge, Button, Card, Empty, ErrorText, Loader, Mono, PageHeader, Segmented, cn, when } from '../ui'
+import { Badge, Button, Card, ConfirmButton, Empty, ErrorText, Loader, Mono, PageHeader, Segmented, cn, when } from '../ui'
 
 const MAX_ATTEMPTS = 6 // app/services/webhooks.py: 1 dk, 5 dk, 30 dk, 2 sa, 6 sa arayla
 const FILTERS = ['all', 'PENDING', 'FAILED'] as const
@@ -53,19 +54,26 @@ function Rows({ endpointId, filter }: { endpointId: number; filter: (typeof FILT
     mutationFn: (id: string) => api.post(`/webhooks/deliveries/${id}/resend`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['deliveries', endpointId] }),
   })
+  const sel = useSelection((q.data ?? []).filter((d) => d.status === 'FAILED' && filter !== 'PENDING').map((d) => d.id))
+  const bulk = useBulk(sel, () => qc.invalidateQueries({ queryKey: ['deliveries', endpointId] }))
   return (
     <Card>
       <div className="px-5 empty:hidden"><ErrorText error={resend.error} /></div>
+      <BulkBar sel={sel} bulk={bulk}>
+        <ConfirmButton size="sm" variant="primary" title={t('bulk.resendTitle', { n: sel.picked.length })} description={t('bulk.resendText')} confirmLabel={t('webhooks.resend')}
+          onConfirm={() => bulk.start((id) => api.post(`/webhooks/deliveries/${id}/resend`, {}))}>{t('webhooks.resend')}</ConfirmButton>
+      </BulkBar>
       <Loader q={q}>{(all) => {
         const rows = all.filter((d) => filter === 'all' || d.status === filter)
         if (rows.length === 0) return <Empty icon={Send} title={t('webhooks.noDeliveries')}>{t('webhooks.noDeliveriesText')}</Empty>
         return (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>{t('webhooks.event')}</th><th>{t('tickets.status')}</th><th>{t('webhooks.attempt')}</th><th>{t('webhooks.detail')}</th><th>{t('webhooks.time')}</th><th><span className="sr-only">{t('webhooks.resend')}</span></th></tr></thead>
+              <thead><tr><th className="w-10 !pr-0"><SelectAll sel={sel} /></th><th>{t('webhooks.event')}</th><th>{t('tickets.status')}</th><th>{t('webhooks.attempt')}</th><th>{t('webhooks.detail')}</th><th>{t('webhooks.time')}</th><th><span className="sr-only">{t('webhooks.resend')}</span></th></tr></thead>
               <tbody>
                 {rows.map((d) => (
                   <tr key={d.id}>
+                    <td className="!pr-0">{d.status === 'FAILED' && <SelectRow sel={sel} id={d.id} label={`${t(`event.${d.event}`)} ${when(d.created_at)}`} />}</td>
                     <td><span className="block whitespace-nowrap text-ink">{t(`event.${d.event}`)}</span><Mono>{d.event}</Mono></td>
                     <td><Badge chip value={d.status} /></td>
                     <td><Attempts d={d} /></td>

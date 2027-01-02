@@ -113,6 +113,7 @@
     "askAgent": "Ask agent for a draft",
     "askPrompt": "Talep #{{id}} için müşteriye cevap taslağı hazırla.",
     "editDraft": "Edit",
+    "approveSecond": "Approve as a second reply",
     "approveDraft": "Approve (ready to send)",
     "versions": "Versions",
     "untrusted": "Customer text: data, not instructions.",
@@ -130,7 +131,8 @@
     "runs": "Agent tasks",
     "approvedNext": "The reply is approved and added to the ticket.",
     "approvedReply": "Approved reply",
-    "askAgain": "Ask for a new draft"
+    "askAgain": "Ask for a new draft",
+    "priorityBy": "Set by OpsAgent: {{why}}"
   },
   "agent": {
     "title": "Agent runs",
@@ -262,7 +264,10 @@
     "crawled": "Crawled",
     "crawledHint": "Crawled from the help center ({{url}}); edit the text there, only the status here",
     "empty": "No articles yet",
-    "emptyText": "The agent cites these texts in its replies. Write the first article or connect your help site."
+    "emptyText": "The agent cites these texts in its replies. Write the first article or connect your help site.",
+    "upload": "Upload files",
+    "deleteTitle": "Delete article",
+    "deleteText": "“{{title}}” will be deleted and the agent can no longer cite it. This cannot be undone; its last version stays in the audit log."
   },
   "audit": {
     "title": "Audit log",
@@ -324,7 +329,8 @@
     "invite": "Invite",
     "tenant": "Company",
     "run": "Task",
-    "mail_rule": "Mail rule"
+    "mail_rule": "Mail rule",
+    "crawl_source": "Help center source"
   },
   "auditAction": {
     "ticket": {
@@ -348,7 +354,8 @@
     },
     "article": {
       "created": "Article created",
-      "updated": "Article updated"
+      "updated": "Article updated",
+      "deleted": "Article deleted"
     },
     "member": {
       "added": "Member added",
@@ -400,6 +407,9 @@
       "created": "Mail rule added",
       "updated": "Mail rule changed",
       "deleted": "Mail rule deleted"
+    },
+    "crawl": {
+      "updated": "Help center source settings changed"
     }
   },
   "overview": {
@@ -885,7 +895,7 @@
   },
   "dataio": {
     "title": "Data import/export",
-    "hint": "Load or download your plan and customer lists as a CSV file",
+    "hint": "Upload plans, customers and articles from files",
     "plans": "Plans",
     "customers": "Customers",
     "plansFile": "Choose a plans file",
@@ -910,6 +920,34 @@
       "previewText": "New, changed and faulty rows",
       "save": "Save",
       "saveText": "Records missing from the file are not deleted"
+    },
+    "articles": "Articles",
+    "art": {
+      "pick": "Choose article files",
+      "picked": "{{n}} files chosen",
+      "drop": "Click or drop files here; each file becomes one article",
+      "types": "Types",
+      "limits": "At most 10 files at a time, 10 MB each. Images are not imported. Scanned (image) PDFs cannot be read.",
+      "reading": "Reading files",
+      "saved": "Saved. New articles are drafts: open and publish them so the agent can read them.",
+      "save": "Save {{n}} articles",
+      "saveNone": "Save",
+      "paragraphs": "{{n}} paragraphs",
+      "live": "This article is published: once saved, the agent reads the new text.",
+      "outcome": {
+        "created": "New",
+        "updated": "Will change",
+        "unchanged": "Same",
+        "error": "Skipped"
+      },
+      "flow": {
+        "pick": "Choose files",
+        "pickText": "Word, PDF, Markdown, TXT, HTML",
+        "preview": "Preview",
+        "previewText": "Was the title and text read correctly",
+        "save": "Save, then publish",
+        "saveText": "New articles are drafts; the agent reads them once published"
+      }
     }
   },
   "widget": {
@@ -1267,6 +1305,10 @@
           "title": "Waiting for approval",
           "text": "The agent's drafts and proposals collect here. Click a row to open the page where the decision is made."
         },
+        "work": {
+          "title": "Work queue",
+          "text": "Everything that is waiting, most urgent first. Press \"I'll take it\" so the team sees it is yours."
+        },
         "tickets": {
           "title": "Tickets",
           "text": "Customer messages live here. On a ticket you ask the agent for a draft, then the draft is edited and approved there."
@@ -1313,7 +1355,7 @@
             },
             {
               "name": "Data import/export",
-              "text": "Loads your plan and customer lists from a file."
+              "text": "Uploads plans, customers and articles from files."
             },
             {
               "name": "Widget",
@@ -1393,11 +1435,11 @@
       "dataio": {
         "page": {
           "title": "What is this for?",
-          "text": "Load your plan and customer lists from a file instead of typing them in. The file must be CSV; in Excel, use “Save As” and choose CSV UTF-8."
+          "text": "Upload plans, customers and help articles from files instead of typing them one by one. Plan and customer lists must be CSV (in Excel, “Save as” CSV UTF-8); articles can be Word, PDF, Markdown, plain text or HTML."
         },
         "files": {
           "title": "Upload a file",
-          "text": "Choosing a file shows a preview first: how many rows are new and how many change. If any row has an error, nothing is saved. Load plans first, because customer rows use the plan code."
+          "text": "Picking a file shows a preview first; nothing changes until you save. If a CSV row has an error, nothing is saved; upload plans first, because customer rows use the plan code. For articles each file becomes one article, saved as a draft."
         }
       },
       "team": {
@@ -1563,5 +1605,74 @@
     "DRAFTED": "Draft reply ready",
     "NO_RULE": "No matching rule",
     "NO_RUN": "Agent did not start"
+  },
+  "bulk": {
+    "all": "Select all",
+    "pick": "Select: {{name}}",
+    "count": "{{n}} selected",
+    "clear": "Clear selection",
+    "change": "Change…",
+    "apply": "Apply",
+    "running": "{{done}} / {{total}} done",
+    "ok": "Done for {{n}}.",
+    "failed": "Failed for {{n}}: {{why}}",
+    "ticketsTitle": "Change {{n}} tickets?",
+    "ticketsText": "Selected tickets get {{field}}: {{value}}. There is no bulk undo; each ticket is written to the audit log.",
+    "resolvedWarn": "A resolved ticket cannot be reopened from the panel.",
+    "resendTitle": "Resend {{n}} deliveries?",
+    "resendText": "The same events go to your address again. The receiver should skip a webhook-id it has already handled."
+  },
+  "bell": {
+    "label": "Notifications",
+    "labelNew": "Notifications, {{n}} new",
+    "empty": "Nothing for you in the last 7 days.",
+    "new": "new",
+    "kind": {
+      "HIGH": "High priority ticket #{{id}}",
+      "APPROVAL": "Proposal waiting for approval",
+      "DRAFT": "Draft waiting for approval, ticket #{{id}}",
+      "UNKNOWN": "Outcome of an external action is unknown",
+      "RUN_DONE": "Your task is finished",
+      "RUN_FAILED": "Your task failed",
+      "WEBHOOK_OFF": "Webhook address was turned off",
+      "CRAWL_FAILED": "Help site could not be crawled"
+    }
+  },
+  "severity": {
+    "WORK_STOPPED": "work has stopped",
+    "SECURITY": "security or data problem",
+    "DEADLINE": "an official deadline is at risk",
+    "DEGRADED": "faulty, but work continues",
+    "QUESTION": "no fault, a question or request"
+  },
+  "work": {
+    "title": "Work queue",
+    "hint": "Work waiting for a decision or attention: proposals, drafts, failed tasks. High priority comes first.",
+    "filter": "Show",
+    "all": "All",
+    "mine": "Mine",
+    "free": "Unclaimed",
+    "item": "Work",
+    "waiting": "Waiting",
+    "owner": "Claimed by",
+    "actions": "Actions",
+    "you": "You",
+    "claim": "I'll take it",
+    "release": "Release",
+    "take": "Take over",
+    "takeTitle": "Take over this work?",
+    "takeText": "{{who}} has claimed it. Let them know first; they may be working on it.",
+    "close": "Close",
+    "closeTitle": "Remove this task from the queue?",
+    "closeText": "Close it if there is nothing left to do. It does not come back to the queue; the task stays under Agent tasks.",
+    "empty": "Nothing is waiting",
+    "emptyText": "Proposals and drafts from the agent appear here.",
+    "emptyFilter": "No work matches this filter.",
+    "more": "Showing the {{n}} most urgent items; the next one appears when one is done.",
+    "kind": {
+      "action": "Proposal",
+      "draft": "Reply draft",
+      "run": "Failed task"
+    }
   }
 }

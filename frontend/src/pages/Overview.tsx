@@ -1,14 +1,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet, Globe, Mail, MessageSquare, MessageSquareText, UserRound, Users } from 'lucide-react'
+import { FileSpreadsheet, Globe, MessageSquare, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import type { ReactNode } from 'react'
+import { ChannelIcon } from '../components/Channel'
 import { ChartTip, NAV, TipRow, useChartNav } from '../components/ChartTip'
 import { ToolName } from '../components/ToolName'
 import { Tour } from '../components/Tour'
 import type { ArticleUse, Funnel, Overview as Data, QueueItem, ToolUse } from '../types'
-import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth } from '../ui'
+import { Card, Empty, Loader, Mono, PageHeader, cn, useWidth, age } from '../ui'
 
 const LONG = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
 const RANGES = ['7', '30', '90', 'all'] as const
@@ -59,7 +60,7 @@ export default function Overview() {
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               <Heat grid={d.heat} span={span} />
               <div data-tour="queue" className="xl:relative">
-                <Card title={t('overview.queueTitle')} actions={<Mono>{d.queue.length}</Mono>} className="flex flex-col xl:absolute xl:inset-0">
+                <Card title={t('overview.queueTitle')} actions={<Link to="/work" className="text-[13px] text-accent-ink hover:underline">{t('work.title')}</Link>} className="flex flex-col xl:absolute xl:inset-0">
                   {d.queue.length === 0 ? <Empty>{t('overview.queueEmpty')}</Empty> : (
                     <ol className="min-h-0 flex-1 overflow-y-auto">{d.queue.map((i) => <QueueRow key={`${i.kind}-${i.id}`} i={i} />)}</ol>
                   )}
@@ -486,26 +487,6 @@ function Stats({ d, span }: { d: Data; span: string }) {
   )
 }
 
-
-const REL = new Intl.RelativeTimeFormat('tr-TR', { numeric: 'auto', style: 'short' })
-
-function age(iso: string) {
-  const min = (Date.now() - new Date(iso).getTime()) / 60_000
-  if (min < 60) return REL.format(-Math.max(1, Math.round(min)), 'minute')
-  if (min < 60 * 48) return REL.format(-Math.round(min / 60), 'hour')
-  return REL.format(-Math.round(min / 1440), 'day')
-}
-
-// Talebin kanalı: formdan (widget), mailden ya da ekipten (panel). Örnek veride (SEED) ikon yok, gürültü olur.
-const CHANNEL_ICON = { WIDGET: MessageSquareText, PANEL: UserRound, MAIL: Mail } as const
-
-function ChannelIcon({ channel }: { channel: QueueItem['channel'] }) {
-  const { t } = useTranslation()
-  if (!channel || channel === 'SEED') return null
-  const Icon = CHANNEL_ICON[channel]
-  const name = t('overview.channelIcon', { name: t(`channel.${channel}`) })
-  return <span role="img" aria-label={name} title={name} className="shrink-0 text-ink-3"><Icon size={14} strokeWidth={1.5} aria-hidden /></span>
-}
 
 function QueueRow({ i }: { i: QueueItem }) {
   const { t } = useTranslation()

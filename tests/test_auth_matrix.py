@@ -9,7 +9,7 @@ import uuid
 import pytest
 from fastapi.routing import APIRoute
 
-from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox
+from app.api.v1 import agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox, notifications, work_queue
 from app.main import app
 from app.models.enums import ROLE_RANK, Role
 from app.web.auth_routes import router as auth_router
@@ -24,7 +24,7 @@ def _routes(router, prefix=""):
     return {(m, prefix + r.path) for r in router.routes if isinstance(r, APIRoute) for m in r.methods}
 
 
-ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox)))
+ROUTES = (set().union(*(_routes(m.router, "/api/v1") for m in (agent, articles, audit, crawl, customers, overview, plans, quality, tickets, webhooks, data_io, widget, evals, mail_rules, mcp_servers, team, outbox, notifications, work_queue)))
           | _routes(mail_rules.inbox_router, "/api/v1") | _routes(web_router) | _routes(auth_router) | _routes(spa_router) | _routes(widget_router))
 # React kabuğu (/app) ve tanıtım sayfası (/) statik ve veri içermez (kod zaten açık repoda); veri /api arkasında, kimlik orada.
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/login/verify"),
@@ -40,6 +40,10 @@ MIN_ROLE = {
     ("PATCH", "/api/v1/tickets/{ticket_id}"): AG, ("POST", "/api/v1/tickets/{ticket_id}/messages"): AG,
     ("GET", "/api/v1/articles"): V, ("GET", "/api/v1/articles/{article_id}"): V,
     ("POST", "/api/v1/articles"): AG, ("PUT", "/api/v1/articles/{article_id}"): AG,
+    ("DELETE", "/api/v1/articles/{article_id}"): AP,
+    ("GET", "/api/v1/queue"): V, ("PUT", "/api/v1/queue/{kind}/{ref}/claim"): AG,
+    ("DELETE", "/api/v1/queue/{kind}/{ref}/claim"): AG, ("POST", "/api/v1/queue/run/{ref}/close"): AG,
+    ("GET", "/api/v1/notifications"): V, ("POST", "/api/v1/notifications/seen"): V,
     ("GET", "/api/v1/agent/suggestions"): AG,
     ("POST", "/api/v1/agent/runs"): AG, ("GET", "/api/v1/agent/runs/{run_id}"): V,
     ("GET", "/api/v1/agent/pending-actions"): V,
@@ -68,6 +72,7 @@ MIN_ROLE = {
         ("GET", ""), ("POST", "/invites"), ("DELETE", "/invites/{invite_id}"),
         ("PATCH", "/members/{user_id}"), ("DELETE", "/members/{user_id}")]},
     ("POST", "/api/v1/import/{kind}"): Role.OWNER,
+    ("POST", "/api/v1/import/articles"): Role.OWNER,
     ("GET", "/api/v1/widget"): Role.OWNER, ("PUT", "/api/v1/widget"): Role.OWNER,
     ("POST", "/api/v1/widget/rotate-key"): Role.OWNER, ("GET", "/api/v1/crawl"): Role.OWNER, ("PUT", "/api/v1/crawl"): Role.OWNER,
     ("POST", "/api/v1/crawl/run"): Role.OWNER, ("GET", "/api/v1/export/{kind}.csv"): Role.OWNER,

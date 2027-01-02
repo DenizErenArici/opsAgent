@@ -23,7 +23,7 @@ from app.core.ratelimit import PostgresRateLimiter
 from app.core.tenancy import current_tenant
 from app.models.enums import MessageKind, Priority, SubmissionStatus, TicketCategory, TicketChannel, TicketStatus
 from app.models.tables import Customer, Ticket, TicketMessage, WidgetSubmission
-from app.services import agent_runs, audit, dedupe, outbox
+from app.services import agent_runs, audit, dedupe, jobs, outbox
 from app.services import tickets as tickets_service
 
 log = logging.getLogger(__name__)
@@ -167,6 +167,7 @@ def accept(s: Session, sub: WidgetSubmission, *, tenant_slug: str,
     s.flush()
     # Seed kuralı: ilk metin hem body hem CUSTOMER mesajı (panel yazışmayı mesajlardan gösterir).
     add_customer_message(s, ticket.id, sub.contact_name, sub.body)
+    jobs.enqueue(s, "severity", {"ticket_id": ticket.id})
     try:
         agent_runs.create_run(s, f"Talep #{ticket.id} için müşteriye cevap taslağı hazırla.", ACTOR, None,
                              target_ticket_id=ticket.id)

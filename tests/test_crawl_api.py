@@ -5,7 +5,8 @@ import pytest
 from sqlalchemy import select
 
 from app.models.enums import JobStatus
-from app.models.tables import Job
+from app.models.tables import CrawlSource, Job
+from app.services import audit
 
 BODY = {"start_url": "https://help.example.com/", "active": True, "max_pages": 50, "max_depth": 2, "interval_days": 7}
 
@@ -75,3 +76,12 @@ def test_source_is_per_tenant(tenant2, as_role, public_dns, db):  # tenant2 önc
     set_tenant(db, tenant2)
     [r] = db.query(CrawlSource).all()
     assert r.start_url == "https://rezervix.example.com/"
+
+
+def test_settings_change_is_audited(as_role, public_dns, db):
+    c = as_role("OWNER")
+    c.put("/api/v1/crawl", json=BODY)
+    c.put("/api/v1/crawl", json={**BODY, "active": False})
+    c.put("/api/v1/crawl", json={**BODY, "active": False})  # değişiklik yok: kayıt yok
+    events = audit.history(db, "crawl_source", db.scalar(select(CrawlSource.id)))
+    assert [(e.before, e.after) for e in events] == [(None, BODY), (BODY, {**BODY, "active": False})]

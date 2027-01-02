@@ -9,7 +9,8 @@ import { vi } from 'vitest'
 export class ApiFail {
   status: number
   message: string
-  constructor(status: number, message: string) { this.status = status; this.message = message }
+  code: string
+  constructor(status: number, message: string, code = 'ERR') { this.status = status; this.message = message; this.code = code }
 }
 
 export function mockApi(routes: Record<string, unknown | ((n: number) => unknown)>) {
@@ -24,7 +25,7 @@ export function mockApi(routes: Record<string, unknown | ((n: number) => unknown
     counts[key] = (counts[key] ?? 0) + 1
     const data = typeof entry === 'function' ? (entry as (n: number) => unknown)(counts[key]) : entry
     if (data instanceof ApiFail) {
-      return new Response(JSON.stringify({ success: false, data: null, error: { code: 'ERR', message: data.message } }), { status: data.status })
+      return new Response(JSON.stringify({ success: false, data: null, error: { code: data.code, message: data.message } }), { status: data.status })
     }
     return new Response(JSON.stringify({ success: true, data }), { status: 200 })
   })

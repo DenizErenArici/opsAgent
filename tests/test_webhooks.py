@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models.enums import ActionStatus, DeliveryStatus, JobStatus, MessageKind, TicketStatus
 from app.models.tables import AgentRun, Job, Ticket, WebhookDelivery, WebhookEndpoint
-from app.services import actions, tickets, webhooks
+from app.services import actions, audit, tickets, webhooks
 from app.services import customers as customers_service
 
 NOW = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
@@ -169,6 +169,7 @@ def test_deliver_410_disables_endpoint(db, public_dns):
     [d] = webhooks.emit(db, "webhook.test", {})
     webhooks.deliver(db, {"delivery_id": str(d.id)}, post=FakePost(410), now=NOW)
     assert d.status == DeliveryStatus.FAILED and ep.active is False
+    assert audit.history(db, "webhook", ep.id)[-1].after["active"] is False  # zil buradan okur
     assert len(_webhook_jobs(db, d.id)) == 1
 
 

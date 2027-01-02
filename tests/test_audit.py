@@ -2,14 +2,14 @@
 import pytest
 from sqlalchemy import text
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import admin
 from app.core.errors import InvalidTransitionError
 from app.core.tenancy import set_tenant
 from app.models.enums import Priority, Role, TicketStatus
-from app.models.tables import AgentRun, TicketMessage
-from app.services import actions, audit, auth, tickets
+from app.models.tables import AgentRun, Article, DocChunk, TicketMessage
+from app.services import actions, audit, auth, docs, tickets
 
 COOKIE = "__Host-opsagent_session"
 
@@ -148,3 +148,27 @@ def test_plan_change_recorded(db):  # final review I-3
     e = audit.history(db, "customer", 1)[-1]
     assert (e.action, e.actor, e.before, e.after) == (audit.CUSTOMER_PLAN_CHANGED, "onay@example.com",
                                                       {"plan": plan.code}, {"plan": target, "reason": "müşteri istedi"})
+
+
+def test_article_delete_recorded_and_chunks_gone(as_role, db):
+    a = db.get(Article, 1)
+    title, body = a.title, a.body
+    assert docs.reindex_article(db, a) > 0
+    assert as_role(Role.AGENT).delete("/api/v1/articles/1").status_code == 403
+    c = as_role(Role.APPROVER)
+    assert c.delete("/api/v1/articles/1").status_code == 200
+    assert c.get("/api/v1/articles/1").status_code == 404
+    assert db.scalar(select(func.count()).select_from(DocChunk).where(DocChunk.article_id == 1)) == 0
+    e = audit.history(db, "article", 1)[-1]
+    assert (e.action, e.before["title"], e.before["body"], e.after) == (audit.ARTICLE_DELETED, title, body, None)
+    assert c.delete("/api/v1/articles/1").status_code == 404  # ikinci silme ikinci kayıt yazmaz
+    assert [x.action for x in audit.history(db, "article", 1)].count(audit.ARTICLE_DELETED) == 1
+
+
+def test_crawled_article_cannot_be_deleted(as_role, db):
+    """Sonraki tarama onu yayında olarak geri getirirdi."""
+    a = Article(slug="taranan", title="Taranan", body="x", kind="HELP", status="DRAFT", source="CRAWL", source_url="https://a.example/x")
+    db.add(a)
+    db.flush()
+    assert as_role(Role.OWNER).delete(f"/api/v1/articles/{a.id}").status_code == 409
+    assert audit.history(db, "article", a.id) == []

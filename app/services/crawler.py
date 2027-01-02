@@ -12,6 +12,7 @@ shortcut: 1.000 sayfa x 1 sn ≈ 17 dk tek transaction; daha büyük sitelerde s
 """
 import re
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -64,10 +65,15 @@ def http_fetch(url: str) -> tuple[int, str, str, str]:
         r.close()
 
 
+def slugify(text: str) -> str:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.translate(_TR)) if not unicodedata.combining(c))  # â → a
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:90]
+
+
 def _slug(s: Session, url: str) -> str:
     path = urlsplit(url).path.rstrip("/")
     last = re.sub(r"\.(html?|php|aspx?)$", "", path.rsplit("/", 1)[-1])
-    base = re.sub(r"[^a-z0-9]+", "-", last.translate(_TR).lower()).strip("-")[:90] or "ana-sayfa"
+    base = slugify(last) or "ana-sayfa"
     if len(base) < 3:
         base = f"sayfa-{base}"
     slug, n = base, 1
@@ -255,13 +261,17 @@ def save_source(s: Session, **fields) -> CrawlSource:
         except UnsafeUrl as e:
             raise AppError(str(e)) from None
     src = get_source(s)
+    before = None
     if src is None:
         src = CrawlSource(**fields)
         s.add(src)
     else:
+        before = {k: getattr(src, k) for k in fields}
         for k, v in fields.items():
             setattr(src, k, v)
     s.flush()
+    if before != fields:
+        audit.record(s, audit.CRAWL_UPDATED, "crawl_source", src.id, before, fields)
     if src.active:  # ilk kayıt ya da yeniden açma: zincir yoksa hemen bir tarama
         _schedule(s, src)
     return src

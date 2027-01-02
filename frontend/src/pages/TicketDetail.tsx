@@ -3,7 +3,8 @@ import { ArrowLeft, Bot, Check, ChevronRight, FilePenLine, Lock, PenLine, Trash2
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api } from '../api'
+import { ApiError, api } from '../api'
+import { ChannelLabel } from '../components/Channel'
 import { can, useMe } from '../session'
 import type { AuditEvent, Message, Review, Run, RunSummary, TicketDetail as Detail } from '../types'
 import { Badge, Button, Card, ErrorText, Field, Loader, Mono, MoreMenu, NextStep, PageHeader, Tag, cn, when } from '../ui'
@@ -19,7 +20,7 @@ export default function TicketDetail() {
   const [approved, setApproved] = useState(false)  // burada: onaylanan taslak öteki kolona geçer, kartı yenilenir
   const q = useQuery({ queryKey: ['ticket', id], queryFn: () => api.get<Detail>(`/tickets/${id}`) })
   const refresh = () => qc.invalidateQueries({ queryKey: ['ticket', id] })
-  const update = useMutation({ mutationFn: (body: object) => api.patch(`/tickets/${id}`, body), onSuccess: refresh })
+  const update = useMutation({ mutationFn: (body: object) => api.patch(`/tickets/${id}`, body), onSettled: refresh })  // çakışmada da: güncel değer görünsün
   const note = useMutation({ mutationFn: (body: string) => api.post(`/tickets/${id}/messages`, { kind: 'INTERNAL_NOTE', body }), onSuccess: refresh })
   const ask = useMutation({
     mutationFn: () => api.post<Run>('/agent/runs', { question: t('ticket.askPrompt', { id }), ticket_id: Number(id) }),
@@ -35,7 +36,7 @@ export default function TicketDetail() {
           <PageHeader
             back={<Link to="/tickets" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('tickets.title')}</Link>}
             title={<><span className="mr-2 font-mono font-medium text-ink-3">#{tk.id}</span>{tk.subject}</>}
-            actions={<><Badge chip value={tk.status} /><Badge chip value={tk.priority} group="priority" /><Tag>{t(`category.${tk.category}`, tk.category)}</Tag><Mono className="ml-1">{when(tk.created_at)}</Mono></>}
+            actions={<><ChannelLabel channel={tk.channel} /><Badge chip value={tk.status} /><Badge chip value={tk.priority} group="priority" /><Tag>{t(`category.${tk.category}`, tk.category)}</Tag><Mono className="ml-1">{when(tk.created_at)}</Mono></>}
           />
           {approved && <NextStep to="/overview" label={t('common.queue')} className="mb-6">{t('ticket.approvedNext')}</NextStep>}
           {/* Onay bekleyen taslak sağ kolonun başına çıkar: yazışma solda, karar verilecek metin sağda. */}
@@ -83,10 +84,13 @@ export default function TicketDetail() {
                 </dl>
               </Card>
               <Card title={t('ticket.statusTitle')}>
-                <form className="flex flex-col gap-3 p-5" onSubmit={(e) => {
+                {/* key: talep başka yerden değişirse kutular güncel değerle yeniden kurulur; "seen" ekranda görünendir. */}
+                <form key={`${tk.status} ${tk.priority} ${tk.category}`} className="flex flex-col gap-3 p-5" onSubmit={(e) => {
                   e.preventDefault()
                   const f = new FormData(e.currentTarget)
-                  update.mutate({ status: f.get('status'), priority: f.get('priority'), category: f.get('category') })
+                  const seen = { status: tk.status, priority: tk.priority, category: tk.category }
+                  const changed = Object.entries(seen).filter(([k, v]) => f.get(k) !== v).map(([k]) => [k, f.get(k)])
+                  if (changed.length) update.mutate({ ...Object.fromEntries(changed), seen })
                 }}>
                   <fieldset disabled={!can(me, 'AGENT')} className="flex flex-col gap-3">
                     <Field label={t('tickets.status')}>
@@ -94,7 +98,7 @@ export default function TicketDetail() {
                         {(tk.status === 'WITHDRAWN' ? ['WITHDRAWN'] : ['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED']).map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
                       </select>
                     </Field>
-                    <Field label={t('tickets.priority')}>
+                    <Field label={t('tickets.priority')} hint={tk.priority_reason ? t('ticket.priorityBy', { why: t(`severity.${tk.priority_reason}`, tk.priority_reason) }) : undefined}>
                       <select name="priority" defaultValue={tk.priority} className="control">
                         {['HIGH', 'MEDIUM', 'LOW'].map((s) => <option key={s} value={s}>{t(`priority.${s}`)}</option>)}
                       </select>
@@ -189,14 +193,15 @@ function TicketRuns({ id, action }: { id: number; action?: ReactNode }) {
 function MessageItem({ ticketId, m, onChange, onApproved }: { ticketId: number; m: Message; onChange: () => void; onApproved?: () => void }) {
   const { t } = useTranslation()
   const me = useMe().data
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)  // düzenlemeye başlanan sürümün özeti
   const [showVersions, setShowVersions] = useState(false)
   const base = `/tickets/${ticketId}/drafts/${m.id}`
-  const edit = useMutation({ mutationFn: (body: string) => api.post(`${base}/edit`, { body }), onSuccess: () => { setEditing(false); onChange() } })
+  const edit = useMutation({ mutationFn: (body: string) => api.post(`${base}/edit`, { body, shown_sha: editing }), onSuccess: () => { setEditing(null); onChange() } })
   // Onaylayan gördüğü sürümü onaylar: bu arada değiştiyse sunucu 409 döner.
-  const approve = useMutation({ mutationFn: () => api.post(`${base}/approve`, { shown_sha: m.body_sha }), onSuccess: () => { onApproved?.(); onChange() } })
+  const approve = useMutation({ mutationFn: (second: boolean) => api.post(`${base}/approve`, { shown_sha: m.body_sha, ...(second && { second }) }), onSuccess: onApproved, onSettled: onChange })  // ret de yeniler: araya giren cevap ya da sürüm görünsün
   const discard = useMutation({ mutationFn: (note: string) => api.post(`${base}/discard`, { note }), onSuccess: onChange })
   const versions = useQuery({ queryKey: ['versions', m.id], queryFn: () => api.get<AuditEvent[]>(`${base}/versions`), enabled: showVersions })
+  const replied = approve.error instanceof ApiError && approve.error.code === 'ALREADY_REPLIED'  // ikinci tıklama bilerek onaydır
   const draftish = m.kind === 'DRAFT' || m.kind === 'REPLY'
   return (
     <article className={cn('rounded-xl border border-line bg-card', KIND_STYLE[m.kind])}>
@@ -225,7 +230,7 @@ function MessageItem({ ticketId, m, onChange, onApproved }: { ticketId: number; 
             <textarea name="body" rows={8} defaultValue={m.body} maxLength={4000} aria-label={t('ticket.editDraft')} className="control" />
             <div className="flex gap-2">
               <Button type="submit" variant="primary" disabled={edit.isPending}>{t('common.save')}</Button>
-              <Button variant="ghost" onClick={() => setEditing(false)}>{t('common.cancel')}</Button>
+              <Button variant="ghost" onClick={() => setEditing(null)}>{t('common.cancel')}</Button>
             </div>
           </form>
         ) : m.kind === 'CUSTOMER' ? <p className="whitespace-pre-wrap">{m.body}</p> : <RichText text={m.body} />}
@@ -233,10 +238,10 @@ function MessageItem({ ticketId, m, onChange, onApproved }: { ticketId: number; 
       {draftish && !editing && (
         <footer className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
           {m.kind === 'DRAFT' && can(me, 'APPROVER') && (
-            <Button variant="primary" size="sm" onClick={() => approve.mutate()} disabled={approve.isPending}>{t('ticket.approveDraft')}</Button>
+            <Button variant="primary" size="sm" onClick={() => approve.mutate(replied)} disabled={approve.isPending}>{t(replied ? 'ticket.approveSecond' : 'ticket.approveDraft')}</Button>
           )}
           {m.kind === 'DRAFT' && can(me, 'AGENT') && (
-            <Button size="sm" onClick={() => setEditing(true)}><PenLine strokeWidth={1.5} />{t('ticket.editDraft')}</Button>
+            <Button size="sm" onClick={() => setEditing(m.body_sha)}><PenLine strokeWidth={1.5} />{t('ticket.editDraft')}</Button>
           )}
           {m.kind === 'DRAFT' && !can(me, 'APPROVER') && <span className="text-xs text-wait">{t('ticket.awaitingApproval')}</span>}
           <button type="button" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}

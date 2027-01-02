@@ -34,9 +34,9 @@ def test_queue_counts_drafts_and_pending_actions(as_role, db):
     assert a["ticket_id"] == t.id and a["run_id"] == str(run.id)
     assert "RESOLVED" in a["detail"] or "Çözüldü" in a["detail"]
     assert d["channel"] == a["channel"] == t.channel  # kuyrukta talebin geldiği kanal (ikonla gösterilir)
-    # İş kuyruğu: en eski önce (bekleme süresi uzayan yukarıda).
-    stamps = [i["created_at"] for i in after["queue"]]
-    assert stamps == sorted(stamps)
+    # İş kuyruğu: yüksek öncelikli önce, aynı öncelikte en eski önce (bekleme süresi uzayan yukarıda).
+    order = [({"HIGH": 0, "LOW": 2}.get(i["priority"], 1), i["created_at"]) for i in after["queue"]]
+    assert order == sorted(order)
 
 
 def test_decided_action_leaves_queue_and_counts_wait(as_role, db):

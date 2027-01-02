@@ -223,3 +223,16 @@ def test_ilike_is_leakproof_so_trigram_index_works_under_rls(db):
     # index'i kullanılamaz (büyük kiracıda 120 ms → leakproof ile 3 ms). DECISIONS #44.
     from sqlalchemy import text
     assert db.scalar(text("SELECT proleakproof FROM pg_proc WHERE oid = 'texticlike(text,text)'::regprocedure"))
+
+
+def test_change_from_a_stale_page_is_rejected_only_for_that_field(as_role, db):
+    c = as_role("AGENT")
+    t = next(x for x in c.get("/api/v1/tickets", params={"priority": "LOW", "status": "OPEN"}).json()["data"])
+    url, seen = f"/api/v1/tickets/{t['id']}", {k: t[k] for k in ("status", "priority", "category")}
+    assert c.patch(url, json={"priority": "HIGH", "seen": seen}).status_code == 200
+    r = c.patch(url, json={"priority": "MEDIUM", "seen": seen})  # öteki çalışan hâlâ LOW görüyor
+    assert r.status_code == 409 and "öncelik" in r.json()["error"]["message"]
+    assert c.patch(url, json={"priority": "HIGH", "seen": seen}).status_code == 200  # aynı değeri istemek çakışma değil
+    other = "OTHER" if t["category"] != "OTHER" else "BILLING"
+    data = c.patch(url, json={"category": other, "seen": seen}).json()["data"]
+    assert (data["priority"], data["category"]) == ("HIGH", other)

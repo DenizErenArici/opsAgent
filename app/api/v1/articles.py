@@ -29,3 +29,9 @@ def create_article(payload: ArticleIn, s: SessionDep):
 @router.put("/{article_id}", response_model=ApiResponse[ArticleOut], dependencies=[Depends(require(Role.AGENT))])
 def update_article(article_id: int, payload: ArticleIn, s: SessionDep):
     return ok(ArticleOut.model_validate(service.update_article(s, article_id, payload)))
+
+
+@router.delete("/{article_id}", response_model=ApiResponse[None], dependencies=[Depends(require(Role.APPROVER))])
+def delete_article(article_id: int, s: SessionDep):
+    service.delete_article(s, article_id)
+    return ok(None)

@@ -20,6 +20,7 @@ from app.schemas.ticket import (
     TicketUpdate,
 )
 from app.services import customers as customers_service
+from app.services import severity
 from app.services import tickets as service
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
@@ -46,7 +47,7 @@ def list_tickets(
 def _detail(s, ticket_id: int) -> TicketDetail:
     ticket = service.get_ticket(s, ticket_id)
     _, plan = customers_service.get_customer_and_plan(s, ticket.customer_id)
-    return TicketDetail.build(ticket, plan.code if plan else None)
+    return TicketDetail.build(ticket, plan.code if plan else None, severity.reason_of(s, ticket))
 
 
 @router.get("/{ticket_id}", response_model=ApiResponse[TicketDetail])
@@ -57,7 +58,7 @@ def get_ticket(ticket_id: int, s: SessionDep):
 @router.patch("/{ticket_id}", response_model=ApiResponse[TicketDetail], dependencies=[Depends(require(Role.AGENT))])
 def update_ticket(ticket_id: int, payload: TicketUpdate, s: SessionDep):
     service.update_ticket(s, ticket_id, status=payload.status, priority=payload.priority,
-                          category=payload.category)
+                          category=payload.category, seen=payload.seen and payload.seen.model_dump(exclude_none=True))
     return ok(_detail(s, ticket_id))
 
 
@@ -73,14 +74,14 @@ def add_message(ticket_id: int, payload: MessageCreate, request: Request, s: Ses
 @router.post("/{ticket_id}/drafts/{message_id}/edit", response_model=ApiResponse[MessageOut],
              dependencies=[Depends(require(Role.AGENT))])
 def edit_draft(ticket_id: int, message_id: int, payload: DraftEdit, s: SessionDep):
-    return ok(MessageOut.model_validate(service.edit_draft(s, ticket_id, message_id, payload.body)))
+    return ok(MessageOut.model_validate(service.edit_draft(s, ticket_id, message_id, payload.body, payload.shown_sha)))
 
 
 @router.post("/{ticket_id}/drafts/{message_id}/approve", response_model=ApiResponse[MessageOut],
              dependencies=[Depends(require(Role.APPROVER))])
 def approve_draft(ticket_id: int, message_id: int, payload: DraftApprove, request: Request, s: SessionDep):
     m = service.approve_draft(s, ticket_id, message_id, request.state.principal.display,
-                              body=payload.body, shown_sha=payload.shown_sha)
+                              body=payload.body, shown_sha=payload.shown_sha, second=payload.second)
     return ok(MessageOut.model_validate(m))
 
 

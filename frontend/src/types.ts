@@ -51,7 +51,21 @@ export interface TicketDetail extends TicketListItem {
   body: string
   customer: { id: number; company_name: string; contact_name: string; plan_code: string | null }
   messages: Message[]
+  priority_reason?: string | null
 }
+
+export interface Notification {
+  id: string
+  kind: 'APPROVAL' | 'DRAFT' | 'UNKNOWN' | 'HIGH' | 'RUN_DONE' | 'RUN_FAILED' | 'WEBHOOK_OFF' | 'CRAWL_FAILED'
+  at: string
+  title: string | null
+  tool: string | null
+  ticket_id: number | null
+  run_id: string | null
+  unread: boolean
+}
+
+export interface NotificationFeed { items: Notification[]; unread: number }
 
 export interface Plan {
   id: number
@@ -214,6 +228,21 @@ export interface QueueItem {
   channel?: TicketChannel | null
 }
 
+export interface WorkItem {
+  kind: 'action' | 'draft' | 'run'
+  id: string
+  ticket_id: number | null
+  run_id: string | null
+  title: string
+  detail: string
+  created_at: string
+  channel: TicketChannel | null
+  priority: string | null
+  claim: { by: string; at: string; mine: boolean } | null
+}
+
+export interface WorkBoard { items: WorkItem[]; more: boolean }
+
 export interface Funnel { runs: number; proposed: number; approved: number; executed: number; failed: number; undone: number; rejected: number; pending: number }
 
 export interface ToolUse { name: string; calls: number; median_ms: number | null; errors: number }
@@ -268,6 +297,12 @@ export interface WebhookDelivery {
   last_status_code: number | null; last_error: string | null; next_attempt_at: string | null; delivered_at: string | null
   created_at: string; payload: Record<string, unknown>
 }
+
+export interface ImportedFile {
+  name: string; outcome: 'created' | 'updated' | 'unchanged' | 'error'; title: string; paragraphs: number; excerpt: string
+  published: boolean; article_id: number | null; message: string
+}
+export interface ArticleImport { files: ImportedFile[]; saved: boolean }
 
 export interface ImportResult { created: number; updated: number; unchanged: number; saved: boolean; errors: { row: number; message: string }[] }
 

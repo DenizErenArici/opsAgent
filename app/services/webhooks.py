@@ -131,7 +131,9 @@ def deliver(s: Session, payload: dict, *, post=_post, now: datetime | None = Non
         d.status, d.delivered_at, d.next_attempt_at, d.last_error = DeliveryStatus.DELIVERED, now, None, None
     elif d.last_status_code == 410:  # alıcı "bu adres artık yok" diyor: denemeyi bırak, ucu kapat
         _fail(d, "HTTP 410: alıcı adresi kapattı; uç pasifleştirildi.")
+        before = _state(ep)
         ep.active = False
+        audit.record(s, audit.WEBHOOK_UPDATED, "webhook", ep.id, before, _state(ep))  # sahibin ziline düşer
     elif d.attempts >= MAX_ATTEMPTS:
         _fail(d, error)
     else:

@@ -2,9 +2,11 @@
 // backend: app/core/auth.py::bind_principal). 401 = oturum yok/bitti → sunucunun giriş sayfası.
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -27,7 +29,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const json = await res.json().catch(() => null)
   if (res.status === 401) window.location.assign('/login')
   if (!res.ok || !json?.success) {
-    throw new ApiError(res.status, json?.error?.message ?? json?.detail?.[0]?.msg ?? `HTTP ${res.status}`)
+    throw new ApiError(res.status, json?.error?.message ?? json?.detail?.[0]?.msg ?? `HTTP ${res.status}`, json?.error?.code)
   }
   return json.data as T
 }

@@ -8,7 +8,7 @@ import { Button, Mono } from '../ui'
 // Her adım ekrandaki bir data-tour öğesini anlatır; ekranda olmayan (rolün görmediği, henüz kaydı olmayan) adım atlanır.
 // 'page' = sayfa başlığı: "bu sayfa ne işe yarar". Metinler: locales tour.steps.<tur>.<adım>.
 const TOURS = {
-  main: ['overview', 'queue', 'tickets', 'mail', 'agent', 'traces', 'quality', 'articles', 'plans', 'admin', 'outbox', 'account', 'help'],
+  main: ['overview', 'queue', 'work', 'tickets', 'mail', 'agent', 'traces', 'quality', 'articles', 'plans', 'admin', 'outbox', 'account', 'help'],
   webhooks: ['page', 'new', 'list'],
   mcp: ['page', 'new', 'list'],
   inbox: ['page', 'list', 'try'],

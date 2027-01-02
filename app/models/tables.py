@@ -419,6 +419,22 @@ class MailRule(TenantScoped, Base):
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_mail_rules_tenant_name"),)
 
 
+class WorkClaim(TenantScoped, Base):
+    """İş kuyruğundaki işi kim üstlendi (services/work_queue.py). İş bitince satır kalır, listeye etkisi yok.
+    shortcut: eski satırlar silinmiyor (iş başına bir satır); büyürse saatlik temizliğe eklenir."""
+    __tablename__ = "work_claims"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))  # action | draft | run
+    ref: Mapped[str] = mapped_column(String(40))  # işin kendi tablosundaki kimliği
+    user_id: Mapped[int] = mapped_column()
+    display: Mapped[str] = mapped_column(String(200))  # o anki e-posta: kişi ekipten ayrılsa da okunur
+    claimed_at: Mapped[datetime] = created_at_col()
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # sadece run: "yapılacak bir şey yok"
+
+    __table_args__ = (UniqueConstraint("tenant_id", "kind", "ref", name="uq_work_claims_item"),)
+
+
 # ---------- Widget (Aşama 5b) ----------
 
 class WidgetConfig(Base):
@@ -519,6 +535,8 @@ class Membership(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
     role: Mapped[Role] = mapped_column(enum_col(Role))
     created_at: Mapped[datetime] = created_at_col()
+    # Zil: bu andan yeni bildirimler okunmamış (services/notifications.py). Uygulama rolü sadece bu kolonu yazar.
+    notifications_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_memberships_user_tenant"),)
 

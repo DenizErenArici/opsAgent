@@ -1,12 +1,22 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
+import { ChannelLabel } from '../components/Channel'
+import { BulkBar, SelectAll, SelectRow, useBulk, useSelection } from '../components/Selection'
+import { can, useMe } from '../session'
 import type { TicketListItem } from '../types'
-import { Badge, Button, Card, Empty, Loader, Mono, PageHeader, when } from '../ui'
+import { Badge, Button, Card, ConfirmButton, Empty, Loader, Mono, PageHeader, when } from '../ui'
 
 const PAGE = 50
+// Toplu değiştirilebilen alanlar: [istek alanı, başlık, değerlerin çeviri grubu, değerler]
+const CHANGES = [
+  ['status', 'tickets.status', 'status', ['OPEN', 'IN_PROGRESS', 'WAITING', 'RESOLVED']],
+  ['priority', 'tickets.priority', 'priority', ['HIGH', 'MEDIUM', 'LOW']],
+  ['category', 'ticket.category', 'category', ['BILLING', 'PAYMENT', 'INTEGRATION', 'ACCOUNT', 'OTHER']],
+] as const
 
 export default function Tickets() {
   const { t } = useTranslation()
@@ -29,6 +39,14 @@ export default function Tickets() {
     setParams(next)
   }
   const count = q.data?.length ?? 0
+  const edit = can(useMe().data, 'AGENT')
+  const qc = useQueryClient()
+  // Müşterinin geri çektiği talep değiştirilemez (sunucu da reddeder): seçilemez.
+  const sel = useSelection(edit ? (q.data ?? []).filter((r) => r.status !== 'WITHDRAWN').map((r) => r.id) : [])
+  const bulk = useBulk(sel, () => qc.invalidateQueries({ queryKey: ['tickets'] }))
+  const [change, setChange] = useState('')
+  const [field, value] = change.split(':')
+  const group = CHANGES.find(([f]) => f === field)
   const filtered = ['status', 'priority', 'q', 'offset'].some((k) => params.get(k))
   return (
     <>
@@ -50,6 +68,17 @@ export default function Tickets() {
         <Button type="submit">{t('common.search')}</Button>
       </form>
       <Card>
+        <BulkBar sel={sel} bulk={bulk}>
+          <select className="control h-8 py-0 text-[13px]" aria-label={t('bulk.change')} value={change} onChange={(e) => setChange(e.target.value)}>
+            <option value="">{t('bulk.change')}</option>
+            {CHANGES.map(([f, label, ns, values]) => (
+              <optgroup key={f} label={t(label)}>{values.map((v) => <option key={v} value={`${f}:${v}`}>{t(label)}: {t(`${ns}.${v}`)}</option>)}</optgroup>
+            ))}
+          </select>
+          <ConfirmButton size="sm" variant="primary" disabled={!group} title={t('bulk.ticketsTitle', { n: sel.picked.length })} confirmLabel={t('bulk.apply')}
+            description={<>{group && t('bulk.ticketsText', { field: t(group[1]), value: t(`${group[2]}.${value}`) })}{value === 'RESOLVED' && ` ${t('bulk.resolvedWarn')}`}</>}
+            onConfirm={() => bulk.start((id) => api.patch(`/tickets/${id}`, { [field]: value, seen: { [field]: q.data?.find((r) => r.id === id)?.[field as 'status'] } }))}>{t('bulk.apply')}</ConfirmButton>
+        </BulkBar>
         <Loader q={q}>
           {(rows) => rows.length === 0 ? (filtered
             ? <Empty icon={Search} title={t('tickets.noMatch')} action={<Button onClick={() => setParams({})}>{t('tickets.clear')}</Button>}>{t('tickets.noMatchText')}</Empty>
@@ -58,22 +87,24 @@ export default function Tickets() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th className="w-20">#</th><th>{t('tickets.subject')}</th><th>{t('tickets.company')}</th>
+                    {edit && <th className="w-10 !pr-0"><SelectAll sel={sel} /></th>}
+                    <th className="w-20">#</th><th className="w-full">{t('tickets.subject')}</th><th>{t('tickets.company')}</th>
                     <th className="w-40">{t('tickets.status')}</th><th className="w-28">{t('tickets.priority')}</th><th className="w-40 !text-right">{t('tickets.created')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} className="cursor-pointer" onClick={() => navigate(`/tickets/${r.id}`)}>
+                      {edit && <td className="!pr-0" onClick={(e) => e.stopPropagation()}>{r.status !== 'WITHDRAWN' && <SelectRow sel={sel} id={r.id} label={r.subject} />}</td>}
                       <td><Mono>{r.id}</Mono></td>
-                      <td className="max-w-md">
+                      <td className="max-w-0 min-w-36">
                         <Link to={`/tickets/${r.id}`} className="block truncate font-medium text-ink hover:text-accent-ink" onClick={(e) => e.stopPropagation()}>{r.subject}</Link>
-                        {(r.channel === 'WIDGET' || r.channel === 'MAIL') && <span className="block text-xs text-ink-3">{t(`channel.${r.channel}`)}</span>}
+                        <ChannelLabel channel={r.channel} />
                       </td>
-                      <td className="max-w-56 truncate text-ink-2">{r.company_name}</td>
+                      <td className="max-w-44 truncate text-ink-2">{r.company_name}</td>
                       <td><Badge value={r.status} /></td>
                       <td><Badge value={r.priority} group="priority" /></td>
-                      <td className="text-right"><Mono>{when(r.created_at)}</Mono></td>
+                      <td className="text-right"><Mono className="whitespace-nowrap">{when(r.created_at)}</Mono></td>
                     </tr>
                   ))}
                 </tbody>

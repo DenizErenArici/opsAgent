@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Globe } from 'lucide-react'
+import { ArrowLeft, Globe, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { can, useMe } from '../session'
 import type { Article } from '../types'
-import { Button, Card, ErrorText, Field, Loader, PageHeader, cn } from '../ui'
+import { useDeleteArticle } from './Articles'
+import { Button, Card, ConfirmButton, ErrorText, Field, Loader, PageHeader, cn } from '../ui'
 
 const EMPTY: Omit<Article, 'id' | 'updated_at' | 'source' | 'source_url'> = { slug: '', title: '', body: '', kind: 'HELP', status: 'DRAFT' }
 
@@ -27,6 +28,7 @@ function Form({ initial, id }: { initial: typeof EMPTY & Pick<Article, 'source' 
     mutationFn: (body: typeof EMPTY) => (id ? api.put<Article>(`/articles/${id}`, body) : api.post<Article>('/articles', body)),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['articles'] }); navigate('/articles') },
   })
+  const del = useDeleteArticle(() => navigate('/articles'))
   const readOnly = !can(me, 'AGENT')
   // Taranan makalenin metni yardım merkezinden gelir: sadece durum değişir (sunucu da 409 ile korur).
   const crawled = initial.source === 'CRAWL'
@@ -39,14 +41,17 @@ function Form({ initial, id }: { initial: typeof EMPTY & Pick<Article, 'source' 
         back={<Link to="/articles" className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><ArrowLeft className="size-4" strokeWidth={1.5} />{t('articles.title')}</Link>}
         title={id ? initial.title : t('articles.new')}
         meta={t(readOnly ? 'articles.readOnly' : 'articles.reindexHint')}
-        actions={!readOnly && <Button type="submit" variant="primary" disabled={save.isPending}>{t('common.save')}</Button>}
+        actions={!readOnly && <>
+          {id && del.allowed(initial) && <ConfirmButton {...del.confirm({ id, title: initial.title })} disabled={del.remove.isPending}><Trash2 strokeWidth={1.5} />{t('common.delete')}</ConfirmButton>}
+          <Button type="submit" variant="primary" disabled={save.isPending}>{t('common.save')}</Button>
+        </>}
       />
       {crawled && (
         <p className="mb-4 flex items-start gap-2 rounded-lg border border-line bg-raised px-4 py-3 text-[13px] break-words text-ink-2">
           <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-3" strokeWidth={1.5} /><span className="min-w-0">{t('articles.crawledHint', { url: initial.source_url })}</span>
         </p>
       )}
-      <ErrorText error={save.error} />
+      <ErrorText error={save.error ?? del.remove.error} />
       <Card>
         <fieldset disabled={readOnly || save.isPending} className="flex flex-col gap-5 p-5 sm:p-6">
           <Field label={t('articles.titleField')}><input name="title" defaultValue={initial.title} readOnly={crawled} required maxLength={200} className="control" /></Field>

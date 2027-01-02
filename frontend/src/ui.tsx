@@ -305,6 +305,15 @@ export function when(iso: string | null | undefined): string {
   return iso ? DATE.format(new Date(iso)) : '—'
 }
 
+const REL = new Intl.RelativeTimeFormat('tr-TR', { numeric: 'auto', style: 'short' })
+/** Ne kadar önce: "3 sa. önce". */
+export function age(iso: string) {
+  const min = (Date.now() - new Date(iso).getTime()) / 60_000
+  if (min < 60) return REL.format(-Math.max(1, Math.round(min)), 'minute')
+  if (min < 60 * 48) return REL.format(-Math.round(min / 60), 'hour')
+  return REL.format(-Math.round(min / 1440), 'day')
+}
+
 export function Empty({ children, title, icon: Icon = Inbox, action }:
   { children?: ReactNode; title?: string; icon?: ComponentType<{ className?: string; strokeWidth?: number }>; action?: ReactNode }) {
   const { t } = useTranslation()

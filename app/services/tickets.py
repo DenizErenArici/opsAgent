@@ -4,10 +4,10 @@ update_ticket_status) aynı fonksiyonları çağırır; kural tek yerde kalır.
 import hashlib
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import AppError, InvalidTransitionError, NotFoundError
+from app.core.errors import AlreadyRepliedError, AppError, ConflictError, InvalidTransitionError, NotFoundError
 from app.models.enums import (
     TICKET_TRANSITIONS,
     MessageKind,
@@ -21,6 +21,7 @@ from app.repositories import tickets as repo
 from app.services import audit, webhooks
 
 MAX_LIMIT = 200
+LABELS = {"status": "durum", "priority": "öncelik", "category": "kategori"}
 
 
 def search_tickets(
@@ -66,14 +67,22 @@ def lock_ticket(s: Session, ticket_id: int) -> Ticket:
 
 def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = None,
                   priority: Priority | None = None, category: TicketCategory | None = None,
-                  undo: bool = False) -> Ticket:
+                  undo: bool = False, reason: str | None = None, seen: dict | None = None) -> Ticket:
     """Durum, öncelik ve/veya kategori günceller. Önce her şey kontrol edilir, sonra yazılır:
     geçersiz bir durum geçişi varsa diğerleri de değişmez (yarım güncelleme olmaz).
+    reason: önceliği model koyduysa sebebi (services/severity.py), denetim kaydına yazılır.
+    seen: panelin ekranda gösterdiği değerler; değiştirilecek alan bu arada başkasınca değiştiyse ret (409).
     undo: önceki değere dönüş; geçiş kuralı aranmaz (yanlışlıkla çözülen talep yeniden açılır).
     """
     # Kilit: aynı anda iki güncelleme (onaylanan öneri + panel) ikisi de eski durumu okuyup sonra yazan
     # kazanmasın; ikincisi bekler, güncel durumu görür (RESOLVED -> ... yine reddedilir). Denetim 16 Aralık.
     ticket = _get_plain(s, ticket_id, lock=True)
+    # Kilit aynı ana rastlayanı sıraya koyar; eski sayfadan dakikalar sonra gelen değişikliği bu kontrol yakalar.
+    wanted = {"status": status, "priority": priority, "category": category}
+    stale = [LABELS[f] for f, v in (seen or {}).items()
+             if wanted[f] is not None and getattr(ticket, f) not in (v, wanted[f])]
+    if stale:
+        raise ConflictError(f"Siz bakarken başkası değiştirdi: {', '.join(stale)}. Güncel değere bakıp yeniden deneyin.")
     before: dict = {}
     after: dict = {}
     # Aynı duruma "geçiş" bir şey değiştirmez; hata saymıyoruz (aynı isteği iki kez göndermek güvenli).
@@ -90,6 +99,8 @@ def update_ticket(s: Session, ticket_id: int, *, status: TicketStatus | None = N
         ticket.category = category
     s.flush()
     if after:
+        if reason:
+            after["reason"] = reason
         audit.record(s, audit.TICKET_UPDATED, "ticket", ticket_id, before, after)
     return ticket
 
@@ -138,12 +149,14 @@ def _draft_for_update(s: Session, ticket_id: int, message_id: int) -> TicketMess
     return m
 
 
-def edit_draft(s: Session, ticket_id: int, message_id: int, body: str) -> TicketMessage:
+def edit_draft(s: Session, ticket_id: int, message_id: int, body: str, shown_sha: str | None = None) -> TicketMessage:
     body = body.strip()
     if not body:
         raise ValueError("Taslak boş olamaz")
     _check_len(body)
     m = _draft_for_update(s, ticket_id, message_id)
+    if shown_sha is not None and body_sha(m.body) != shown_sha:
+        raise InvalidTransitionError("Taslak siz düzenlerken değişti; yazdığınızı kopyalayıp sayfayı yenileyin")
     if body != m.body:
         _replace_body(s, m, body)
         s.flush()
@@ -162,10 +175,20 @@ def body_sha(body: str) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
+def _replied_since(s: Session, m: TicketMessage) -> bool:
+    """Taslak yazıldıktan sonra bu talebe başka cevap onaylandı mı: öyleyse taslak o cevabı bilmeden yazılmış."""
+    replies = select(cast(TicketMessage.id, String)).where(TicketMessage.ticket_id == m.ticket_id,
+                                                           TicketMessage.kind == MessageKind.REPLY)
+    return s.scalar(select(AuditEvent.id).where(
+        AuditEvent.target_type == "message", AuditEvent.target_id.in_(replies), AuditEvent.action == audit.DRAFT_APPROVED,
+        AuditEvent.at > m.created_at).limit(1)) is not None
+
+
 def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
-                  body: str | None = None, shown_sha: str | None = None) -> TicketMessage:
+                  body: str | None = None, shown_sha: str | None = None, second: bool = False) -> TicketMessage:
     """Onaylayan neyi gördüyse onu onaylar: gösterilen sürüm (shown_sha) bu arada değiştiyse ret;
-    formdaki metin farklıysa önce onaylayanın düzenlemesi olarak kaydedilir, sonra onaylanır."""
+    formdaki metin farklıysa önce onaylayanın düzenlemesi olarak kaydedilir, sonra onaylanır.
+    second: onaylayan, müşteriye ikinci cevap gideceğini bilerek onaylıyor."""
     if body is not None:
         _check_len(body.strip())
     m = _draft_for_update(s, ticket_id, message_id)
@@ -173,6 +196,9 @@ def approve_draft(s: Session, ticket_id: int, message_id: int, approver: str,
         raise InvalidTransitionError("Müşteri talebi geri çekti; cevap gönderilmez")
     if shown_sha is not None and body_sha(m.body) != shown_sha:
         raise InvalidTransitionError("Taslak siz incelerken değişti; sayfayı yenileyip yeni sürümü inceleyin")
+    # Talep kilidi yukarıda alındı: aynı anda onaylanan iki taslaktan ikincisi birincinin kaydını görür.
+    if not second and _replied_since(s, m):
+        raise AlreadyRepliedError("Bu taslak yazıldıktan sonra talebe başka bir cevap onaylandı. Onaylarsanız müşteriye ikinci cevap gider.")
     if body is not None and body.strip() and body.strip() != m.body:
         _replace_body(s, m, body.strip())
     audit.record(s, audit.DRAFT_APPROVED, "message", m.id, {"kind": "DRAFT", "author": m.author},

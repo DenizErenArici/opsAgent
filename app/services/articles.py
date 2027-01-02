@@ -14,8 +14,8 @@ def list_articles(s: Session, *, status: ArticleStatus | None = None,
     return repo.list_articles(s, status=status, kind=kind)
 
 
-def get_article(s: Session, article_id: int) -> Article:
-    article = repo.get(s, article_id)
+def get_article(s: Session, article_id: int, *, lock: bool = False) -> Article:
+    article = repo.get(s, article_id, lock=lock)
     if article is None:
         raise NotFoundError(f"Makale {article_id} bulunamadı")
     return article
@@ -30,7 +30,7 @@ def _ensure_slug_free(s: Session, slug: str, own_id: int | None = None) -> None:
 
 
 def _snapshot(a: Article) -> dict:
-    return {"title": a.title, "slug": a.slug, "status": str(a.status), "body": a.body}
+    return {"title": a.title, "slug": a.slug, "kind": str(a.kind), "status": str(a.status), "body": a.body}
 
 
 def create_article(s: Session, data: ArticleIn) -> Article:
@@ -64,3 +64,13 @@ def update_article(s: Session, article_id: int, data: ArticleIn) -> Article:
     # Sadece bu makalenin parçaları yenilenir (worker'da).
     jobs.enqueue(s, "reindex_article", {"article_id": article.id})
     return article
+
+
+def delete_article(s: Session, article_id: int) -> None:
+    """Arama parçaları da gider (doc_chunks ON DELETE CASCADE): ajan bir sonraki aramada makaleyi görmez."""
+    article = get_article(s, article_id, lock=True)  # kilit: aynı anda iki silme iki denetim kaydı yazmasın
+    if article.source == ArticleSource.CRAWL:
+        raise ConflictError("Taranan makale silinemez, sonraki taramada geri gelirdi; yayından kaldırın.")
+    audit.record(s, audit.ARTICLE_DELETED, "article", article.id, _snapshot(article))
+    s.delete(article)
+    s.flush()

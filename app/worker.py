@@ -21,7 +21,8 @@ from app.core.db import SessionLocal
 from app.core.tenancy import set_tenant
 from app.models.enums import JobStatus, RunStatus
 from app.models.tables import Article, Job
-from app.services import actions, agent_runs, audit, crawler, docs, external_actions, jobs, tenant_fns, webhooks
+from app.services import (actions, agent_runs, audit, crawler, docs, external_actions, jobs, severity, tenant_fns,
+                          webhooks)
 
 logger = logging.getLogger("opsagent.worker")
 
@@ -46,6 +47,7 @@ HANDLERS: dict[str, Callable[[Session, dict], None]] = {
     "reindex_article": _reindex_article,
     "webhook": webhooks.deliver,  # hata fırlatmaz, kendi takvimiyle yeniden kuyruğa koyar
     "external_action": external_actions.execute,  # ağ hatası fırlatmaz; en çok bir kez gönderir (Aşama 11)
+    "severity": severity.rate_ticket,  # yeni talebin önceliği; model kapalıysa hiçbir şey yapmaz
     "crawl": crawler.crawl,  # sayfa hatalarını kendisi yazar; bitince sonraki taramayı kuyruğa koyar
 }
 

@@ -192,3 +192,22 @@ def test_draft_fingerprint_is_sha256():
     """Onaylayanın gördüğü sürümün parmak izi SHA-256 (güvenlik taraması 27 Aralık: MD5 çakışması üretilebilir)."""
     import hashlib
     assert tickets.body_sha("Ödeme dekontu") == hashlib.sha256("Ödeme dekontu".encode()).hexdigest()
+
+
+def test_draft_written_after_the_reply_needs_no_warning(db):
+    from datetime import timedelta
+    first, later = (tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body=b) for b in ("ilk", "sonraki"))
+    tickets.approve_draft(db, 1, first.id, "onay@example.com")
+    later.created_at += timedelta(minutes=5)  # cevap görülerek yazıldı: normal yazışma
+    db.flush()
+    assert tickets.approve_draft(db, 1, later.id, "onay@example.com").kind == MessageKind.REPLY
+
+
+def test_edit_from_an_old_version_is_rejected(as_role, db):
+    m = tickets.add_message(db, 1, kind=MessageKind.DRAFT, author="OpsAgent", body="ilk sürüm")
+    db.flush()
+    c, url = as_role("AGENT"), f"/api/v1/tickets/1/drafts/{m.id}/edit"
+    sha = _sha("ilk sürüm")
+    assert c.post(url, json={"body": "Ayşe'nin metni", "shown_sha": sha}).status_code == 200
+    assert c.post(url, json={"body": "Ali'nin metni", "shown_sha": sha}).status_code == 409
+    assert db.get(TicketMessage, m.id).body == "Ayşe'nin metni"

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.errors import InvalidInputError, TooManyRequestsError
 from app.models.enums import MessageKind, Priority, RunStatus, TicketCategory, TicketChannel
 from app.models.tables import AgentRun, Customer, PendingAction, Ticket, TicketMessage
-from app.services import agent_runs, audit, mail_rules
+from app.services import agent_runs, audit, jobs, mail_rules
 from app.services import tickets as tickets_service
 from app.services.intake import add_customer_message
 
@@ -61,6 +61,7 @@ def receive(s: Session, m: MailIn) -> tuple[Ticket, AgentRun | None]:
         tickets_service.add_message(s, ticket.id, kind=MessageKind.INTERNAL_NOTE, author="OpsAgent",
                                     body="Otomatik gönderilmiş mail (ör. tatil yanıtı). Ajan başlatılmadı, iletilmedi.")
         return ticket, None
+    jobs.enqueue(s, "severity", {"ticket_id": ticket.id})
     task = FORWARD_TASK if mail_rules.list_rules(s, active_only=True) else DRAFT_TASK
     try:
         return ticket, agent_runs.create_run(s, task.format(id=ticket.id), agent_runs.MAIL, None,

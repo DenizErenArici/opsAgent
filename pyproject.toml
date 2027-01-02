@@ -22,6 +22,8 @@ dependencies = [
     "httpx==0.28.1",
     # MCP sunucusu (app/mcp_server.py): resmi SDK; protokolü elle yazmak yerine (kullanıcı onayı, 11 Aralık).
     "mcp==2.3.0",
+    # Yüklenen PDF makalelerden metin (app/rag/pdf_text.py): saf Python, py-pdf, BSD-3 (kullanıcı onayı, 2 Ocak).
+    "pypdf==7.4.2",
 ]
 
 [project.optional-dependencies]

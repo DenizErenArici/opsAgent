@@ -13,10 +13,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.agent import citations
-from app.core.errors import NotFoundError
 from app.models.enums import ActionStatus, MessageKind, RunStatus, StepType, TicketStatus
 from app.models.tables import AgentRun, AgentStep, Article, PendingAction, Ticket, TicketMessage
-from app.services import actions
+from app.services import actions, work_queue
 
 TZ = "Europe/Istanbul"  # gün sınırı kullanıcının gününe göre (UTC'de gece 21:00'de gün değişirdi)
 DAYS = 14
@@ -61,34 +60,6 @@ def _runs_by_day(s: Session, today) -> list[dict]:
         if d in days:
             days[d][_BUCKET[RunStatus(status)]] += n
     return [{"day": d, **v} for d, v in days.items()]
-
-
-def _queue(s: Session, tk: tuple) -> list[dict]:
-    """Onay bekleyen her şey, en eski önce (bekleme uzadıkça yukarı çıkar)."""
-    items = []
-    pending = s.scalars(select(PendingAction).where(PendingAction.status.in_(actions.NEEDS_HUMAN), *_queue_scope(tk))
-                        .order_by(PendingAction.created_at).limit(QUEUE_LIMIT)).all()
-    # Talebin kanalı (panelde ikon): öneriler talebe args üzerinden bağlı, tek sorguda toplanır.
-    ids = {a.args.get("ticket_id") for a in pending} - {None}
-    channel = dict(s.execute(select(Ticket.id, Ticket.channel).where(Ticket.id.in_(ids))).all()) if ids else {}
-    for a in pending:
-        try:
-            d = actions.describe(s, a)
-            title, detail = d["target"], f"{d['field']}: " + (f"{d['old']} → {d['new']}" if d["old"] else d["new"])
-        except NotFoundError:  # hedef silinmiş olabilir; kuyrukta yine görünsün
-            title, detail = a.tool_name, str(a.args)
-        items.append({"kind": "action", "id": str(a.id), "ticket_id": a.args.get("ticket_id"), "run_id": str(a.run_id),
-                      "title": title, "detail": detail, "created_at": a.created_at,
-                      "channel": channel.get(a.args.get("ticket_id"))})
-    drafts = s.execute(select(TicketMessage.id, TicketMessage.ticket_id, TicketMessage.created_at, Ticket.subject,
-                              Ticket.channel)
-                       .join(Ticket, Ticket.id == TicketMessage.ticket_id)
-                       .where(TicketMessage.kind == MessageKind.DRAFT, Ticket.status != TicketStatus.WITHDRAWN, *tk)
-                       .order_by(TicketMessage.created_at).limit(QUEUE_LIMIT))
-    for mid, tid, at, subject, ch in drafts:
-        items.append({"kind": "draft", "id": str(mid), "ticket_id": tid, "run_id": None,
-                      "title": subject, "detail": "", "created_at": at, "channel": ch})
-    return sorted(items, key=lambda i: i["created_at"])[:QUEUE_LIMIT]
 
 
 def _heat(s: Session, since, tk: tuple) -> list[list[int]]:
@@ -200,7 +171,7 @@ def overview(s: Session, days: int | None = 30, *, channel: str | None = None, c
         "runs_prev": prev,
         "approval_wait_minutes": None if wait is None else round(float(wait), 1),
         "runs_by_day": _runs_by_day(s, today),
-        "queue": _queue(s, tk),
+        "queue": work_queue.items(s, tk=tk, limit=QUEUE_LIMIT, runs=False),
         "heat": _heat(s, since, tk),
         "topics": _topics(s, since, days, tk),
         "funnel": _funnel(s, since, tk),

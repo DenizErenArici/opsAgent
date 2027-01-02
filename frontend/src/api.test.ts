@@ -28,7 +28,7 @@ describe('api', () => {
   it('hata cevabındaki mesajı ApiError olarak fırlatır', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
       reply(409, { success: false, error: { code: 'INVALID_TRANSITION', message: 'Taslak değişti' } }))
-    await expect(api.post('/x', {})).rejects.toEqual(new ApiError(409, 'Taslak değişti'))
+    await expect(api.post('/x', {})).rejects.toEqual(new ApiError(409, 'Taslak değişti', 'INVALID_TRANSITION'))
   })
 
   it('401 gelince giriş sayfasına yönlendirir', async () => {
